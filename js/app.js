@@ -1,5 +1,7 @@
-const APP_VERSION = 'v13.0';
+const APP_VERSION = 'v13.1';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
+const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
+const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
@@ -370,8 +372,12 @@ return { amtStr, ltvPct, isLtvLimit, cls };
 document.addEventListener('DOMContentLoaded', () => {
 if (!accessValid()) return;
 if (window._isShareRecipient) {
-document.getElementById('shareScopeBadge').textContent = scopeName(getScope()) + ' 공유';
-document.getElementById('shareScopeBadge').hidden = false;
+const scopeBadge = document.getElementById('shareScopeBadge');
+if (scopeBadge) {
+const showBadge = getScope() !== 'capital';
+scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
+scopeBadge.hidden = !showBadge;
+}
 setInterval(accessValid, 1000);
 window.addEventListener('focus', accessValid);
 }
@@ -963,7 +969,7 @@ if (g.minPrice === Infinity) g.minPrice = 0;
 g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
 return g;
 });
-const regions = ['전체', ...new Set(allGroups.map(g => g.시도).sort())];
+const regions = ['전체', ...new Set(allGroups.map(g => getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도).sort())];
 if (!regions.includes(activeRegion)) activeRegion = '전체';
 buildRegionChips(regions);
 requestAnimationFrame(syncScrollPadding);
@@ -974,7 +980,9 @@ applyFilters();
 function buildRegionChips(regions) {
 const wrap = document.getElementById('regionFilter');
 if (!wrap) return;
-const _showFavChip = !window._isShareRecipient || window._shareIncludeFavs;
+const capitalOnly = window._isShareRecipient && getScope() === 'capital';
+const _showFavChip = !capitalOnly && (!window._isShareRecipient || window._shareIncludeFavs);
+if (capitalOnly) activeFavOnly = false;
 const REGION_ORDER = [
 '전체',
 '서울특별시','경기도','인천광역시',
@@ -987,8 +995,10 @@ const REGION_ORDER = [
 '제주특별자치도',
 ];
 const regionSet = new Set(regions);
-const ordered = REGION_ORDER.filter(r => regionSet.has(r));
-regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
+const ordered = capitalOnly
+? CAPITAL_CHIPS
+: REGION_ORDER.filter(r => regionSet.has(r));
+if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 const SHORT = {
 '서울특별시':'서울','경기도':'경기','인천광역시':'인천',
 '부산광역시':'부산','대구광역시':'대구','광주광역시':'광주',
@@ -1005,32 +1015,38 @@ _showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}
             <span class="fav-chip-star">⭐</span><span class="fav-chip-text"> 즐겨찾기</span>
          </button>` : '',
 ...ordered.map(r => {
-const label = r === '전체' ? (getScope() === 'capital' ? '수도권 전체' : '전체') : (SHORT[r] || r);
-return `<button class="region-chip${r===activeRegion&&!activeFavOnly?' active':''}" data-region="${htmlSafe(r)}">${htmlSafe(label)}</button>`;
+const label = r === '전체' ? '전체' : (SHORT[r] || r);
+const selected = r === activeRegion && !activeFavOnly;
+return `<button class="region-chip${selected?' active':''}" data-region="${htmlSafe(r)}" aria-pressed="${selected}"${capitalOnly?' title="선택한 지역을 다시 누르면 수도권 전체 보기"':''}>${htmlSafe(label)}</button>`;
 })
 ].join('');
 if (wrap.dataset.bound) return;
 wrap.dataset.bound = '1';
 wrap.addEventListener('click', (e) => {
 const chip = e.target.closest('.region-chip');
-if (!chip) return;
+if (!chip || (capitalOnly && !CAPITAL_REGIONS.has(chip.dataset.region))) return;
 if (chip.dataset.fav) {
 activeFavOnly = !activeFavOnly;
 chip.classList.toggle('active', activeFavOnly);
-wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
-c.classList.remove('active')
-);
+wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
+c.classList.remove('active');
+c.setAttribute('aria-pressed', 'false');
+});
 if (!activeFavOnly) {
-wrap.querySelector('[data-region="전체"]')?.classList.add('active');
+const allChip = wrap.querySelector('[data-region="전체"]');
+allChip?.classList.add('active');
+allChip?.setAttribute('aria-pressed', 'true');
 activeRegion = '전체';
 }
 } else {
 activeFavOnly = false;
 wrap.querySelector('[data-fav]')?.classList.remove('active');
-activeRegion = chip.dataset.region;
-wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
-c.classList.toggle('active', c === chip)
-);
+activeRegion = capitalOnly && activeRegion === chip.dataset.region ? '전체' : chip.dataset.region;
+wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
+const selected = c.dataset.region === activeRegion;
+c.classList.toggle('active', selected);
+c.setAttribute('aria-pressed', String(selected));
+});
 }
 applyFilters();
 });
@@ -1079,7 +1095,7 @@ let result = allGroups;
 if (activeFavOnly) {
 result = result.filter(g => favSet.has(favKey(g)));
 } else if (activeRegion !== '전체') {
-result = result.filter(g => g.시도 === activeRegion);
+result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
 }
 if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
 switch (activeSort) {

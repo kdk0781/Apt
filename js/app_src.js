@@ -1,11 +1,13 @@
-/* 아파트 시세표 v13.0
+/* 아파트 시세표 v13.1
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.0';
+const APP_VERSION = 'v13.1';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
+const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
+const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
@@ -592,8 +594,12 @@ function getLoanLimit(priceRaw, regZone, midRaw) {
 document.addEventListener('DOMContentLoaded', () => {
     if (!accessValid()) return; // 만료 링크면 앱 초기화 중단
     if (window._isShareRecipient) {
-        document.getElementById('shareScopeBadge').textContent = scopeName(getScope()) + ' 공유';
-        document.getElementById('shareScopeBadge').hidden = false;
+        const scopeBadge = document.getElementById('shareScopeBadge');
+        if (scopeBadge) {
+            const showBadge = getScope() !== 'capital';
+            scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
+            scopeBadge.hidden = !showBadge;
+        }
         setInterval(accessValid, 1000);
         window.addEventListener('focus', accessValid);
     }
@@ -1390,7 +1396,7 @@ async function parseAndRender(csv) {
     });
 
     /* 지역 칩 */
-    const regions = ['전체', ...new Set(allGroups.map(g => g.시도).sort())];
+    const regions = ['전체', ...new Set(allGroups.map(g => getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도).sort())];
     if (!regions.includes(activeRegion)) activeRegion = '전체';
     buildRegionChips(regions);
     requestAnimationFrame(syncScrollPadding);
@@ -1408,8 +1414,10 @@ function buildRegionChips(regions) {
     const wrap = document.getElementById('regionFilter');
     if (!wrap) return;
 
-    /* 공유 수신자 + 즐겨찾기 미포함이면 칩 숨김 */
-    const _showFavChip = !window._isShareRecipient || window._shareIncludeFavs;
+    // 수도권 전용 화면에는 서울·경기·인천 칩만 표시한다.
+    const capitalOnly = window._isShareRecipient && getScope() === 'capital';
+    const _showFavChip = !capitalOnly && (!window._isShareRecipient || window._shareIncludeFavs);
+    if (capitalOnly) activeFavOnly = false;
 
     /* 시도 표시 순서: 수도권 → 광역시 → 도 → 특별자치 (한눈에 익숙한 순서)
        regions에 없는 시도는 자동 건너뜀 */
@@ -1425,9 +1433,11 @@ function buildRegionChips(regions) {
         '제주특별자치도',
     ];
     const regionSet = new Set(regions);
-    const ordered = REGION_ORDER.filter(r => regionSet.has(r));
-    /* ORDER에 없는 새 시도가 나올 경우 뒤에 추가 */
-    regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
+    const ordered = capitalOnly
+        ? CAPITAL_CHIPS
+        : REGION_ORDER.filter(r => regionSet.has(r));
+    /* 전국은 새 시도 추가; 수도권은 항상 3개 칩만 표시 */
+    if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 
     /* 시도명 축약 (칩 너비 절약) */
     const SHORT = {
@@ -1449,8 +1459,9 @@ function buildRegionChips(regions) {
          </button>` : '',
         /* 지역 칩 — 전국 시도 모두 표시, 가로 스크롤 */
         ...ordered.map(r => {
-            const label = r === '전체' ? (getScope() === 'capital' ? '수도권 전체' : '전체') : (SHORT[r] || r);
-            return `<button class="region-chip${r===activeRegion&&!activeFavOnly?' active':''}" data-region="${htmlSafe(r)}">${htmlSafe(label)}</button>`;
+            const label = r === '전체' ? '전체' : (SHORT[r] || r);
+            const selected = r === activeRegion && !activeFavOnly;
+            return `<button class="region-chip${selected?' active':''}" data-region="${htmlSafe(r)}" aria-pressed="${selected}"${capitalOnly?' title="선택한 지역을 다시 누르면 수도권 전체 보기"':''}>${htmlSafe(label)}</button>`;
         })
     ].join('');
 
@@ -1458,29 +1469,36 @@ function buildRegionChips(regions) {
     wrap.dataset.bound = '1';
     wrap.addEventListener('click', (e) => {
         const chip = e.target.closest('.region-chip');
-        if (!chip) return;
+        if (!chip || (capitalOnly && !CAPITAL_REGIONS.has(chip.dataset.region))) return;
 
         if (chip.dataset.fav) {
             /* 즐겨찾기 토글 */
             activeFavOnly = !activeFavOnly;
             chip.classList.toggle('active', activeFavOnly);
             /* 즐겨찾기 활성 시 지역 칩 비활성화 */
-            wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
-                c.classList.remove('active')
-            );
+            wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
+                c.classList.remove('active');
+                c.setAttribute('aria-pressed', 'false');
+            });
             if (!activeFavOnly) {
                 /* 즐겨찾기 해제 시 전체 칩 다시 활성 */
-                wrap.querySelector('[data-region="전체"]')?.classList.add('active');
+                const allChip = wrap.querySelector('[data-region="전체"]');
+                allChip?.classList.add('active');
+                allChip?.setAttribute('aria-pressed', 'true');
                 activeRegion = '전체';
             }
         } else {
             /* 지역 칩 */
             activeFavOnly = false;
             wrap.querySelector('[data-fav]')?.classList.remove('active');
-            activeRegion = chip.dataset.region;
-            wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
-                c.classList.toggle('active', c === chip)
-            );
+            // 수도권에서 선택한 칩을 한 번 더 누르면 선택을 해제하여
+            // 별도의 전체 칩 없이 서울·경기·인천 전체 목록으로 복귀한다.
+            activeRegion = capitalOnly && activeRegion === chip.dataset.region ? '전체' : chip.dataset.region;
+            wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
+                const selected = c.dataset.region === activeRegion;
+                c.classList.toggle('active', selected);
+                c.setAttribute('aria-pressed', String(selected));
+            });
         }
         applyFilters();
     });
@@ -1550,7 +1568,7 @@ function applyFilters() {
     if (activeFavOnly) {
         result = result.filter(g => favSet.has(favKey(g)));
     } else if (activeRegion !== '전체') {
-        result = result.filter(g => g.시도 === activeRegion);
+        result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
     }
 
     if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
