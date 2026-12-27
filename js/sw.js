@@ -3,7 +3,7 @@
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
 const CACHE = CACHE_PREFIX + 'v13.4';
-const STATIC = ['./index.html','./css/common.css?v=134','./js/app.js?v=134','./manifest.json'];
+const STATIC = ['./index.html','./css/common.css?v=134','./js/app.js?v=134','./js/ticker.js?v=134','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
