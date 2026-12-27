@@ -1,10 +1,10 @@
-/* 아파트 시세표 v13.3
+/* 아파트 시세표 v13.4
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.3';
+const APP_VERSION = 'v13.4';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -594,12 +594,6 @@ function getLoanLimit(priceRaw, regZone, midRaw) {
 document.addEventListener('DOMContentLoaded', () => {
     if (!accessValid()) return; // 만료 링크면 앱 초기화 중단
     if (window._isShareRecipient) {
-        const scopeBadge = document.getElementById('shareScopeBadge');
-        if (scopeBadge) {
-            const showBadge = getScope() !== 'capital';
-            scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
-            scopeBadge.hidden = !showBadge;
-        }
         setInterval(accessValid, 1000);
         window.addEventListener('focus', accessValid);
     }
@@ -669,13 +663,8 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (_) {}
     }
 
-    /* 강제 새로고침
-       ─────────────────────────────────────────
-       가격 비교 캐시(apt_map_curr / apt_map_prev)는 지우지 않음.
-       새 CSV가 올라올 때까지 지난주 대비 변동이 계속 표시되어야 하기 때문.
-       서비스워커·브라우저 캐시·그 외 localStorage 항목만 초기화.
-       ───────────────────────────────────────── */
-    document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
+    // 상단 버튼: 기존처럼 페이지 전체를 다시 시작. 저장된 설정/알림 이력은 보존.
+    document.getElementById('hardRefreshBtn').addEventListener('click', requestHardRefresh);
 
     /* ─────────────────────────────────────────
        listBody 클릭 위임
@@ -1014,6 +1003,8 @@ const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
 let dbPromise;
 let loadedSignature = null, loadedContentId = null, latestObservedContentId = null;
 let dataLoading = false, revisionChecking = false, remoteCandidate = null;
+let loadGeneration = 0, refreshRequested = false;
+const REFRESH_KEY = DB_NAME + ':manual-refresh';
 const noticedThisPage = new Set();
 const noticeInFlight = new Map();
 let dataReady = false, initialLoadFinished = false;
@@ -1068,11 +1059,13 @@ async function csvContentId(buf) {
         return 'fnv:' + bytes.length + ':' + h.toString(16);
     }
 }
-async function fetchCsv(method = 'GET') {
+async function fetchCsv(method = 'GET', forceNetwork = false) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     try {
-        const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
+        // A manual refresh bypasses both the browser HTTP cache and the normal CSV URL.
+        const url = forceNetwork ? CSV_PATH + '?refresh=' + Date.now() : CSV_PATH;
+        const res = await fetch(url, {method, cache:'no-store', signal:ctrl.signal});
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const signature = headerSignature(res);
         if (method === 'HEAD') return {signature};
@@ -1090,14 +1083,53 @@ function setDataStatus(text) {
     const el = document.getElementById('dataStatus');
     if (el) el.textContent = text;
 }
-async function loadData(force = false) {
-    if (!accessValid() || dataLoading) return;
-    dataLoading = true;
+function setRefreshBusy(busy) {
     const btn = document.getElementById('hardRefreshBtn');
-    if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
+    if (!btn) return;
+    btn.disabled = busy;
+    btn.setAttribute('aria-busy', String(busy));
+    btn.classList.toggle('is-refreshing', busy);
+    const label = btn.querySelector('span');
+    if (label) label.textContent = busy ? '업데이트 중...' : '새로고침';
+}
+function consumeHardRefresh() {
+    try {
+        const stamp = Number(sessionStorage.getItem(REFRESH_KEY));
+        sessionStorage.removeItem(REFRESH_KEY);
+        return stamp > 0 && Date.now() - stamp >= 0 && Date.now() - stamp < 300000;
+    } catch (_) { return false; }
+}
+function requestHardRefresh() {
+    if (!accessValid() || refreshRequested) return;
+    try {
+        // Only the one-shot flag changes. Never clear localStorage/IDB or the shared grant.
+        sessionStorage.setItem(REFRESH_KEY, String(Date.now()));
+    } catch (_) {
+        // When session storage is blocked, avoid a reload that could lose a shared grant.
+        void loadData(true);
+        return;
+    }
+    refreshRequested = true;
+    setRefreshBusy(true);
+    setDataStatus('새로고침 중 · 최신 시세 불러오는 중');
+    try { window.location.reload(); }
+    catch (_) {
+        // Some embedded browsers disallow navigation; still retry the CSV in-place.
+        consumeHardRefresh();
+        refreshRequested = false;
+        setRefreshBusy(false);
+        void loadData(true);
+    }
+}
+async function loadData(force = false) {
+    if (!accessValid() || dataLoading || refreshRequested) return;
+    if (!force && !initialLoadFinished) force = consumeHardRefresh();
+    dataLoading = true;
+    loadGeneration++;
+    setRefreshBusy(true);
     try {
         let cached = null;
-        if (!force && !dataReady) {
+        if (!dataReady) {
             cached = await Promise.race([dbGet('csv'), new Promise(r => setTimeout(() => r(null), 1200))]);
             if (cached?.buf && cached.signature && accessValid()) {
                 try {
@@ -1114,15 +1146,9 @@ async function loadData(force = false) {
             }
         }
         if (!dataReady || force) {
-            let incoming;
-            if (force && remoteCandidate) {
-                // Verify the pre-downloaded revision is still latest before applying it.
-                try {
-                    const head = await fetchCsv('HEAD');
-                    if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
-                } catch (_) {}
-            }
-            if (!incoming) incoming = await fetchCsv();
+            if (force) setDataStatus('최신 시세 불러오는 중...');
+            // Explicit refresh must use a new network GET, not HEAD or a pending candidate.
+            const incoming = await fetchCsv('GET', force);
             if (!accessValid()) return;
             if (!dataReady || loadedContentId !== incoming.contentId) {
                 await parseAndRender(decodeCsv(incoming.buf));
@@ -1133,12 +1159,11 @@ async function loadData(force = false) {
             loadedContentId = incoming.contentId;
             latestObservedContentId = incoming.contentId;
             remoteCandidate = null;
-            // Preserve the parsed CSV cache and its stable content identifier.
             void dbPut('csv', incoming);
             document.getElementById('csvUpdateBanner')?.remove();
             setDataStatus('최신 시세 확인 완료');
             hideSplash();
-            // A first visit after publication gets exactly one notice; already-viewed versions do not.
+            // Existing receipt still suppresses duplicate CSV notifications after reload.
             void announceCsvOnce(incoming.contentId);
         }
     } catch (err) {
@@ -1152,7 +1177,7 @@ async function loadData(force = false) {
     } finally {
         dataLoading = false;
         initialLoadFinished = true;
-        if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
+        if (!refreshRequested) setRefreshBusy(false);
         if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
     }
 }
@@ -1199,8 +1224,8 @@ function parseCSVLine(line) {
       curr · prev 변동 없음
       diff = curr vs prev  ← 다음 업로드 전까지 영구 유지
 
-   ※ 강제 새로고침(hardRefreshBtn)은 서비스워커·브라우저캐시만 초기화.
-      가격 캐시 두 슬롯은 건드리지 않으므로 diff가 사라지지 않음.
+   ※ 강제 새로고침(hardRefreshBtn)은 화면 재시작 후 CSV 네트워크 GET.
+      가격 비교 캐시와 알림/사용자 설정은 그대로 보존.
 ════════════════════════════════════════════ */
 const CACHE_CURR = 'apt_map_curr';
 const CACHE_PREV = 'apt_map_prev';
@@ -2579,7 +2604,7 @@ async function showTodayVisitorPopup() {
 ════════════════════════════════════════════ */
 function noticeEligible(contentId) {
     return Boolean(contentId && latestObservedContentId === contentId && dataReady
-        && !document.hidden && accessValid());
+        && !document.hidden && !refreshRequested && accessValid());
 }
 function noticeLocalKey(contentId) {
     return DB_NAME + ':notice:v1:' + contentId;
@@ -3078,14 +3103,15 @@ let entryRevisionPending = false;
 let lastFullRevisionCheck = 0;
 async function checkCsvRevision(onEntry = false) {
     if (onEntry === true) entryRevisionPending = true;
-    if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
+    if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking || refreshRequested) return;
     if (Date.now() - lastRevisionCheck < 1500) return;
     revisionChecking = true;
+    const generationAtStart = loadGeneration;
     const shownAtStart = loadedContentId;
     const loadedHeaderAtStart = loadedSignature;
     lastRevisionCheck = Date.now();
-    const stillValid = () => accessValid() && !document.hidden && !dataLoading
-        && loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
+    const stillValid = () => accessValid() && !document.hidden && !dataLoading && !refreshRequested
+        && loadGeneration === generationAtStart && loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
     try {
         let remote;
         try { remote = await fetchCsv('HEAD'); } catch (_) {}
@@ -3144,7 +3170,7 @@ async function checkCsvRevision(onEntry = false) {
         if (banner && banner.dataset.contentId !== candidate.contentId) banner.remove();
         await announceCsvOnce(candidate.contentId);
     } catch (_) {
-        if (accessValid() && !document.hidden) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+        if (stillValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
     } finally { revisionChecking = false; }
 }
 function setupCsvPollingForRecipient() {
