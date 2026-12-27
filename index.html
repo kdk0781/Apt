@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>아파트 시세표</title>
 
-    <link rel="icon" type="image/png" sizes="192x192" href="../ico/map192.png">
-    <link rel="apple-touch-icon" href="../ico/map192.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="ico/map192.png">
+    <link rel="apple-touch-icon" href="ico/map192.png">
 
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-    <link rel="stylesheet" href="css/common.css?v=100">
+    <link rel="stylesheet" href="css/common.css?v=130">
 </head>
 <body>
 
@@ -33,9 +33,9 @@
 
         <!-- 상단 타이틀 + 버튼 그룹 -->
         <header class="app-header">
-            <h1 class="app-title">📊 아파트 시세표</h1>
+            <div><h1 class="app-title">📊 아파트 시세표</h1><span id="shareScopeBadge" class="scope-badge" hidden></span></div>
             <div class="header-actions">
-                <button id="hardRefreshBtn" class="refresh-btn" title="캐시 삭제 및 최신 데이터 불러오기">
+                <button id="hardRefreshBtn" class="refresh-btn" title="최신 데이터 불러오기">
                     <svg viewBox="0 0 24 24" width="16" height="16"
                          stroke="currentColor" stroke-width="2.5"
                          fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -95,7 +95,7 @@
 
         <!-- 정렬 셀렉트 + 기준일 -->
         <div class="date-action-row">
-            <div id="baseDateLabel" class="base-date-label"></div>
+            <div><div id="baseDateLabel" class="base-date-label"></div><div id="dataStatus" class="data-status" aria-live="polite"></div></div>
             <select id="sortSelect" class="sort-select">
                 <option value="default">기본순</option>
                 <option value="name">가나다순</option>
@@ -150,6 +150,14 @@
             </small>
         </p>
 
+        <div class="share-scope-wrap">
+            <label for="shareScope" class="share-duration-label">공유 지역</label>
+            <select id="shareScope" class="share-unit-select">
+                <option value="nationwide">전국 (모든 지역)</option>
+                <option value="capital">수도권 (서울 · 경기 · 인천)</option>
+            </select>
+            <p class="share-hint">수도권 링크는 서울·경기·인천 시세만 표시합니다.</p>
+        </div>
         <!-- 기간 설정 -->
         <div class="share-duration-wrap">
             <label class="share-duration-label">유효 기간</label>
@@ -234,6 +242,6 @@
     </div>
 </div>
 
-<script src="js/app.js?v=101"></script>
+<script src="js/app.js?v=130" defer></script>
 </body>
 </html>
