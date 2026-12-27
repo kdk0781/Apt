@@ -2106,3 +2106,15 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .apm-submit:disabled {
     opacity: 0.4; cursor: not-allowed;
 }
+
+/* v13: 공유 범위 및 갱신 상태 */
+.share-modal-card { box-sizing:border-box; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; }
+.share-scope-wrap { margin:12px 0 14px; }
+.share-scope-wrap select { width:100%; margin-top:6px; }
+.scope-badge { display:inline-block; font-size:.73rem; font-weight:800; margin-top:4px; padding:3px 8px; border-radius:7px; color:var(--badge-text); background:var(--badge-bg); }
+.scope-badge[hidden] { display:none; }
+.data-status { color:var(--text-muted); font-size:.7rem; margin-top:3px; }
+.refresh-btn:disabled { opacity:.6; cursor:wait; }
+.splash-overlay { transition:opacity .15s ease-out,visibility .15s ease-out; }
+.csv-update-banner { padding-top:max(13px,env(safe-area-inset-top)); }
+@media(max-width:480px) { .cub-btn { padding:5px 8px; } .share-modal-card { padding:18px 16px; } }
