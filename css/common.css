@@ -2217,3 +2217,10 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     #hardRefreshBtn > span { display: none; }
     .header-actions > .share-btn { padding: 0; width: 38px; height: 38px; justify-content: center; flex-shrink: 0; }
 }
+
+/* v13.4 — progress feedback on desktop and compact mobile refresh buttons */
+#hardRefreshBtn.is-refreshing > svg { animation: apt-refresh-spin .85s linear infinite; }
+@keyframes apt-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    #hardRefreshBtn.is-refreshing > svg { animation: none; }
+}
