@@ -3,6 +3,7 @@
 ═══════════════════════════════════════════ */
 
 :root {
+    color-scheme: light;
     --bg-color:      #f4f7f9;
     --bg-blur:       rgba(244, 247, 249, 0.88);
     --text-main:     #1a1f24;
@@ -19,8 +20,8 @@
     --chip-active-text:  #facc15;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
+:root[data-theme="dark"] {
+        color-scheme: dark;
         --bg-color:      #0f172a;
         --bg-blur:       rgba(15, 23, 42, 0.88);
         --text-main:     #f1f5f9;
@@ -34,6 +35,23 @@
         --chip-active-bg:    #facc15;
         --chip-active-text:  #0f172a;
     }
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+            color-scheme: dark;
+            --bg-color:      #0f172a;
+            --bg-blur:       rgba(15, 23, 42, 0.88);
+            --text-main:     #f1f5f9;
+            --text-muted:    #94a3b8;
+            --card-bg:       #1e293b;
+            --border-color:  #334155;
+            --hover-bg:      #0f172a;
+            --price-color:   #f87171;
+            --badge-bg:      #0c2a3f;
+            --badge-text:    #38bdf8;
+            --chip-active-bg:    #facc15;
+            --chip-active-text:  #0f172a;
+        }
 }
 
 /* ── 기본 레이아웃 ── */
@@ -556,12 +574,18 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .group-diff-badge.down  { color: #3b82f6; background: rgba(59,130,246,0.09); }
 .group-diff-badge.mixed { color: #7c3aed; background: rgba(124,58,237,0.09); }
 
+:root[data-theme="dark"] .price-diff.up { color: #fca5a5; }
+:root[data-theme="dark"] .price-diff.down { color: #93c5fd; }
+:root[data-theme="dark"] .group-diff-badge.up { color: #fca5a5; background: rgba(239,68,68,0.15); }
+:root[data-theme="dark"] .group-diff-badge.down { color: #93c5fd; background: rgba(59,130,246,0.15); }
+:root[data-theme="dark"] .group-diff-badge.mixed { color: #c4b5fd; background: rgba(124,58,237,0.15); }
+
 @media (prefers-color-scheme: dark) {
-    .price-diff.up   { color: #fca5a5; }
-    .price-diff.down { color: #93c5fd; }
-    .group-diff-badge.up    { color: #fca5a5; background: rgba(239,68,68,0.15); }
-    .group-diff-badge.down  { color: #93c5fd; background: rgba(59,130,246,0.15); }
-    .group-diff-badge.mixed { color: #c4b5fd; background: rgba(124,58,237,0.15); }
+    :root:not([data-theme]) .price-diff.up { color: #fca5a5; }
+    :root:not([data-theme]) .price-diff.down { color: #93c5fd; }
+    :root:not([data-theme]) .group-diff-badge.up { color: #fca5a5; background: rgba(239,68,68,0.15); }
+    :root:not([data-theme]) .group-diff-badge.down { color: #93c5fd; background: rgba(59,130,246,0.15); }
+    :root:not([data-theme]) .group-diff-badge.mixed { color: #c4b5fd; background: rgba(124,58,237,0.15); }
 }
 
 /* 480px 이하에서 카드 헤더 요약 뱃지 숨김 */
@@ -592,9 +616,12 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     color: #1d4ed8;
     border: 1px solid rgba(37, 99, 235, 0.20);
 }
+:root[data-theme="dark"] .ltv-chip.ltv-40 { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+:root[data-theme="dark"] .ltv-chip.ltv-70 { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+
 @media (prefers-color-scheme: dark) {
-    .ltv-chip.ltv-40 { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
-    .ltv-chip.ltv-70 { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+    :root:not([data-theme]) .ltv-chip.ltv-40 { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+    :root:not([data-theme]) .ltv-chip.ltv-70 { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
 }
 
 
@@ -660,12 +687,18 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     background: rgba(100, 116, 139, 0.09); color: #475569;
     border: 1px solid rgba(100, 116, 139, 0.22);
 }
+:root[data-theme="dark"] .loan-ltv-reg, :root[data-theme="dark"] .loan-tag.loan-ltv-reg { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+:root[data-theme="dark"] .loan-ltv-gen, :root[data-theme="dark"] .loan-tag.loan-ltv-gen { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+:root[data-theme="dark"] .loan-pol-a, :root[data-theme="dark"] .loan-tag.loan-pol-a { background: rgba(22,163,74,0.16); color: #86efac; border-color: rgba(22,163,74,0.28); }
+:root[data-theme="dark"] .loan-pol-b, :root[data-theme="dark"] .loan-tag.loan-pol-b { background: rgba(202,138,4,0.16); color: #fde68a; border-color: rgba(202,138,4,0.28); }
+:root[data-theme="dark"] .loan-pol-c, :root[data-theme="dark"] .loan-tag.loan-pol-c { background: rgba(100,116,139,0.18); color: #94a3b8; border-color: rgba(100,116,139,0.28); }
+
 @media (prefers-color-scheme: dark) {
-    .loan-ltv-reg, .loan-tag.loan-ltv-reg { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
-    .loan-ltv-gen, .loan-tag.loan-ltv-gen { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
-    .loan-pol-a,   .loan-tag.loan-pol-a   { background: rgba(22,163,74,0.16); color: #86efac; border-color: rgba(22,163,74,0.28); }
-    .loan-pol-b,   .loan-tag.loan-pol-b   { background: rgba(202,138,4,0.16); color: #fde68a; border-color: rgba(202,138,4,0.28); }
-    .loan-pol-c,   .loan-tag.loan-pol-c   { background: rgba(100,116,139,0.18); color: #94a3b8; border-color: rgba(100,116,139,0.28); }
+    :root:not([data-theme]) .loan-ltv-reg, :root:not([data-theme]) .loan-tag.loan-ltv-reg { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+    :root:not([data-theme]) .loan-ltv-gen, :root:not([data-theme]) .loan-tag.loan-ltv-gen { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+    :root:not([data-theme]) .loan-pol-a, :root:not([data-theme]) .loan-tag.loan-pol-a { background: rgba(22,163,74,0.16); color: #86efac; border-color: rgba(22,163,74,0.28); }
+    :root:not([data-theme]) .loan-pol-b, :root:not([data-theme]) .loan-tag.loan-pol-b { background: rgba(202,138,4,0.16); color: #fde68a; border-color: rgba(202,138,4,0.28); }
+    :root:not([data-theme]) .loan-pol-c, :root:not([data-theme]) .loan-tag.loan-pol-c { background: rgba(100,116,139,0.18); color: #94a3b8; border-color: rgba(100,116,139,0.28); }
 }
 
 
@@ -714,10 +747,14 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 }
 
 /* 다크모드 */
+:root[data-theme="dark"] .reg-badge.reg-A { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+:root[data-theme="dark"] .reg-badge.reg-B { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+:root[data-theme="dark"] .reg-badge.reg-C { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+
 @media (prefers-color-scheme: dark) {
-    .reg-badge.reg-A { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
-    .reg-badge.reg-B { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
-    .reg-badge.reg-C { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
+    :root:not([data-theme]) .reg-badge.reg-A { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+    :root:not([data-theme]) .reg-badge.reg-B { background: rgba(234,88,12,0.18); color: #fdba74; border-color: rgba(234,88,12,0.32); }
+    :root:not([data-theme]) .reg-badge.reg-C { background: rgba(37,99,235,0.15); color: #93c5fd; border-color: rgba(37,99,235,0.28); }
 }
 
 /* 카드 좌측 컬러 테두리 — 규제 강도 시각화 */
@@ -1513,12 +1550,18 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     font-weight: 900;
     opacity: 0.8;
 }
-@media (prefers-color-scheme: dark) {
-    .first-home-btn.active {
+:root[data-theme="dark"] .first-home-btn.active {
         background: rgba(22,163,74,0.18);
         color: #86efac;
         border-color: rgba(22,163,74,0.5);
     }
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .first-home-btn.active {
+            background: rgba(22,163,74,0.18);
+            color: #86efac;
+            border-color: rgba(22,163,74,0.5);
+        }
 }
 
 /* 생애최초 대출 배지 — 녹색 계열 */
@@ -1528,13 +1571,18 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     color: #15803d;
     border: 1px solid rgba(22,163,74,0.3);
 }
-@media (prefers-color-scheme: dark) {
-    .loan-badge.loan-first-home,
-    .loan-tag.loan-first-home {
+:root[data-theme="dark"] .loan-badge.loan-first-home, :root[data-theme="dark"] .loan-tag.loan-first-home {
         background: rgba(22,163,74,0.2);
         color: #86efac;
         border-color: rgba(22,163,74,0.35);
     }
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .loan-badge.loan-first-home, :root:not([data-theme]) .loan-tag.loan-first-home {
+            background: rgba(22,163,74,0.2);
+            color: #86efac;
+            border-color: rgba(22,163,74,0.35);
+        }
 }
 
 /* 생애최초 LTV 칩 */
@@ -1553,8 +1601,10 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     margin-left: 3px;
     vertical-align: middle;
 }
+:root[data-theme="dark"] .ltv-chip.ltv-first { color: #86efac !important; }
+
 @media (prefers-color-scheme: dark) {
-    .ltv-chip.ltv-first { color: #86efac !important; }
+    :root:not([data-theme]) .ltv-chip.ltv-first { color: #86efac !important; }
 }
 
 /* 모바일: 생애최초 버튼 텍스트 축약 */
@@ -1973,13 +2023,20 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 }
 
 /* 다크모드 대응 */
-@media (prefers-color-scheme: dark) {
-    .share-deputy-hint {
+:root[data-theme="dark"] .share-deputy-hint {
         background: linear-gradient(135deg,
                     rgba(253, 230, 138, 0.10) 0%,
                     rgba(245, 158, 11, 0.08) 100%);
         border-color: rgba(245, 158, 11, 0.5);
     }
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .share-deputy-hint {
+            background: linear-gradient(135deg,
+                        rgba(253, 230, 138, 0.10) 0%,
+                        rgba(245, 158, 11, 0.08) 100%);
+            border-color: rgba(245, 158, 11, 0.5);
+        }
 }
 
 /* ── PWA 설치 카드 알림 체크박스 ── */
@@ -2118,3 +2175,45 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .splash-overlay { transition:opacity .15s ease-out,visibility .15s ease-out; }
 .csv-update-banner { padding-top:max(13px,env(safe-area-inset-top)); }
 @media(max-width:480px) { .cub-btn { padding:5px 8px; } .share-modal-card { padding:18px 16px; } }
+
+
+/* v13.3 — theme mode selector */
+.app-header { gap: 10px; flex-wrap: wrap; }
+.header-actions { margin-left: auto; max-width: 100%; flex-wrap: wrap; }
+.theme-switch {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--card-bg);
+    color: var(--text-muted);
+    box-shadow: 0 2px 4px rgba(0,0,0,.05);
+}
+.theme-mode-btn {
+    appearance: none; -webkit-appearance: none;
+    width: 32px; height: 30px;
+    flex: 0 0 auto;
+    padding: 0; border: 0; border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.theme-mode-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+.theme-mode-btn:hover { color: var(--text-main); background: var(--hover-bg); }
+.theme-mode-btn[aria-pressed="true"] { background: var(--chip-active-bg); color: var(--chip-active-text); }
+.theme-mode-btn:focus-visible { outline: 2px solid var(--primary-dark); outline-offset: 2px; }
+@media (max-width: 540px) {
+    .app-title { font-size: 1.12rem; white-space: nowrap; }
+    .app-header { gap: 8px; }
+    .header-actions { gap: 5px; }
+    .theme-switch { gap: 1px; padding: 2px; }
+    .theme-mode-btn { width: 30px; height: 32px; }
+    #hardRefreshBtn { padding: 0; width: 38px; height: 38px; justify-content: center; flex-shrink: 0; }
+    #hardRefreshBtn > span { display: none; }
+    .header-actions > .share-btn { padding: 0; width: 38px; height: 38px; justify-content: center; flex-shrink: 0; }
+}
