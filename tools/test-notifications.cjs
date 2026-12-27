@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),acorn=require('internal/deps/acorn/acorn/dist/acorn'),{webcrypto}=require('crypto');
 const src=fs.readFileSync('js/app.js','utf8'),ast=acorn.parse(src,{ecmaVersion:'latest'});
 function getNode(name){const node=ast.body.find(n=>(n.type==='FunctionDeclaration'&&n.id.name===name)||(n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name===name)));assert.ok(node,name);return node}
-const names=['CSV_PATH','DB_NAME','dbPromise','loadedSignature','dataLoading','noticedThisPage','noticeInFlight','dataReady','POLL_INTERVAL','lastRevisionCheck','entryRevisionPending','lastFullRevisionCheck','dbGet','dbPut','headerSignature','bufferSignature','csvContentId','fetchCsv','decodeCsv','setDataStatus','loadData','cachedLoadNeedsCheck','noticeEligible','noticeLocalKey','readNoticeReceipt','writeNoticeReceipt','rememberNotice','displayNoticeIfNeeded','claimNoticeInDb','announceCsvOnce','showCsvUpdateBanner','checkCsvRevision'];
+const names=['manualRefresh','markRefreshing','CSV_PATH','DB_NAME','dbPromise','loadedSignature','dataLoading','noticedThisPage','noticeInFlight','dataReady','POLL_INTERVAL','lastRevisionCheck','entryRevisionPending','lastFullRevisionCheck','dbGet','dbPut','headerSignature','bufferSignature','csvContentId','fetchCsv','decodeCsv','setDataStatus','loadData','cachedLoadNeedsCheck','noticeEligible','noticeLocalKey','readNoticeReceipt','writeNoticeReceipt','rememberNotice','displayNoticeIfNeeded','claimNoticeInDb','announceCsvOnce','showCsvUpdateBanner','checkCsvRevision'];
 const moduleCode=Array.from(new Set(names.map(getNode))).map(n=>src.slice(n.start,n.end)).join('\n');
 const tick=()=>new Promise(r=>setImmediate(r));
 function shared(){
@@ -29,7 +29,7 @@ let body=Buffer.from('csv1'),etag='"v1"',gets=0,heads=0;
 const network=async(_,opts)=>{if(opts.method==='HEAD')heads++;else gets++; const data=Buffer.from(body);return {ok:true,headers:{get(k){return k==='etag'?etag:null}},arrayBuffer:async()=>data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength)}};
 function page(store,opt={}){
  let count=0,parsed=0;
- const doc={hidden:!!opt.hidden,els:{dataStatus:{textContent:''},hardRefreshBtn:{disabled:false,querySelector(){return {textContent:''}}}},
+ const doc={hidden:!!opt.hidden,els:{dataStatus:{textContent:''},hardRefreshBtn:{disabled:false,setAttribute(){},querySelector(){return {textContent:''}}}},
   getElementById(k){return this.els[k]||null},
   createElement(){return {dataset:{},classList:{add(){}},setAttribute(){},remove(){delete doc.els[this.id];delete doc.els.cubRefreshBtn;delete doc.els.cubCloseBtn}}},
   body:{prepend(b){count++;doc.els[b.id]=b;for(const id of ['cubRefreshBtn','cubCloseBtn'])if(b.innerHTML.includes('id="'+id+'"'))doc.els[id]={addEventListener(_,f){this.click=f}}}}
