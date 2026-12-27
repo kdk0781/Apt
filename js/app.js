@@ -1,4 +1,4 @@
-const APP_VERSION = 'v13.1';
+const APP_VERSION = 'v13.2';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -405,24 +405,11 @@ if ('serviceWorker' in navigator && _shouldRegSW) {
 navigator.serviceWorker.addEventListener('message', e => {
 if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
 });
-navigator.serviceWorker.register('sw.js').then(async (reg) => {
-if (!_isShared) {
-setTimeout(() => {
-if (!isPWAInstalled()) {
-setupLocalNotification();
-}
-}, 3000);
-}
+navigator.serviceWorker.register('sw.js').then(async reg => {
+try { await reg.periodicSync?.unregister('csv-check'); } catch (_) {}
 try {
-if ('periodicSync' in reg) {
-const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
-if (status.state === 'granted') {
-await reg.periodicSync.register('csv-check', {
-minInterval: 6 * 60 * 60 * 1000,
-});
-console.log('[PeriodicSync] csv-check 등록');
-}
-}
+const notes = await reg.getNotifications({tag:'csv-update'});
+notes.forEach(n => n.close());
 } catch (_) {}
 }).catch(() => {});
 }
@@ -655,10 +642,6 @@ const _visitType = isAdmin() ? 'admin'
 : 'share';
 loadData();
 setTimeout(() => trackTodayVisit(_visitType), 800);
-if (isPWAInstalled()) {
-setupLocalNotification();
-setupPushNotification();
-}
 });
 function syncScrollPadding() {
 const el = document.querySelector('.sticky-header');
@@ -687,7 +670,10 @@ el.innerHTML = `
 const CSV_PATH = 'excel/map.csv';
 const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
 let dbPromise;
-let loadedSignature = null, announcedSignature = null, dataLoading = false, revisionChecking = false;
+let loadedSignature = null, loadedContentId = null, latestObservedContentId = null;
+let dataLoading = false, revisionChecking = false, remoteCandidate = null;
+const noticedThisPage = new Set();
+const noticeInFlight = new Map();
 let dataReady = false, initialLoadFinished = false;
 function openAptDb() {
 if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
@@ -730,6 +716,15 @@ async function bufferSignature(buf) {
 const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
 return 'sha256:' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
 }
+async function csvContentId(buf) {
+try { return await bufferSignature(buf); }
+catch (_) {
+const bytes = new Uint8Array(buf);
+let h = 0x811c9dc5;
+for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+return 'fnv:' + bytes.length + ':' + h.toString(16);
+}
+}
 async function fetchCsv(method = 'GET') {
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -739,7 +734,8 @@ if (!res.ok) throw new Error('HTTP ' + res.status);
 const signature = headerSignature(res);
 if (method === 'HEAD') return {signature};
 const buf = await res.arrayBuffer();
-return {buf, signature:signature || await bufferSignature(buf)};
+const contentId = await csvContentId(buf);
+return {buf, signature:signature || contentId, contentId};
 } finally { clearTimeout(timer); }
 }
 function decodeCsv(buf) {
@@ -764,26 +760,39 @@ try {
 await parseAndRender(decodeCsv(cached.buf));
 if (!accessValid()) return;
 loadedSignature = cached.signature;
+loadedContentId = cached.contentId || await csvContentId(cached.buf);
+if (!cached.contentId) { cached.contentId = loadedContentId; void dbPut('csv',cached); }
 dataReady = true;
+if (!accessValid()) return;
 setDataStatus('저장된 시세 · 최신 여부 확인 중');
 hideSplash();
 } catch (_) { cached = null; }
 }
 }
 if (!dataReady || force) {
-const incoming = await fetchCsv();
+let incoming;
+if (force && remoteCandidate) {
+try {
+const head = await fetchCsv('HEAD');
+if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
+} catch (_) {}
+}
+if (!incoming) incoming = await fetchCsv();
 if (!accessValid()) return;
-if (!dataReady || loadedSignature !== incoming.signature) {
+if (!dataReady || loadedContentId !== incoming.contentId) {
 await parseAndRender(decodeCsv(incoming.buf));
 if (!accessValid()) return;
 dataReady = true;
-loadedSignature = incoming.signature;
-void dbPut('csv', incoming);
 }
-announcedSignature = null;
+loadedSignature = incoming.signature;
+loadedContentId = incoming.contentId;
+latestObservedContentId = incoming.contentId;
+remoteCandidate = null;
+void dbPut('csv', incoming);
 document.getElementById('csvUpdateBanner')?.remove();
 setDataStatus('최신 시세 확인 완료');
 hideSplash();
+void announceCsvOnce(incoming.contentId);
 }
 } catch (err) {
 if (!accessValid()) return;
@@ -796,11 +805,8 @@ showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주�
 } finally {
 dataLoading = false;
 initialLoadFinished = true;
-if (dataReady && 'serviceWorker' in navigator && (!window._isShareRecipient || window._shareAllowPwa)) {
-navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({type:'BASELINE_CSV',signature:loadedSignature})).catch(()=>{});
-}
 if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
-if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision();
+if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
 }
 }
 function cachedLoadNeedsCheck() {
@@ -1843,101 +1849,103 @@ const total = (admin ?? 0) + (deputy ?? 0) + (share ?? 0);
 elT.innerHTML = `<span class="tp-num-sm tp-total-num">${total.toLocaleString('ko-KR')}</span><span class="tp-unit-sm">명</span>`;
 }
 }
-async function requestNotificationPermission() {
-if (!('Notification' in window)) return;
-if (Notification.permission === 'granted') return;
-if (Notification.permission === 'denied') return;
-try {
-const result = await Notification.requestPermission();
-console.log('[알림]', result);
-} catch (_) {}
+function noticeEligible(contentId) {
+return Boolean(contentId && latestObservedContentId === contentId && dataReady
+&& !document.hidden && accessValid());
 }
-function showCsvUpdateBanner() {
-if (!accessValid() || document.getElementById('csvUpdateBanner')) return;
+function noticeLocalKey(contentId) {
+return DB_NAME + ':notice:v1:' + contentId;
+}
+function readNoticeReceipt(contentId) {
+try { return localStorage.getItem(noticeLocalKey(contentId)) === '1'; }
+catch (_) { return false; }
+}
+function writeNoticeReceipt(contentId) {
+try { localStorage.setItem(noticeLocalKey(contentId), '1'); } catch (_) {}
+}
+function rememberNotice(contentId) {
+noticedThisPage.add(contentId);
+writeNoticeReceipt(contentId);
+}
+function displayNoticeIfNeeded(contentId) {
+if (noticedThisPage.has(contentId) || readNoticeReceipt(contentId)) {
+rememberNotice(contentId);
+return 'seen';
+}
+if (!noticeEligible(contentId)) return 'defer';
+if (!showCsvUpdateBanner(contentId)) return 'defer';
+rememberNotice(contentId);
+return 'shown';
+}
+async function claimNoticeInDb(contentId) {
+try {
+const db = await openAptDb();
+if (!db) return 'unavailable';
+return await new Promise(resolve => {
+const tx = db.transaction('kv','readwrite');
+const store = tx.objectStore('kv');
+const key = 'csv:notice:v1:' + contentId;
+let result = 'defer';
+const req = store.get(key);
+req.onsuccess = () => {
+try {
+if (req.result) {
+rememberNotice(contentId);
+result = 'seen';
+} else {
+result = displayNoticeIfNeeded(contentId);
+if (result === 'shown' || result === 'seen') store.put({shownAt:Date.now()}, key);
+}
+} catch (_) { result = 'unavailable'; }
+};
+tx.oncomplete = () => resolve(result);
+tx.onerror = tx.onabort = () => resolve('unavailable');
+});
+} catch (_) { return 'unavailable'; }
+}
+function announceCsvOnce(contentId) {
+if (!noticeEligible(contentId) || noticedThisPage.has(contentId)) return Promise.resolve(false);
+if (readNoticeReceipt(contentId)) { rememberNotice(contentId); return Promise.resolve(false); }
+if (noticeInFlight.has(contentId)) return noticeInFlight.get(contentId);
+const pending = (async () => {
+let result = await claimNoticeInDb(contentId);
+if (result === 'unavailable') {
+try {
+result = navigator.locks?.request
+? await navigator.locks.request(noticeLocalKey(contentId), () => displayNoticeIfNeeded(contentId))
+: displayNoticeIfNeeded(contentId);
+} catch (_) { result = displayNoticeIfNeeded(contentId); }
+}
+return result === 'shown';
+})().finally(() => noticeInFlight.delete(contentId));
+noticeInFlight.set(contentId,pending);
+return pending;
+}
+function showCsvUpdateBanner(contentId) {
+if (!noticeEligible(contentId)) return false;
+const existing = document.getElementById('csvUpdateBanner');
+if (existing?.dataset.contentId === contentId) return true;
+existing?.remove();
+const alreadyLoaded = loadedContentId === contentId;
 const banner = document.createElement('div');
 banner.id = 'csvUpdateBanner';
 banner.className = 'csv-update-banner';
+banner.dataset.contentId = contentId;
 banner.setAttribute('role','status');
 banner.innerHTML = `
         <span class="cub-icon">📊</span>
-        <span class="cub-msg">새로운 시세 데이터가 업로드되었습니다.</span>
-        <button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>
+        <span class="cub-msg">${alreadyLoaded ? '새로운 시세 데이터가 반영되었습니다.' : '새로운 시세 데이터가 업로드되었습니다.'}</span>
+        ${alreadyLoaded ? '' : '<button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>'}
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
 document.body.prepend(banner);
 requestAnimationFrame(() => banner.classList.add('visible'));
-void fireLocalNotification();
-document.getElementById('cubRefreshBtn').addEventListener('click', () => loadData(true));
-document.getElementById('cubCloseBtn').addEventListener('click', () => banner.remove());
-}
-async function fireLocalNotification() {
-if (!accessValid()) return;
-if (!('Notification' in window) || Notification.permission !== 'granted') return;
-if (window._lastLocalNotif && Date.now() - window._lastLocalNotif < 10000) return;
-window._lastLocalNotif = Date.now();
-const options = {body:'최신 KB 아파트 시세가 업데이트되었습니다.',icon:'ico/map192.png',tag:'csv-update'};
-try {
-if ('serviceWorker' in navigator) {
-const reg = await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
-if (reg?.active) { await reg.showNotification('📊 아파트 시세 업데이트',options); return; }
-}
-} catch (_) {}
-try {
-const n = new Notification('📊 아파트 시세 업데이트',options);
-n.onclick = () => { window.focus(); n.close(); };
-} catch (_) {}
+document.getElementById('cubRefreshBtn')?.addEventListener('click', () => loadData(true));
+document.getElementById('cubCloseBtn')?.addEventListener('click', () => banner.remove());
+return true;
 }
 function isPWAInstalled() {
 return window.matchMedia('(display-mode: standalone)').matches
 || window.navigator.standalone === true;
-}
-function setupLocalNotification() {
-if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-if (Notification.permission === 'granted') return;
-if (Notification.permission === 'denied') return;
-try {
-const denied = localStorage.getItem('_notif_denied');
-if (denied && Date.now() - parseInt(denied) < 7 * 86400000) return;
-} catch (_) {}
-setTimeout(showNotifBanner, 2000);
-}
-function showNotifBanner() {
-if (document.getElementById('notifBanner')) return;
-const banner = document.createElement('div');
-banner.id = 'notifBanner';
-banner.className = 'push-banner';
-banner.innerHTML = `
-        <div class="pb-content">
-            <span class="pb-icon">🔔</span>
-            <div class="pb-text">
-                <strong>시세 업데이트 알림</strong>
-                <span>새 CSV 데이터 등록 시 앱 알림을 받아보세요</span>
-            </div>
-        </div>
-        <div class="pb-actions">
-            <button class="pb-allow" id="notifAllow">허용</button>
-            <button class="pb-deny"  id="notifDeny">닫기</button>
-        </div>`;
-document.body.appendChild(banner);
-setTimeout(() => banner.classList.add('visible'), 100);
-document.getElementById('notifAllow').addEventListener('click', async () => {
-banner.remove();
-await requestLocalNotifPermission();
-});
-document.getElementById('notifDeny').addEventListener('click', () => {
-banner.classList.remove('visible');
-setTimeout(() => banner.remove(), 300);
-try { localStorage.setItem('_notif_denied', String(Date.now())); } catch (_) {}
-});
-}
-async function requestLocalNotifPermission() {
-try {
-const perm = await Notification.requestPermission();
-if (perm === 'granted') {
-showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 앱 알림이 전송됩니다.');
-} else {
-showToast('알림 권한이 거부되었습니다. 브라우저 설정에서 변경할 수 있습니다.');
-}
-} catch (_) {}
 }
 async function setupPushNotification() {
 if (!PUSH_WORKER_URL) return;
@@ -2167,19 +2175,12 @@ const ua = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
 const isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
 const canPrompt = !!window._deferredInstallPrompt;
-const canNotif = 'Notification' in window && Notification.permission !== 'denied';
 const card = document.createElement('div');
 card.id = 'pwaInstallCard';
 card.className = 'pwa-install-card';
-const notifCheckHTML = canNotif ? `
-        <label class="pic-notif-check">
-            <input type="checkbox" id="picNotifCheck" checked>
-            <span class="pic-notif-text">🔔 시세 업데이트 알림 받기</span>
-        </label>` : '';
 let actionHTML = '';
 if (canPrompt) {
 actionHTML = `
-            ${notifCheckHTML}
             <div class="pic-btn-row">
                 <button class="pic-btn pic-btn-install" id="picInstall">📲 홈 화면에 설치</button>
                 <button class="pic-btn pic-btn-later"   id="picLater">나중에</button>
@@ -2190,14 +2191,12 @@ actionHTML = `
                 Safari 하단 <b>공유 버튼 <span class="pic-ios-icon">⬆︎</span></b> →
                 <b>"홈 화면에 추가"</b> 를 눌러주세요
             </p>
-            ${notifCheckHTML}
             <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
 } else {
 actionHTML = `
             <p class="pic-ios-guide">
                 브라우저 메뉴 → <b>"홈 화면에 추가"</b> 또는 <b>"앱 설치"</b> 를 선택해주세요
             </p>
-            ${notifCheckHTML}
             <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
 }
 card.innerHTML = `
@@ -2216,19 +2215,6 @@ const close = () => {
 card.classList.remove('visible');
 setTimeout(() => card.remove(), 250);
 };
-const afterInstall = async () => {
-const wantNotif = document.getElementById('picNotifCheck')?.checked;
-if (wantNotif && canNotif && Notification.permission === 'default') {
-setTimeout(async () => {
-try {
-const perm = await Notification.requestPermission();
-if (perm === 'granted') {
-showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 알림이 전송됩니다.');
-}
-} catch (_) {}
-}, 800);
-}
-};
 document.getElementById('picClose')?.addEventListener('click', close);
 document.getElementById('picLater')?.addEventListener('click', close);
 document.getElementById('picInstall')?.addEventListener('click', async () => {
@@ -2239,19 +2225,10 @@ dp.prompt();
 const { outcome } = await dp.userChoice;
 if (outcome === 'accepted') {
 showToast('✅ 설치되었습니다. 홈 화면에서 실행해 주세요!');
-await afterInstall();
 }
 } catch (_) {}
 window._deferredInstallPrompt = null;
 close();
-});
-document.getElementById('picLater')?.addEventListener('click', async () => {
-const wantNotif = document.getElementById('picNotifCheck')?.checked;
-if (wantNotif && canNotif && Notification.permission === 'default') {
-setTimeout(async () => {
-try { await Notification.requestPermission(); } catch (_) {}
-}, 500);
-}
 });
 setTimeout(() => {
 if (document.getElementById('pwaInstallCard')) close();
@@ -2259,44 +2236,83 @@ if (document.getElementById('pwaInstallCard')) close();
 }
 const POLL_INTERVAL = 10000;
 let lastRevisionCheck = 0;
+let entryRevisionPending = false;
 let lastFullRevisionCheck = 0;
-async function checkCsvRevision() {
+async function checkCsvRevision(onEntry = false) {
+if (onEntry === true) entryRevisionPending = true;
 if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
 if (Date.now() - lastRevisionCheck < 1500) return;
 revisionChecking = true;
-const shownAtStart = loadedSignature;
+const shownAtStart = loadedContentId;
+const loadedHeaderAtStart = loadedSignature;
 lastRevisionCheck = Date.now();
+const stillValid = () => accessValid() && !document.hidden && !dataLoading
+&& loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
 try {
 let remote;
 try { remote = await fetchCsv('HEAD'); } catch (_) {}
+let candidate;
 if (!remote?.signature) {
 if (Date.now() - lastFullRevisionCheck < 60000) return;
 lastFullRevisionCheck = Date.now();
-remote = await fetchCsv();
+candidate = await fetchCsv();
+} else if (remote.signature === loadedHeaderAtStart) {
+candidate = {signature:loadedHeaderAtStart,contentId:shownAtStart};
+} else {
+if (remoteCandidate?.signature === remote.signature) candidate = remoteCandidate;
+if (!candidate) {
+const stored = await dbGet('csvCandidate');
+if (stored?.signature === remote.signature && stored.buf && stored.contentId) candidate = stored;
 }
-if (!accessValid() || dataLoading || loadedSignature !== shownAtStart) return;
-if (remote.signature !== loadedSignature) {
+if (!candidate) {
+candidate = await fetchCsv();
+if (candidate.contentId !== shownAtStart) void dbPut('csvCandidate',candidate);
+}
+}
+if (!stillValid() || !candidate?.contentId) return;
+latestObservedContentId = candidate.contentId;
+if (candidate.contentId !== loadedContentId) {
+remoteCandidate = candidate.buf ? candidate : null;
 setDataStatus('새 시세가 있습니다 · 새로고침');
-if (announcedSignature !== remote.signature) {
-announcedSignature = remote.signature;
-showCsvUpdateBanner();
+if (entryRevisionPending && candidate.buf && !document.hidden) {
+dataLoading = true;
+try {
+await parseAndRender(decodeCsv(candidate.buf));
+if (!accessValid()) return;
+loadedSignature = candidate.signature;
+loadedContentId = candidate.contentId;
+remoteCandidate = null;
+void dbPut('csv',candidate);
+setDataStatus('최신 시세 확인 완료');
+} catch (_) {
+setDataStatus('최신 반영 실패 · 새로고침');
+} finally { dataLoading = false; }
 }
 } else {
-announcedSignature = null;
-document.getElementById('csvUpdateBanner')?.remove();
+remoteCandidate = null;
+if (candidate.buf && candidate.signature !== loadedSignature) {
+loadedSignature = candidate.signature;
+void dbPut('csv',candidate);
+}
 setDataStatus('최신 시세 확인 완료');
 }
+entryRevisionPending = false;
+const banner = document.getElementById('csvUpdateBanner');
+if (banner && banner.dataset.contentId !== candidate.contentId) banner.remove();
+await announceCsvOnce(candidate.contentId);
 } catch (_) {
-if (accessValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+if (accessValid() && !document.hidden) setDataStatus('연결 확인 실패 · 현재 시세 유지');
 } finally { revisionChecking = false; }
 }
 function setupCsvPollingForRecipient() {
 setInterval(checkCsvRevision, POLL_INTERVAL);
-document.addEventListener('visibilitychange', () => {
-if (!document.hidden) { lastRevisionCheck = 0; checkCsvRevision(); }
-});
-window.addEventListener('focus', () => { checkCsvRevision(); });
-window.addEventListener('online', () => { lastRevisionCheck = 0; checkCsvRevision(); });
+const resume = () => {
+if (!document.hidden) { lastRevisionCheck = 0; void checkCsvRevision(); }
+};
+document.addEventListener('visibilitychange', resume);
+window.addEventListener('focus', resume);
+window.addEventListener('online', resume);
+window.addEventListener('pageshow', resume);
 }
 function showAdminPinModal() {
 if (document.getElementById('adminPinModal')) return;

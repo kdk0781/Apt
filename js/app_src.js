@@ -1,10 +1,10 @@
-/* 아파트 시세표 v13.1
+/* 아파트 시세표 v13.2
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.1';
+const APP_VERSION = 'v13.2';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -643,44 +643,17 @@ document.addEventListener('DOMContentLoaded', () => {
         navigator.serviceWorker.addEventListener('message', e => {
             if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
         });
-        navigator.serviceWorker.register('sw.js').then(async (reg) => {
-            /* 알림 권한 요청 — 오너만 (수신자에겐 PWA 설치 카드에서 처리) */
-            if (!_isShared) {
-                setTimeout(() => {
-                    /* PWA 설치 상태면 setupLocalNotification()이 배너로 처리하므로
-                       여기서는 비-PWA 오너만 직접 요청 (브라우저 탭 사용자) */
-                    if (!isPWAInstalled()) {
-                        setupLocalNotification();
-                    }
-                }, 3000);
-            }
-
-            /* Periodic Background Sync — 지원 브라우저에서 6시간마다 CSV 변경 확인
-               PWA 설치자에게 백그라운드 알림 효과 제공 */
+        navigator.serviceWorker.register('sw.js').then(async reg => {
+            // Retire the old automatic background notification schedule.
+            try { await reg.periodicSync?.unregister('csv-check'); } catch (_) {}
             try {
-                if ('periodicSync' in reg) {
-                    const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
-                    if (status.state === 'granted') {
-                        await reg.periodicSync.register('csv-check', {
-                            minInterval: 6 * 60 * 60 * 1000, /* 6시간 */
-                        });
-                        console.log('[PeriodicSync] csv-check 등록');
-                    }
-                }
+                const notes = await reg.getNotifications({tag:'csv-update'});
+                notes.forEach(n => n.close());
             } catch (_) {}
         }).catch(() => {});
     }
 
-    /* CSV 갱신 감지 폴링 — 오너 + 수신자 모두 활성화
-       ─────────────────────────────────────────
-       ❌ 이전 방식: 오너는 SW에만 의존
-          → iOS PWA에서 SW가 백그라운드 중단됨
-          → self.registration.showNotification()이 push 이벤트 외에서 무시됨
-
-       ✅ 새 방식: 메인 스레드에서 직접 폴링 → new Notification() 호출
-          → iOS 16.4+ PWA 포그라운드에서 정상 작동
-          → Android에서는 SW 알림과 중복 가능 → tag로 자동 대체
-          → visibilitychange로 앱 복귀 시 즉시 체크 (배터리 최적화) */
+    /* 활성 화면에서만 CSV 변경 확인. SW 메시지도 동일한 폴링 경로 사용. */
     setupCsvPollingForRecipient(); /* 이름은 수신자용이지만 오너에게도 동일 로직 적용 */
 
     /* PWA 허용 받은 공유 수신자 — 최초 1회 설치 안내 카드
@@ -993,18 +966,9 @@ document.addEventListener('DOMContentLoaded', () => {
     loadData();
     setTimeout(() => trackTodayVisit(_visitType), 800);
 
-    /* PWA 설치자 알림 초기화
-       ─────────────────────────────────────────
-       ① 로컬 알림: SW의 showNotification()만 사용 (서버 불필요)
-          → PUSH_WORKER_URL 없어도 CSV 변경 감지 시 앱 알림 표시
-          → Notification.permission === 'granted' 만 확보하면 됨
-       ② 외부 푸시: PUSH_WORKER_URL 설정 시 추가 기능 (선택)
-       
-       오너 + PWA 허용 수신자 모두 동일하게 적용 */
-    if (isPWAInstalled()) {
-        setupLocalNotification();   /* 로컬 알림 (서버 불필요) */
-        setupPushNotification();    /* 외부 푸시 (PUSH_WORKER_URL 설정 시) */
-    }
+    // CSV 인앱 알림에는 OS 알림 권한이나 백그라운드 푸시 구독이 필요하지 않음.
+    // 선택적인 관리자 수동 Web Push 기능은 기존 설정/검색 명령으로만 사용.
+
 });
 
 /* 스티키 헤더 높이 동기화 */
@@ -1048,7 +1012,10 @@ function showSplashError(msg) {
 const CSV_PATH = 'excel/map.csv';
 const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
 let dbPromise;
-let loadedSignature = null, announcedSignature = null, dataLoading = false, revisionChecking = false;
+let loadedSignature = null, loadedContentId = null, latestObservedContentId = null;
+let dataLoading = false, revisionChecking = false, remoteCandidate = null;
+const noticedThisPage = new Set();
+const noticeInFlight = new Map();
 let dataReady = false, initialLoadFinished = false;
 function openAptDb() {
     if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
@@ -1091,6 +1058,16 @@ async function bufferSignature(buf) {
     const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
     return 'sha256:' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
 }
+async function csvContentId(buf) {
+    try { return await bufferSignature(buf); }
+    catch (_) {
+        // Secure HTTPS uses SHA-256; this fallback supports browsers without SubtleCrypto.
+        const bytes = new Uint8Array(buf);
+        let h = 0x811c9dc5;
+        for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+        return 'fnv:' + bytes.length + ':' + h.toString(16);
+    }
+}
 async function fetchCsv(method = 'GET') {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -1100,7 +1077,8 @@ async function fetchCsv(method = 'GET') {
         const signature = headerSignature(res);
         if (method === 'HEAD') return {signature};
         const buf = await res.arrayBuffer();
-        return {buf, signature:signature || await bufferSignature(buf)};
+        const contentId = await csvContentId(buf);
+        return {buf, signature:signature || contentId, contentId};
     } finally { clearTimeout(timer); }
 }
 function decodeCsv(buf) {
@@ -1126,27 +1104,42 @@ async function loadData(force = false) {
                     await parseAndRender(decodeCsv(cached.buf));
                     if (!accessValid()) return;
                     loadedSignature = cached.signature;
+                    loadedContentId = cached.contentId || await csvContentId(cached.buf);
+                    if (!cached.contentId) { cached.contentId = loadedContentId; void dbPut('csv',cached); }
                     dataReady = true;
+                    if (!accessValid()) return;
                     setDataStatus('저장된 시세 · 최신 여부 확인 중');
                     hideSplash();
                 } catch (_) { cached = null; }
             }
         }
         if (!dataReady || force) {
-            const incoming = await fetchCsv();
+            let incoming;
+            if (force && remoteCandidate) {
+                // Verify the pre-downloaded revision is still latest before applying it.
+                try {
+                    const head = await fetchCsv('HEAD');
+                    if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
+                } catch (_) {}
+            }
+            if (!incoming) incoming = await fetchCsv();
             if (!accessValid()) return;
-            if (!dataReady || loadedSignature !== incoming.signature) {
+            if (!dataReady || loadedContentId !== incoming.contentId) {
                 await parseAndRender(decodeCsv(incoming.buf));
                 if (!accessValid()) return;
                 dataReady = true;
-                loadedSignature = incoming.signature;
-                // No localStorage quota/large synchronous JSON stringify.
-                void dbPut('csv', incoming);
             }
-            announcedSignature = null;
+            loadedSignature = incoming.signature;
+            loadedContentId = incoming.contentId;
+            latestObservedContentId = incoming.contentId;
+            remoteCandidate = null;
+            // Preserve the parsed CSV cache and its stable content identifier.
+            void dbPut('csv', incoming);
             document.getElementById('csvUpdateBanner')?.remove();
             setDataStatus('최신 시세 확인 완료');
             hideSplash();
+            // A first visit after publication gets exactly one notice; already-viewed versions do not.
+            void announceCsvOnce(incoming.contentId);
         }
     } catch (err) {
         if (!accessValid()) return;
@@ -1159,11 +1152,8 @@ async function loadData(force = false) {
     } finally {
         dataLoading = false;
         initialLoadFinished = true;
-        if (dataReady && 'serviceWorker' in navigator && (!window._isShareRecipient || window._shareAllowPwa)) {
-            navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({type:'BASELINE_CSV',signature:loadedSignature})).catch(()=>{});
-        }
         if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
-        if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision();
+        if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
     }
 }
 function cachedLoadNeedsCheck() {
@@ -2584,82 +2574,106 @@ async function showTodayVisitorPopup() {
 }
 
 /* ════════════════════════════════════════════
-   푸시 알림 권한 요청
-   ────────────────────────────────────────────
-   - 최초 1회만 요청 (denied 시 재요청 안 함)
-   - PWA 설치자(오너)만 호출됨
+   CSV 콘텐츠별 알림 영수증: IndexedDB 원자적 선점 + 저장소 보조 이력.
+   화면에서 실제 표시할 때만 확인 처리하며, 새로고침/탭 종료 뒤에도 유지.
 ════════════════════════════════════════════ */
-async function requestNotificationPermission() {
-    if (!('Notification' in window)) return;          // 미지원 브라우저
-    if (Notification.permission === 'granted') return; // 이미 허용
-    if (Notification.permission === 'denied')  return; // 이미 거부
-
-    /* 허용 요청 */
+function noticeEligible(contentId) {
+    return Boolean(contentId && latestObservedContentId === contentId && dataReady
+        && !document.hidden && accessValid());
+}
+function noticeLocalKey(contentId) {
+    return DB_NAME + ':notice:v1:' + contentId;
+}
+function readNoticeReceipt(contentId) {
+    try { return localStorage.getItem(noticeLocalKey(contentId)) === '1'; }
+    catch (_) { return false; }
+}
+function writeNoticeReceipt(contentId) {
+    try { localStorage.setItem(noticeLocalKey(contentId), '1'); } catch (_) {}
+}
+function rememberNotice(contentId) {
+    noticedThisPage.add(contentId);
+    writeNoticeReceipt(contentId);
+}
+function displayNoticeIfNeeded(contentId) {
+    if (noticedThisPage.has(contentId) || readNoticeReceipt(contentId)) {
+        rememberNotice(contentId);
+        return 'seen';
+    }
+    if (!noticeEligible(contentId)) return 'defer';
+    if (!showCsvUpdateBanner(contentId)) return 'defer';
+    rememberNotice(contentId);
+    return 'shown';
+}
+async function claimNoticeInDb(contentId) {
     try {
-        const result = await Notification.requestPermission();
-        console.log('[알림]', result);
-    } catch (_) {}
+        const db = await openAptDb();
+        if (!db) return 'unavailable';
+        return await new Promise(resolve => {
+            // Read + display + receipt write are serialized across tabs/PWA sharing this DB.
+            const tx = db.transaction('kv','readwrite');
+            const store = tx.objectStore('kv');
+            const key = 'csv:notice:v1:' + contentId;
+            let result = 'defer';
+            const req = store.get(key);
+            req.onsuccess = () => {
+                try {
+                    if (req.result) {
+                        rememberNotice(contentId);
+                        result = 'seen';
+                    } else {
+                        result = displayNoticeIfNeeded(contentId);
+                        if (result === 'shown' || result === 'seen') store.put({shownAt:Date.now()}, key);
+                    }
+                } catch (_) { result = 'unavailable'; }
+            };
+            tx.oncomplete = () => resolve(result);
+            tx.onerror = tx.onabort = () => resolve('unavailable');
+        });
+    } catch (_) { return 'unavailable'; }
+}
+function announceCsvOnce(contentId) {
+    if (!noticeEligible(contentId) || noticedThisPage.has(contentId)) return Promise.resolve(false);
+    if (readNoticeReceipt(contentId)) { rememberNotice(contentId); return Promise.resolve(false); }
+    if (noticeInFlight.has(contentId)) return noticeInFlight.get(contentId);
+    const pending = (async () => {
+        let result = await claimNoticeInDb(contentId);
+        if (result === 'unavailable') {
+            // Fallback to a cross-tab Web Lock if supported and localStorage otherwise.
+            try {
+                result = navigator.locks?.request
+                    ? await navigator.locks.request(noticeLocalKey(contentId), () => displayNoticeIfNeeded(contentId))
+                    : displayNoticeIfNeeded(contentId);
+            } catch (_) { result = displayNoticeIfNeeded(contentId); }
+        }
+        return result === 'shown';
+    })().finally(() => noticeInFlight.delete(contentId));
+    noticeInFlight.set(contentId,pending);
+    return pending;
 }
 
-/* ════════════════════════════════════════════
-   CSV 업데이트 인앱 배너
-   ────────────────────────────────────────────
-   SW가 CSV 변경을 감지하면 앱 상단에 배너 표시.
-   클릭 시 페이지 새로고침 (새 CSV 로드).
-════════════════════════════════════════════ */
-function showCsvUpdateBanner() {
-    if (!accessValid() || document.getElementById('csvUpdateBanner')) return;
+/* 알림 채널은 인앱/웹 배너 하나뿐: 시스템 알림을 중복 발송하지 않는다. */
+function showCsvUpdateBanner(contentId) {
+    if (!noticeEligible(contentId)) return false;
+    const existing = document.getElementById('csvUpdateBanner');
+    if (existing?.dataset.contentId === contentId) return true;
+    existing?.remove();
+    const alreadyLoaded = loadedContentId === contentId;
     const banner = document.createElement('div');
     banner.id = 'csvUpdateBanner';
     banner.className = 'csv-update-banner';
+    banner.dataset.contentId = contentId;
     banner.setAttribute('role','status');
     banner.innerHTML = `
         <span class="cub-icon">📊</span>
-        <span class="cub-msg">새로운 시세 데이터가 업로드되었습니다.</span>
-        <button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>
+        <span class="cub-msg">${alreadyLoaded ? '새로운 시세 데이터가 반영되었습니다.' : '새로운 시세 데이터가 업로드되었습니다.'}</span>
+        ${alreadyLoaded ? '' : '<button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>'}
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
     document.body.prepend(banner);
     requestAnimationFrame(() => banner.classList.add('visible'));
-    void fireLocalNotification();
-    document.getElementById('cubRefreshBtn').addEventListener('click', () => loadData(true));
-    document.getElementById('cubCloseBtn').addEventListener('click', () => banner.remove());
-}
-
-/* ════════════════════════════════════════════
-   포그라운드 로컬 알림 (iOS/Android 공통)
-   ────────────────────────────────────────────
-   ❌ SW의 self.registration.showNotification()
-      → iOS에서 push 이벤트 핸들러 내에서만 작동
-      → CSV fetch 인터셉트에서 호출하면 iOS에서 무시됨
-
-   ✅ new Notification() (메인 스레드에서 직접 호출)
-      → iOS 16.4+ PWA 포그라운드에서 정상 작동
-      → Android PWA에서도 정상 작동
-      → 권한 granted 상태 + 포그라운드일 때만 표시
-
-   ❌ 백그라운드 알림 (iOS)
-      → Push 서버(VAPID + 서버)가 필요 — GitHub Pages만으로는 불가
-      → Android는 SW의 showNotification()으로 가능
-
-   이 함수는 showCsvUpdateBanner(), CSV 폴링 콜백,
-   visibilitychange 복귀 시점에서 호출됩니다.
-════════════════════════════════════════════ */
-async function fireLocalNotification() {
-    if (!accessValid()) return;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if (window._lastLocalNotif && Date.now() - window._lastLocalNotif < 10000) return;
-    window._lastLocalNotif = Date.now();
-    const options = {body:'최신 KB 아파트 시세가 업데이트되었습니다.',icon:'ico/map192.png',tag:'csv-update'};
-    try {
-        if ('serviceWorker' in navigator) {
-            const reg = await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
-            if (reg?.active) { await reg.showNotification('📊 아파트 시세 업데이트',options); return; }
-        }
-    } catch (_) {}
-    try {
-        const n = new Notification('📊 아파트 시세 업데이트',options);
-        n.onclick = () => { window.focus(); n.close(); };
-    } catch (_) {}
+    document.getElementById('cubRefreshBtn')?.addEventListener('click', () => loadData(true));
+    document.getElementById('cubCloseBtn')?.addEventListener('click', () => banner.remove());
+    return true;
 }
 
 /* ════════════════════════════════════════════
@@ -2677,81 +2691,10 @@ function isPWAInstalled() {
 }
 
 /* ════════════════════════════════════════════
-   로컬 알림 초기화 (PUSH_WORKER_URL 불필요)
-   ────────────────────────────────────────────
-   SW의 sendPushNotification()은 self.registration.showNotification()을
-   사용하므로 외부 서버 없이 Notification.permission === 'granted' 만
-   확보하면 CSV 변경 시 자동으로 알림이 표시됩니다.
-
-   이 함수는 PWA 설치자(오너 + 수신자 모두)에서 호출됩니다.
-   ① 이미 허용됨 → 아무것도 안 함 (SW가 알아서 처리)
-   ② 이미 거부됨 → 아무것도 안 함 (재요청 불가)
-   ③ 미결정(default) → 알림 배너 표시 (7일 간격)
-════════════════════════════════════════════ */
-function setupLocalNotification() {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-    if (Notification.permission === 'granted') return;  /* 이미 허용 */
-    if (Notification.permission === 'denied')  return;  /* 이미 거부 */
-
-    /* 7일 내 거부한 적 있으면 재표시 안 함 */
-    try {
-        const denied = localStorage.getItem('_notif_denied');
-        if (denied && Date.now() - parseInt(denied) < 7 * 86400000) return;
-    } catch (_) {}
-
-    /* 약간의 딜레이 후 배너 표시 (페이지 안정화 대기) */
-    setTimeout(showNotifBanner, 2000);
-}
-
-/* 알림 허용 배너 (로컬 알림 전용) */
-function showNotifBanner() {
-    if (document.getElementById('notifBanner')) return;
-    const banner = document.createElement('div');
-    banner.id = 'notifBanner';
-    banner.className = 'push-banner';
-    banner.innerHTML = `
-        <div class="pb-content">
-            <span class="pb-icon">🔔</span>
-            <div class="pb-text">
-                <strong>시세 업데이트 알림</strong>
-                <span>새 CSV 데이터 등록 시 앱 알림을 받아보세요</span>
-            </div>
-        </div>
-        <div class="pb-actions">
-            <button class="pb-allow" id="notifAllow">허용</button>
-            <button class="pb-deny"  id="notifDeny">닫기</button>
-        </div>`;
-    document.body.appendChild(banner);
-    setTimeout(() => banner.classList.add('visible'), 100);
-
-    document.getElementById('notifAllow').addEventListener('click', async () => {
-        banner.remove();
-        await requestLocalNotifPermission();
-    });
-    document.getElementById('notifDeny').addEventListener('click', () => {
-        banner.classList.remove('visible');
-        setTimeout(() => banner.remove(), 300);
-        try { localStorage.setItem('_notif_denied', String(Date.now())); } catch (_) {}
-    });
-}
-
-/* 로컬 알림 권한 요청 (서버 불필요 — SW가 showNotification으로 처리) */
-async function requestLocalNotifPermission() {
-    try {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-            showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 앱 알림이 전송됩니다.');
-        } else {
-            showToast('알림 권한이 거부되었습니다. 브라우저 설정에서 변경할 수 있습니다.');
-        }
-    } catch (_) {}
-}
-
-/* ════════════════════════════════════════════
    기존 Web Push 시스템 (PUSH_WORKER_URL 필요)
    ────────────────────────────────────────────
    PUSH_WORKER_URL이 설정된 경우에만 작동.
-   미설정 시 위의 로컬 알림(setupLocalNotification)으로 대체됨.
+   자동 CSV 알림과 별개인 선택적 관리자 수동 푸시 기능.
 ════════════════════════════════════════════ */
 
 /* 초기화: 이미 구독 완료면 스킵, 미구독이면 배너 표시 */
@@ -3058,23 +3001,14 @@ function showPwaInstallPromptForRecipient() {
     const isIOS    = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
     const isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
     const canPrompt = !!window._deferredInstallPrompt;
-    const canNotif  = 'Notification' in window && Notification.permission !== 'denied';
 
     const card = document.createElement('div');
     card.id = 'pwaInstallCard';
     card.className = 'pwa-install-card';
 
-    /* 알림 체크박스 (Notification API 지원 + 아직 거부 안 한 경우만) */
-    const notifCheckHTML = canNotif ? `
-        <label class="pic-notif-check">
-            <input type="checkbox" id="picNotifCheck" checked>
-            <span class="pic-notif-text">🔔 시세 업데이트 알림 받기</span>
-        </label>` : '';
-
     let actionHTML = '';
     if (canPrompt) {
         actionHTML = `
-            ${notifCheckHTML}
             <div class="pic-btn-row">
                 <button class="pic-btn pic-btn-install" id="picInstall">📲 홈 화면에 설치</button>
                 <button class="pic-btn pic-btn-later"   id="picLater">나중에</button>
@@ -3085,14 +3019,12 @@ function showPwaInstallPromptForRecipient() {
                 Safari 하단 <b>공유 버튼 <span class="pic-ios-icon">⬆︎</span></b> →
                 <b>"홈 화면에 추가"</b> 를 눌러주세요
             </p>
-            ${notifCheckHTML}
             <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
     } else {
         actionHTML = `
             <p class="pic-ios-guide">
                 브라우저 메뉴 → <b>"홈 화면에 추가"</b> 또는 <b>"앱 설치"</b> 를 선택해주세요
             </p>
-            ${notifCheckHTML}
             <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
     }
 
@@ -3114,22 +3046,6 @@ function showPwaInstallPromptForRecipient() {
         setTimeout(() => card.remove(), 250);
     };
 
-    /* 설치 후 알림 권한 요청 (체크 시에만) */
-    const afterInstall = async () => {
-        const wantNotif = document.getElementById('picNotifCheck')?.checked;
-        if (wantNotif && canNotif && Notification.permission === 'default') {
-            /* 약간의 딜레이: 설치 애니메이션이 끝난 뒤 자연스럽게 요청 */
-            setTimeout(async () => {
-                try {
-                    const perm = await Notification.requestPermission();
-                    if (perm === 'granted') {
-                        showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 알림이 전송됩니다.');
-                    }
-                } catch (_) {}
-            }, 800);
-        }
-    };
-
     document.getElementById('picClose')?.addEventListener('click', close);
     document.getElementById('picLater')?.addEventListener('click', close);
     document.getElementById('picInstall')?.addEventListener('click', async () => {
@@ -3140,21 +3056,10 @@ function showPwaInstallPromptForRecipient() {
             const { outcome } = await dp.userChoice;
             if (outcome === 'accepted') {
                 showToast('✅ 설치되었습니다. 홈 화면에서 실행해 주세요!');
-                await afterInstall();
             }
         } catch (_) {}
         window._deferredInstallPrompt = null;
         close();
-    });
-
-    /* iOS/기타: "닫기"를 누르되 체크박스가 체크되어 있으면 알림 권한만 요청 */
-    document.getElementById('picLater')?.addEventListener('click', async () => {
-        const wantNotif = document.getElementById('picNotifCheck')?.checked;
-        if (wantNotif && canNotif && Notification.permission === 'default') {
-            setTimeout(async () => {
-                try { await Notification.requestPermission(); } catch (_) {}
-            }, 500);
-        }
     });
 
     /* 30초 후 자동 닫기 */
@@ -3164,63 +3069,93 @@ function showPwaInstallPromptForRecipient() {
 }
 
 /* ════════════════════════════════════════════
-   CSV 업데이트 폴링 (오너 + 수신자 공통)
-   ────────────────────────────────────────────
-   iOS PWA 호환을 위해 메인 스레드에서 직접 폴링.
-
-   ▶ Android: SW의 showNotification()이 백그라운드에서도 작동하지만,
-     이 폴링은 추가 안전망 + 인앱 배너 트리거 역할.
-     tag 동일 → 알림 중복 시 자동 대체.
-
-   ▶ iOS: SW가 백그라운드에서 중단되므로 이 폴링이 유일한 감지 경로.
-     앱 복귀(visibilitychange) 시 즉시 체크 → new Notification() 호출.
-
-   - 10초마다 HEAD 요청으로 Last-Modified / ETag 비교
-   - 변경 감지 → showCsvUpdateBanner() → fireLocalNotification()
-   - 페이지 hidden 시 폴링 일시 중단 (배터리 절약)
-   - 앱 복귀 시 즉시 1회 체크 (사용자가 탭/앱으로 돌아올 때 빠른 인지)
+   CSV 업데이트 확인: 10초 HEAD, 변경 헤더에서만 GET + 콘텐츠 해시.
+   접속 중 또는 다시 접속/화면 복귀 시 확인. 동일 파일당 한 번만 표시.
 ════════════════════════════════════════════ */
 const POLL_INTERVAL = 10000;
 let lastRevisionCheck = 0;
+let entryRevisionPending = false;
 let lastFullRevisionCheck = 0;
-async function checkCsvRevision() {
+async function checkCsvRevision(onEntry = false) {
+    if (onEntry === true) entryRevisionPending = true;
     if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
     if (Date.now() - lastRevisionCheck < 1500) return;
     revisionChecking = true;
-    const shownAtStart = loadedSignature;
+    const shownAtStart = loadedContentId;
+    const loadedHeaderAtStart = loadedSignature;
     lastRevisionCheck = Date.now();
+    const stillValid = () => accessValid() && !document.hidden && !dataLoading
+        && loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
     try {
         let remote;
         try { remote = await fetchCsv('HEAD'); } catch (_) {}
+        let candidate;
         if (!remote?.signature) {
-            // Hosts without HEAD/ETag/Last-Modified need a body hash; cap full downloads.
             if (Date.now() - lastFullRevisionCheck < 60000) return;
             lastFullRevisionCheck = Date.now();
-            remote = await fetchCsv();
+            candidate = await fetchCsv();
+        } else if (remote.signature === loadedHeaderAtStart) {
+            candidate = {signature:loadedHeaderAtStart,contentId:shownAtStart};
+        } else {
+            // A changed ETag/Last-Modified alone is not a new CSV: verify file content.
+            if (remoteCandidate?.signature === remote.signature) candidate = remoteCandidate;
+            if (!candidate) {
+                const stored = await dbGet('csvCandidate');
+                if (stored?.signature === remote.signature && stored.buf && stored.contentId) candidate = stored;
+            }
+            if (!candidate) {
+                candidate = await fetchCsv();
+                // Save once so a revisit doesn't repeatedly download a known pending version.
+                if (candidate.contentId !== shownAtStart) void dbPut('csvCandidate',candidate);
+            }
         }
-        if (!accessValid() || dataLoading || loadedSignature !== shownAtStart) return;
-        if (remote.signature !== loadedSignature) {
+        if (!stillValid() || !candidate?.contentId) return;
+        latestObservedContentId = candidate.contentId;
+        if (candidate.contentId !== loadedContentId) {
+            remoteCandidate = candidate.buf ? candidate : null;
             setDataStatus('새 시세가 있습니다 · 새로고침');
-            if (announcedSignature !== remote.signature) {
-                announcedSignature = remote.signature;
-                showCsvUpdateBanner();
+            // On a new visit apply the verified current CSV after showing the cached list.
+            // On a live page keep the user's current scroll/filter and offer the update button.
+            if (entryRevisionPending && candidate.buf && !document.hidden) {
+                dataLoading = true;
+                try {
+                    await parseAndRender(decodeCsv(candidate.buf));
+                    if (!accessValid()) return;
+                    loadedSignature = candidate.signature;
+                    loadedContentId = candidate.contentId;
+                    remoteCandidate = null;
+                    void dbPut('csv',candidate);
+                    setDataStatus('최신 시세 확인 완료');
+                } catch (_) {
+                    setDataStatus('최신 반영 실패 · 새로고침');
+                } finally { dataLoading = false; }
             }
         } else {
-            announcedSignature = null;
-            document.getElementById('csvUpdateBanner')?.remove();
+            remoteCandidate = null;
+            // Same bytes with a new deployment header: update the cache marker, but do not invent an alert.
+            if (candidate.buf && candidate.signature !== loadedSignature) {
+                loadedSignature = candidate.signature;
+                void dbPut('csv',candidate);
+            }
             setDataStatus('최신 시세 확인 완료');
         }
+        entryRevisionPending = false;
+        const banner = document.getElementById('csvUpdateBanner');
+        if (banner && banner.dataset.contentId !== candidate.contentId) banner.remove();
+        await announceCsvOnce(candidate.contentId);
     } catch (_) {
-        if (accessValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+        if (accessValid() && !document.hidden) setDataStatus('연결 확인 실패 · 현재 시세 유지');
     } finally { revisionChecking = false; }
 }
 function setupCsvPollingForRecipient() {
     setInterval(checkCsvRevision, POLL_INTERVAL);
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) { lastRevisionCheck = 0; checkCsvRevision(); }
-    });
-    window.addEventListener('focus', () => { checkCsvRevision(); });
-    window.addEventListener('online', () => { lastRevisionCheck = 0; checkCsvRevision(); });
+    const resume = () => {
+        if (!document.hidden) { lastRevisionCheck = 0; void checkCsvRevision(); }
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', resume);
 }
 
 /* ════════════════════════════════════════════
