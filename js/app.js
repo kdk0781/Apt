@@ -1,1 +1,2442 @@
-const e="v11.0",t="_apt_admin_v1",n="kdk_apt_admin_2026",a="_apt_admin_pw";function s(e){let t=2166136261;const a="pin:"+e+":"+n;for(let e=0;e<a.length;e++)t^=a.charCodeAt(e),t=Math.imul(t,16777619)>>>0;return t.toString(36)}function o(e){return s(e)===function(){try{const e=localStorage.getItem(a);if(e)return e}catch{}const e=s("5736");try{localStorage.setItem(a,e)}catch{}return e}()}function i(e){let t=2166136261;const a=e+"|"+n;for(let e=0;e<a.length;e++)t^=a.charCodeAt(e),t=Math.imul(t,16777619)>>>0;return t.toString(36)}function c(){try{const e=localStorage.getItem(t);if(!e)return!1;const n=JSON.parse(e);return!(!n||1!==n.v||!n.t)&&i(String(n.t))===n.s}catch{return!1}}function r(e){try{if(e){const e=Date.now();localStorage.setItem(t,JSON.stringify({v:1,t:e,s:i(String(e))}))}else localStorage.removeItem(t)}catch{}}const l="kdk_apt_2026_!@#",d="https://counting-526f5-default-rtdb.asia-southeast1.firebasedatabase.app",p="apt-map",m=e=>`[KB 아파트 시세표]\n아래 링크를 클릭하면 주간 시세를 확인하실 수 있습니다.\주간 아파트 시세 확인 링크입니다.\n${e}`;function u(e){const t=l,n=Array.from((new TextEncoder).encode(JSON.stringify(e))).map((e,n)=>e^t.charCodeAt(n%t.length));return btoa(String.fromCharCode(...n)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"")}function g(){const e=()=>{const e=document.getElementById("splashOverlay");e&&(e.style.cssText="opacity:1;visibility:visible;display:flex;pointer-events:auto",e.innerHTML='\n            <div class="share-expired-page">\n                <div class="sep-icon">🔒</div>\n                <h2 class="sep-title">링크가 만료되었습니다</h2>\n                <p class="sep-desc">접속량이 많아 유효한 페이지가 아닙니다.</p>\n                <p class="sep-sub">담당자분께 링크를 다시 요청하세요.</p>\n            </div>')};"loading"===document.readyState?document.addEventListener("DOMContentLoaded",e,{once:!0}):e()}const h=function(){const e="_shr_t",t="_shr_u",n="_shr_blocked",a="_shr_ls",s="_shr_exp";try{if(localStorage.getItem(s)){const t=new URLSearchParams(location.search).get("k"),a=!!sessionStorage.getItem("_shr_sess_alive")||!!sessionStorage.getItem(n)||!!sessionStorage.getItem(e);if(!t&&a)return g(),!1}}catch(e){}try{if(sessionStorage.getItem(n))return g(),!1}catch(e){}let o=null,i=null,c=!1;const r=new URLSearchParams(location.search).get("k");if(r)o=r,i=location.href,c=!0;else{try{o=sessionStorage.getItem(e),i=sessionStorage.getItem(t)}catch(e){}if(!o)try{if(sessionStorage.getItem("_shr_sess_alive")){const e=JSON.parse(localStorage.getItem(a)||"null");e&&e.t&&(o=e.t,i=e.u)}}catch(e){}}if(!o)return!0;let d=!1,p=null;try{p=function(e){const t=l,n=e.replace(/-/g,"+").replace(/_/g,"/"),a=Array.from(atob(n),e=>e.charCodeAt(0)).map((e,n)=>e^t.charCodeAt(n%t.length));return JSON.parse((new TextDecoder).decode(new Uint8Array(a)))}(o),d=!!p.deputy||Date.now()<p.exp}catch(e){}if(d){if(c)try{history.replaceState(null,"",location.pathname)}catch(e){}try{sessionStorage.setItem(e,o),sessionStorage.setItem(t,i),sessionStorage.setItem("_shr_sess_alive","1")}catch(e){}try{localStorage.setItem(a,JSON.stringify({t:o,u:i}))}catch(e){}const n=!!p.allowPwa,s=!!p.deputy,r=!!p.destroyOnInstall;return n?window.addEventListener("beforeinstallprompt",e=>{e.preventDefault(),window._deferredInstallPrompt=e}):(window.addEventListener("beforeinstallprompt",e=>{e.preventDefault(),e.stopImmediatePropagation()},{capture:!0}),window._blockPWA=!0),r&&window.addEventListener("appinstalled",()=>{try{sessionStorage.removeItem("_shr_t"),sessionStorage.removeItem("_shr_u"),sessionStorage.setItem("_shr_blocked","1"),localStorage.removeItem("_shr_ls"),localStorage.setItem("_shr_exp","1")}catch(e){}"serviceWorker"in navigator&&navigator.serviceWorker.getRegistrations().then(e=>e.forEach(e=>e.unregister())).catch(()=>{}),g()}),window._shareOrigUrl=i,window._isShareRecipient=!0,window._shareIncludeFavs=!!p.includeFavs,window._shareAllowPwa=n,window._shareExp=p.exp,window._isDeputy=s,window._destroyOnInstall=r,!0}try{const e=location.pathname.replace(/\/[^/]*$/,"/"),t=Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);history.replaceState(null,"",e+"#"+t)}catch(e){}try{sessionStorage.removeItem(e),sessionStorage.removeItem(t),sessionStorage.setItem(n,"1"),localStorage.removeItem(a),localStorage.setItem(s,"1")}catch(e){}return g(),!1}();let v=[],f=[],y="전체",w="default",b="sqm",S=0,I=null,E=null;const L="apt_map_favs";let _=new Set,B=!1,k=!1;const x="apt_map_recent";let $=[];const C={T:"테라스",P:"펜트",C:"코너",A:"타입A",B:"타입B",D:"타입D",E:"타입E"},T={"서울특별시":["강남구","서초구","송파구","용산구"]},P={"서울특별시":["강동구","강북구","강서구","관악구","광진구","구로구","금천구","노원구","도봉구","동대문구","동작구","마포구","서대문구","성동구","성북구","양천구","영등포구","은평구","종로구","중구","중랑구"],"경기도":["과천시","광명시","의왕시","하남시","분당구","수정구","중원구","영통구","장안구","팔달구","동안구","수지구","구리시","동탄구","기흥구"]};function R(e,t){return e=e.trim(),t=t.trim(),(T[e]||[]).some(e=>t.includes(e))?{zone:"A",label:"투기지역"}:(P[e]||[]).some(e=>t.includes(e))?{zone:"B",label:"투기과열지구"}:{zone:null,label:""}}function M(e,t,n){if(!e||e<=0)return null;const a="A"===t||"B"===t;let s,o;k&&a?(s=.7,o=70):(s=a?.4:.7,o=a?40:70);const i=100*Math.floor(e*s/100),c=n||e;let r;r=c<=15e4?6e4:c<=25e4?4e4:2e4;const l=Math.min(i,r),d=l===i&&i<r,p=function(e){const t=Math.floor(e/1e4),n=e%1e4;return t>0&&n>0?`${t}억 ${n.toLocaleString("ko-KR")}만`:t>0?`${t}억`:`${n.toLocaleString("ko-KR")}만`}(l);let m;return m=k&&a?"loan-first-home":d?a?"loan-ltv-reg":"loan-ltv-gen":6e4===r?"loan-pol-a":4e4===r?"loan-pol-b":"loan-pol-c",{amtStr:p,ltvPct:o,isLtvLimit:d,cls:m}}function N(){const e=document.querySelector(".sticky-header");e&&document.documentElement.style.setProperty("scroll-padding-top",e.offsetHeight+10+"px")}function D(){const e=document.getElementById("splashOverlay");e&&e.classList.add("hide")}function A(){const t=setTimeout(()=>{D()},5e3),n=e=>{clearTimeout(t),e&&D()};fetch("excel/map.csv",{cache:"no-store",headers:{Pragma:"no-cache","Cache-Control":"no-cache, no-store"}}).then(e=>{if(!e.ok)throw new Error("HTTP "+e.status);return e.arrayBuffer()}).then(e=>{let t;try{t=new TextDecoder("euc-kr").decode(e)}catch(n){t=new TextDecoder("utf-8").decode(e)}!function(e){Date.now();const t=e.split(/\r\n|\n/);let n="";for(let e=0;e<Math.min(15,t.length);e++){const a=/(20\d{2})[-.년\s]+([0-1]?\d)[-.월\s]+([0-3]?\d)일?/g,s=[];let o;for(;null!==(o=a.exec(t[e]));)s.push(`${o[1]}.${o[2].padStart(2,"0")}.${o[3].padStart(2,"0")}`);if(s.length>=2){n=`${s[0]} ~ ${s[1]}`;break}if(1===s.length){n=s[0];break}}const a=document.getElementById("baseDateLabel");a&&(n?a.textContent="기준일 "+n:a.style.display="none");const s=["전국은행연합회","조견표","절대 수정 금지","대출상담사","시도,시군구","시/도","공급면적","하한가"],o=e=>parseFloat(String(e).replace(/,/g,"")),i=e=>{const t=o(e);return isNaN(t)||0===t?"-":t.toLocaleString("ko-KR")},c=e=>{const t=o(e);return isNaN(t)?0:t},r=e=>{const t=o(e);return isNaN(t)?String(e):t%1==0?String(t):t.toFixed(2).replace(/\.?0+$/,"")},l=(e,t)=>{let n;return t&&(n=o(t),!isNaN(n)&&n>0)?(n%1==0?String(n):n.toFixed(2).replace(/\.?0+$/,""))+"평":(n=o(e),isNaN(n)?"-":(n/3.3058).toFixed(1).replace(/\.?0+$/,"")+"평")},d=e=>{const t=String(e).trim().replace(/^[\d.,]+/,"");if(!t)return"";if(/[가-힣]/.test(t))return t.slice(0,6);const n=t.toUpperCase();return C[n]||t.slice(0,6)},p=[];for(let e=0;e<t.length;e++){const n=t[e].trim();if(!n)continue;if(s.some(e=>n.includes(e)))continue;const a=O(n);if(a.length<11||!a[0])continue;if("아파트"===a[3]||"단지명"===a[3])continue;const o=a[0].trim(),m=a[1].trim(),u=a[2].trim(),g=a[3].trim();g&&o&&p.push({"시도":o,"시군구":m,"동":u,"지역":`${o} ${m} ${u}`.replace(/\s+/g," "),"아파트":g,"공급면적":r(a[6]||a[4]),"전용면적":r(a[5]),"공급평형":l(a[6]||a[4],a[7]),"전용평형":l(a[5],""),suffix:d(a[4]),"하한가":i(a[8]||""),"일반가":i(a[9]||""),"상한가":i(a[10]||""),"하한가Raw":c(a[8]||""),"일반가Raw":c(a[9]||""),"상한가Raw":c(a[10]||""),diffLow:null,diffMid:null,diffHigh:null})}const m=function(e,t){const n=F(q);return n&&n.dateText===e?F(H):(n&&K(H,n),K(q,function(e,t){const n={};for(const e of t)n[U(e)]=[e.하한가Raw,e.일반가Raw,e.상한가Raw];return{dateText:e,p:n}}(e,t)),n)}(n,p);if(m){const e=m.p;for(const t of p){const n=e[U(t)];n&&(t.diffLow=t.하한가Raw-n[0],t.diffMid=t.일반가Raw-n[1],t.diffHigh=t.상한가Raw-n[2])}}const u=new Map;for(const e of p){const t=`${e.시도}|${e.시군구}|${e.동}|${e.아파트}`;if(!u.has(t)){const n=R(e.시도,e.시군구);u.set(t,{"시도":e.시도,"시군구":e.시군구,"동":e.동,"지역":e.지역,"아파트":e.아파트,rows:[],minPrice:1/0,maxPrice:0,regZone:n.zone,regLabel:n.label})}const n=u.get(t);n.rows.push(e),e.일반가Raw>0&&(n.minPrice=Math.min(n.minPrice,e.일반가Raw),n.maxPrice=Math.max(n.maxPrice,e.일반가Raw))}v=Array.from(u.values()).map(e=>(e.minPrice===1/0&&(e.minPrice=0),e.searchKey=`${e.지역} ${e.아파트}`.toLowerCase(),e)),function(e){const t=document.getElementById("regionFilter");if(!t)return;const n=!window._isShareRecipient||window._shareIncludeFavs,a=new Set(e),s=["전체","서울특별시","경기도","인천광역시","부산광역시","대구광역시","광주광역시","대전광역시","울산광역시","세종특별자치시","강원특별자치도","충청북도","충청남도","전북특별자치도","전라남도","경상북도","경상남도","제주특별자치도"].filter(e=>a.has(e));e.forEach(e=>{s.includes(e)||s.push(e)});const o={"서울특별시":"서울","경기도":"경기","인천광역시":"인천","부산광역시":"부산","대구광역시":"대구","광주광역시":"광주","대전광역시":"대전","울산광역시":"울산","세종특별자치시":"세종","강원특별자치도":"강원","충청북도":"충북","충청남도":"충남","전북특별자치도":"전북","전라남도":"전남","경상북도":"경북","경상남도":"경남","제주특별자치도":"제주"};t.innerHTML=[n?`<button class="region-chip fav-chip${B?" active":""}" data-fav="1" title="즐겨찾기한 단지만 보기">\n            <span class="fav-chip-star">⭐</span><span class="fav-chip-text"> 즐겨찾기</span>\n         </button>`:"",...s.map(e=>`<button class="region-chip${"전체"!==e||B?"":" active"}" data-region="${e}">${"전체"===e?"전체":o[e]||e}</button>`)].join(""),t.addEventListener("click",e=>{const n=e.target.closest(".region-chip");n&&(n.dataset.fav?(B=!B,n.classList.toggle("active",B),t.querySelectorAll(".region-chip:not([data-fav])").forEach(e=>e.classList.remove("active")),B||(t.querySelector('[data-region="전체"]')?.classList.add("active"),y="전체")):(B=!1,t.querySelector("[data-fav]")?.classList.remove("active"),y=n.dataset.region,t.querySelectorAll(".region-chip:not([data-fav])").forEach(e=>e.classList.toggle("active",e===n))),W())});let i=!1,c=0,r=0,l=!1;t.addEventListener("mousedown",e=>{i=!0,l=!1,c=e.pageX,r=t.scrollLeft,t.style.cursor="grabbing",t.style.userSelect="none"}),document.addEventListener("mousemove",e=>{if(!i)return;const n=e.pageX-c;Math.abs(n)>5&&(l=!0),t.scrollLeft=r-n}),document.addEventListener("mouseup",()=>{i&&(i=!1,t.style.cursor="",t.style.userSelect="")}),t.addEventListener("click",e=>{l&&(e.stopPropagation(),e.preventDefault(),l=!1)},{capture:!0}),t.addEventListener("wheel",e=>{Math.abs(e.deltaY)>Math.abs(e.deltaX)&&(e.preventDefault(),t.scrollLeft+=e.deltaY)},{passive:!1})}(["전체",...new Set(v.map(e=>e.시도).sort())]),requestAnimationFrame(N),f=v,Date.now(),V()}(t),n(!0)}).catch(t=>{n(!1),function(t){const n=document.getElementById("splashOverlay");n&&(n.innerHTML=`\n        <div class="splash-error">\n            <span style="font-size:2rem">⚠️</span>\n            <p>${t||"데이터를 불러올 수 없습니다."}</p>\n            <small>새로고침 버튼을 눌러 다시 시도하세요.</small>\n            <button onclick="window.location.reload(true)" class="refresh-btn" style="margin-top:16px">\n                <span>다시 시도</span>\n            </button>\n            <small style="margin-top:8px;opacity:0.5">${e}</small>\n        </div>`)}("CSV 파일을 불러올 수 없습니다. ("+t.message+")")})}function O(e){const t=[];let n="",a=!1;for(let s=0;s<e.length;s++){const o=e[s];'"'===o?a&&'"'===e[s+1]?(n+='"',s++):a=!a:","!==o||a?n+=o:(t.push(n.trim()),n="")}return t.push(n.trim()),t}document.addEventListener("DOMContentLoaded",()=>{if(!h)return;const n=document.getElementById("splashVersion");n&&(n.textContent=e),!window._isShareRecipient&&c()&&requestAnimationFrame(ie),window._blockPWA&&(document.querySelectorAll('link[rel="manifest"], link[rel="apple-touch-icon"], meta[name="apple-mobile-web-app-capable"], meta[name="mobile-web-app-capable"]').forEach(e=>e.remove()),"serviceWorker"in navigator&&navigator.serviceWorker.getRegistrations().then(e=>e.forEach(e=>e.unregister())).catch(()=>{}));const s=!!window._isShareRecipient,i=!!window._shareAllowPwa;if("serviceWorker"in navigator&&(!s||i)&&navigator.serviceWorker.register("sw.js").then(async e=>{s||setTimeout(()=>{ae()||async function(){if("Notification"in window&&"granted"!==Notification.permission&&"denied"!==Notification.permission)try{await Notification.requestPermission()}catch(e){}}()},3e3),navigator.serviceWorker.addEventListener("message",e=>{"CSV_UPDATED"===e.data?.type&&ne()});try{"periodicSync"in e&&"granted"===(await navigator.permissions.query({name:"periodic-background-sync"})).state&&await e.periodicSync.register("csv-check",{minInterval:216e5})}catch(e){}}).catch(()=>{}),function(){let e=null,t=null,n=!1;const a=async()=>{if(n)return;if(document.hidden)return;const t=await(async()=>{try{let e;try{if(e=await fetch("excel/map.csv",{method:"HEAD",cache:"no-store",headers:{Pragma:"no-cache","Cache-Control":"no-cache, no-store"}}),!e.ok)throw new Error("HEAD failed")}catch(t){e=await fetch("excel/map.csv",{method:"GET",cache:"no-store",headers:{Pragma:"no-cache","Cache-Control":"no-cache, no-store",Range:"bytes=0-0"}})}const t=e.headers.get("last-modified")||"",n=e.headers.get("etag")||"",a=e.headers.get("content-length")||"";return t||n||a||null}catch(e){return null}})();t&&(null!==e?t!==e&&(e=t,ne()):e=t)};setTimeout(a,1e3),t=setInterval(a,3e5),document.addEventListener("visibilitychange",()=>{document.hidden||a()}),window.addEventListener("beforeunload",()=>{n=!0,t&&clearInterval(t)})}(),s&&i)try{sessionStorage.getItem("_shr_pwa_prompt_shown")||(setTimeout(le,1500),sessionStorage.setItem("_shr_pwa_prompt_shown","1"))}catch(e){}document.getElementById("hardRefreshBtn").addEventListener("click",async()=>{document.querySelector("#hardRefreshBtn span").textContent="업데이트 중...";try{if("serviceWorker"in navigator){const e=await navigator.serviceWorker.getRegistrations();await Promise.all(e.map(e=>e.unregister()))}if("caches"in window){const e=await caches.keys();await Promise.all(e.map(e=>caches.delete(e)))}const e=localStorage.getItem(q),n=localStorage.getItem(H),s=localStorage.getItem(L),o=localStorage.getItem(x),i=localStorage.getItem(t),c=localStorage.getItem(a),r=sessionStorage.getItem("_shr_t")?localStorage.getItem("_shr_ls"):null,l=localStorage.getItem("_shr_exp");localStorage.clear(),e&&localStorage.setItem(q,e),n&&localStorage.setItem(H,n),s&&localStorage.setItem(L,s),o&&localStorage.setItem(x,o),i&&localStorage.setItem(t,i),c&&localStorage.setItem(a,c),r&&localStorage.setItem("_shr_ls",r),l&&localStorage.setItem("_shr_exp",l);const d=sessionStorage.getItem("_shr_t"),p=sessionStorage.getItem("_shr_u"),m=sessionStorage.getItem("_shr_blocked"),u=sessionStorage.getItem("_shr_sess_alive"),g=sessionStorage.getItem("_shr_recent"),h=sessionStorage.getItem("_shr_rc_cleared");sessionStorage.clear(),d&&sessionStorage.setItem("_shr_t",d),p&&sessionStorage.setItem("_shr_u",p),m&&sessionStorage.setItem("_shr_blocked",m),u&&sessionStorage.setItem("_shr_sess_alive",u),g&&sessionStorage.setItem("_shr_recent",g),h&&sessionStorage.setItem("_shr_rc_cleared",h)}finally{window.location.reload(!0)}}),document.getElementById("listBody").addEventListener("click",e=>{const t=e.target.closest(".fav-star-btn");if(t){const e=t.getAttribute("data-fav-key");if(!e)return;_.has(e)?_.delete(e):_.add(e),function(){try{localStorage.setItem(L,JSON.stringify([..._]))}catch{}}();const n=_.has(e);return t.classList.toggle("active",n),t.textContent=n?"⭐":"☆",t.title=n?"즐겨찾기 해제":"즐겨찾기 추가",void(B&&!n&&W())}const n=e.target.closest(".accordion-btn");if(!n)return;const a=n.closest(".group-item");if(!a)return;const s=a.classList.contains("active");document.querySelectorAll(".group-item.active").forEach(e=>{e!==a&&e.classList.remove("active")}),a.classList.toggle("active",!s),s||setTimeout(()=>{const e=document.querySelector(".sticky-header"),t=e?e.getBoundingClientRect().bottom:120,n=a.getBoundingClientRect();n.top<t+10&&window.scrollTo({top:window.scrollY+n.top-t-10,behavior:"smooth"})},320)});const l=document.getElementById("searchInput");l.addEventListener("input",()=>{clearTimeout(I),I=setTimeout(()=>{W(),ee()},250)});const m=()=>{const e=l.value.trim();e.length>=2&&function(e){if(e&&!(e.length<1)){if($=$.filter(t=>t!==e),$.unshift(e),$.length>5&&($=$.slice(0,5)),window._isShareRecipient)try{sessionStorage.setItem("_shr_recent",JSON.stringify($))}catch{}else try{localStorage.setItem(x,JSON.stringify($))}catch{}ee()}}(e)};if(l.addEventListener("keydown",e=>{if("Enter"===e.key){const t=l.value.trim();if("관리자"===t)return e.preventDefault(),l.value="",l.blur(),ee(),window._isShareRecipient?void oe("⛔ 공유 링크 환경에서는 활성화할 수 없습니다"):c()?void oe("이미 관리자 모드입니다"):void function(){if(document.getElementById("adminPinModal"))return;const e=document.createElement("div");e.id="adminPinModal",e.className="apm-overlay",e.innerHTML='\n        <div class="apm-card">\n            <div class="apm-header">\n                <span class="apm-icon">🔐</span>\n                <strong class="apm-title">관리자 인증</strong>\n                <button class="apm-close" id="apmClose" aria-label="닫기">✕</button>\n            </div>\n            <p class="apm-desc">관리자 비밀번호를 입력하세요</p>\n            <input type="password" id="apmInput" class="apm-input"\n                   inputmode="numeric" pattern="[0-9]*" maxlength="20"\n                   placeholder="숫자 비밀번호" autocomplete="off">\n            <p class="apm-error" id="apmError"></p>\n            <button class="apm-submit" id="apmSubmit">확인</button>\n        </div>',document.body.appendChild(e),requestAnimationFrame(()=>e.classList.add("open"));const t=document.getElementById("apmInput"),n=document.getElementById("apmError"),a=document.getElementById("apmSubmit");let s=0,i=!1;t.addEventListener("input",()=>{t.value=t.value.replace(/[^0-9]/g,"")}),setTimeout(()=>t.focus(),200);const c=()=>{e.classList.remove("open"),setTimeout(()=>e.remove(),250)},l=()=>{if(i)return;const e=t.value.trim();if(e)return/^\d+$/.test(e)?void(o(e)?(c(),r(!0),ie(),re(),async function(){const e=te(),t="d-"+e,n="s-"+e,a="_today_hit_"+t,s="_today_hit_"+n;if(!localStorage.getItem(a))try{if(sessionStorage.getItem(s)){const e=`${d}/${p}/${n}.json`,t=await fetch(e).then(e=>e.json()).catch(()=>0);"number"==typeof t&&t>0&&await fetch(e,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(t-1)}),sessionStorage.removeItem(s)}const e=`${d}/${p}/${t}.json`,o=await fetch(e).then(e=>e.json()).catch(()=>0),i=("number"==typeof o?o:0)+1;(await fetch(e,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(i)})).ok&&localStorage.setItem(a,"1")}catch(e){}}(),oe("👑 관리자 모드 활성화")):(s++,t.value="",s>=3?(i=!0,n.textContent="3회 실패 — 30초 후 다시 시도해 주세요",a.disabled=!0,t.disabled=!0,setTimeout(()=>{i=!1,s=0,n.textContent="",a.disabled=!1,t.disabled=!1,t.focus()},3e4)):n.textContent=`비밀번호가 틀렸습니다 (${s}/3)`)):(n.textContent="숫자만 입력 가능합니다",void(t.value=""));n.textContent="비밀번호를 입력해 주세요"};a.addEventListener("click",l),t.addEventListener("keydown",e=>{"Enter"===e.key&&l()}),document.getElementById("apmClose").addEventListener("click",c),e.addEventListener("click",t=>{t.target===e&&c()})}();if("관리자해제"===t)return e.preventDefault(),l.value="",l.blur(),ee(),r(!1),ce(),re(),void oe("관리자 모드를 해제했습니다");if("비밀번호변경"===t)return e.preventDefault(),l.value="",l.blur(),ee(),c()?void de():void oe("⛔ 관리자 모드에서만 변경할 수 있습니다");if("투데이"===t)return e.preventDefault(),l.value="",l.blur(),ee(),void async function(){document.getElementById("todayPopup")?.remove();const e=document.createElement("div");e.id="todayPopup",e.className="today-popup",e.innerHTML=`\n        <div class="tp-header">\n            <span class="tp-title">📊 오늘 방문자</span>\n            <button class="tp-close" onclick="document.getElementById('todayPopup')?.remove()">✕</button>\n        </div>\n        <div class="tp-body">\n            <div class="tp-rows">\n                <div class="tp-row">\n                    <span class="tp-label">👑 관리자 접속</span>\n                    <span class="tp-val" id="tpAdmin"><span class="tp-spinner-sm"></span></span>\n                </div>\n                <div class="tp-divider"></div>\n                <div class="tp-row">\n                    <span class="tp-label">👤 부관리자 접속</span>\n                    <span class="tp-val" id="tpDeputy"><span class="tp-spinner-sm"></span></span>\n                </div>\n                <div class="tp-divider"></div>\n                <div class="tp-row">\n                    <span class="tp-label">🔗 공유링크 접속</span>\n                    <span class="tp-val" id="tpShare"><span class="tp-spinner-sm"></span></span>\n                </div>\n                <div class="tp-divider"></div>\n                <div class="tp-row tp-row-total">\n                    <span class="tp-label">합계</span>\n                    <span class="tp-val tp-total" id="tpTotal">-</span>\n                </div>\n            </div>\n            <p class="tp-date">${(new Date).toLocaleDateString("ko-KR")} 기준</p>\n            <p class="tp-hint">같은 기기/탭 당일 중복 집계 제외</p>\n        </div>`,document.body.appendChild(e),setTimeout(()=>{document.addEventListener("click",function t(n){e.contains(n.target)||(e.remove(),document.removeEventListener("click",t))})},200);const t=te(),n="d-"+t,a="dp-"+t,s="s-"+t,o=async e=>{try{const t=await fetch(`${d}/${p}/${e}.json`),n=await t.json();return"number"==typeof n?n:0}catch(e){return null}},i=e=>null===e?'<span class="tp-err">-</span>':`<span class="tp-num-sm">${Number(e).toLocaleString("ko-KR")}</span><span class="tp-unit-sm">명</span>`,[c,r,l]=await Promise.all([o(n),o(a),o(s)]),m=document.getElementById("tpAdmin"),u=document.getElementById("tpDeputy"),g=document.getElementById("tpShare"),h=document.getElementById("tpTotal");if(m&&(m.innerHTML=i(c)),u&&(u.innerHTML=i(r)),g&&(g.innerHTML=i(l)),h){const e=(c??0)+(r??0)+(l??0);h.innerHTML=`<span class="tp-num-sm tp-total-num">${e.toLocaleString("ko-KR")}</span><span class="tp-unit-sm">명</span>`}}();if("알림전송"===t)return e.preventDefault(),l.value="",l.blur(),ee(),void async function(){alert("PUSH_WORKER_URL 또는 PUSH_ADMIN_KEY가 설정되지 않았습니다.")}();if("알림구독"===t)return e.preventDefault(),l.value="",l.blur(),ee(),void async function(){alert("Push Worker URL이 설정되지 않았습니다.\napp_src.js의 PUSH_WORKER_URL을 설정해 주세요.")}();m(),l.blur(),ee()}}),l.addEventListener("blur",()=>{m(),setTimeout(ee,150)}),document.getElementById("sortSelect").addEventListener("change",e=>{w=e.target.value,W()}),document.getElementById("unitToggleBtn").addEventListener("click",()=>{b="sqm"===b?"pyeong":"sqm",document.body.classList.toggle("pyeong-mode","pyeong"===b);const e=document.getElementById("unitToggleBtn");e.querySelector(".u-label-sqm").classList.toggle("active","sqm"===b),e.querySelector(".u-label-pyeong").classList.toggle("active","pyeong"===b)}),document.getElementById("firstHomeBtn")?.addEventListener("click",()=>{const e=document.querySelector(".sticky-header")?.getBoundingClientRect().bottom??0,t=[...document.querySelectorAll("#listBody .group-item")],n=document.querySelector("#listBody .group-item.active");let a=-1;if(n)a=t.indexOf(n);else for(let n=0;n<t.length;n++)if(t[n].getBoundingClientRect().bottom>e+2){a=n;break}k=!k;const s=document.getElementById("firstHomeBtn");s.classList.toggle("active",k),s.title=k?"생애최초 LTV 해제":"생애최초 LTV 적용",V(!0),a>=0&&requestAnimationFrame(()=>{requestAnimationFrame(()=>{const e=document.querySelectorAll("#listBody .group-item")[a];if(e){const t=document.querySelector(".sticky-header"),n=t?t.getBoundingClientRect().bottom:0,a=e.getBoundingClientRect();window.scrollTo({top:window.scrollY+a.top-n-4,behavior:"instant"})}})})}),function(){const e=document.getElementById("scrollSentinel");E=new IntersectionObserver(e=>{e[0].isIntersecting&&Y()},{rootMargin:"300px"}),e&&E.observe(e)}(),function(){const e=document.getElementById("scrollTopBtn");e&&(window.addEventListener("scroll",()=>{window.scrollY>Z?e.classList.add("visible"):e.classList.remove("visible")},{passive:!0}),e.addEventListener("click",()=>{window.scrollTo({top:0,behavior:"smooth"})}))}(),z(),function(){try{const e=localStorage.getItem(L);_=new Set(e?JSON.parse(e):[])}catch{_=new Set}}(),window._isShareRecipient){if(sessionStorage.getItem("_shr_rc_cleared"))try{const e=sessionStorage.getItem("_shr_recent");$=e?JSON.parse(e):[]}catch{$=[]}else $=[],sessionStorage.setItem("_shr_recent","[]"),sessionStorage.setItem("_shr_rc_cleared","1");window._shareIncludeFavs||(_=new Set),ee()}else!function(){try{const e=localStorage.getItem(x);$=e?JSON.parse(e):[]}catch{$=[]}ee()}();window._showSharePreview?function(){const e=document.getElementById("splashOverlay");if(!e)return void G();e.classList.remove("hide"),e.style.opacity="1",e.style.visibility="visible",e.innerHTML=`\n        <div class="share-preview-page">\n            <p class="spp-badge">임시 공유 링크</p>\n            <div class="spp-icon">📊</div>\n            <h2 class="spp-title">아파트  시세표</h2>\n            <p class="spp-desc">\n                Preview를 클릭하거나<br>\n                <span id="shareCountdown">${X}</span>초 뒤 페이지가<br>\n                자동으로 이동됩니다.\n            </p>\n            <button id="sharePreviewBtn" class="spp-btn">Preview →</button>\n            <p class="spp-notice">⏱ 유효 기간이 있는 임시 링크입니다</p>\n        </div>`;let t=!1;const n=()=>{t||(t=!0,clearInterval(s),G())};let a=X;const s=setInterval(()=>{a--;const e=document.getElementById("shareCountdown");e&&(e.textContent=a),a<=0&&n()},1e3);document.getElementById("sharePreviewBtn").addEventListener("click",n,{once:!0})}():(async function(e){const t=te(),n=({admin:"d-",deputy:"dp-",share:"s-"}[e]||"s-")+t,a="_today_hit_"+n,s="share"===e?sessionStorage:localStorage;if(!s.getItem(a))try{const t=`${d}/${p}/${n}.json`,o=await fetch(t).then(e=>e.json()).catch(()=>0),i=("number"==typeof o?o:0)+1;(await fetch(t,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(i)})).ok&&(s.setItem(a,"1"),"share"!==e&&function(){const e=new Date;e.setDate(e.getDate()-30);const t=e.getFullYear()+String(e.getMonth()+1).padStart(2,"0")+String(e.getDate()).padStart(2,"0");Object.keys(localStorage).forEach(e=>{(e.startsWith("_today_hit_d")||e.startsWith("_today_hit_dp"))&&e.replace(/^_today_hit_d[p]?-/,"")<t&&localStorage.removeItem(e)})}())}catch(e){}}(c()?"admin":window._isDeputy?"deputy":"share"),A(),ae()&&(function(){if("Notification"in window&&"serviceWorker"in navigator&&"granted"!==Notification.permission&&"denied"!==Notification.permission){try{const e=localStorage.getItem("_notif_denied");if(e&&Date.now()-parseInt(e)<6048e5)return}catch(e){}setTimeout(se,2e3)}}(),async function(){}()))}),window.addEventListener("resize",N,{passive:!0});const q="apt_map_curr",H="apt_map_prev";function U(e){return`${e.시도}|${e.시군구}|${e.동}|${e.아파트}|${e.공급면적}|${e.전용면적}|${e.suffix}`}function F(e){try{const t=localStorage.getItem(e);return t?JSON.parse(t):null}catch{return null}}function K(e,t){try{localStorage.setItem(e,JSON.stringify(t))}catch(e){}}function W(){const e=document.getElementById("searchInput").value.trim().toLowerCase(),t=e?e.split(/\s+/):[];let n=v;switch(B?n=n.filter(e=>_.has(Q(e))):"전체"!==y&&(n=n.filter(e=>e.시도===y)),t.length>0&&(n=n.filter(e=>t.every(t=>e.searchKey.includes(t)))),w){case"name":n=[...n].sort((e,t)=>e.아파트.localeCompare(t.아파트,"ko"));break;case"price_asc":n=[...n].sort((e,t)=>(e.minPrice||1/0)-(t.minPrice||1/0));break;case"price_desc":n=[...n].sort((e,t)=>t.maxPrice-e.maxPrice);break;case"diff_up":n=n.map(e=>{const t=e.rows.map(e=>e.diffMid).filter(e=>null!=e);return{g:e,maxUp:t.length?Math.max(...t):0}}).filter(({maxUp:e})=>e>0).sort((e,t)=>t.maxUp-e.maxUp).map(({g:e})=>e);break;case"diff_down":n=n.map(e=>{const t=e.rows.map(e=>e.diffMid).filter(e=>null!=e);return{g:e,maxDown:t.length?Math.min(...t):0}}).filter(({maxDown:e})=>e<0).sort((e,t)=>e.maxDown-t.maxDown).map(({g:e})=>e)}f=n,V()}function j(e){if(null==e||0===e)return'<span class="price-diff none">-</span>';const t=Math.abs(e).toLocaleString("ko-KR");return e>0?`<span class="price-diff up">🔺${t}</span>`:`<span class="price-diff down">🔽${t}</span>`}function J(e){const t=function(e){return e.minPrice||e.maxPrice?e.minPrice===e.maxPrice?e.minPrice.toLocaleString("ko-KR")+"만":`${e.minPrice.toLocaleString("ko-KR")} ~ ${e.maxPrice.toLocaleString("ko-KR")}만`:""}(e),n="A"===e.regZone||"B"===e.regZone,a=n&&!k?40:70,s=`<span class="${n&&k?"ltv-chip ltv-70 ltv-first":`ltv-chip ltv-${a}`}">LTV ${a}%${k&&n?' <em class="ltv-fh-mark">생애최초</em>':""}</span>`,o=e.regLabel?`<div class="reg-badges">\n               <span class="reg-badge reg-${e.regZone}">${e.regLabel}</span>\n               ${s}\n           </div>`:`<div class="reg-badges">${s}</div>`,i=e.rows.map(e=>e.diffMid).filter(e=>null!==e&&0!==e);let c="";if(i.length>0){const e=Math.max(...i.filter(e=>e>0),0),t=Math.min(...i.filter(e=>e<0),0);e>0&&t<0?c='<span class="group-diff-badge mixed">🔺🔽 등락</span>':e>0?c=`<span class="group-diff-badge up">🔺${e.toLocaleString("ko-KR")}</span>`:t<0&&(c=`<span class="group-diff-badge down">🔽${Math.abs(t).toLocaleString("ko-KR")}</span>`)}let r="";for(const t of e.rows){const n=t.suffix?`<span class="area-suffix">${t.suffix}</span>`:"",a=M(t.하한가Raw,e.regZone,t.일반가Raw),s=(a&&(a.cls,a.amtStr),M(t.일반가Raw,e.regZone,t.일반가Raw)),o=(s&&(s.cls,s.amtStr),a||s?`\n            <div class="loan-info-row">\n                <span class="loan-info-label">대출 가능액 :</span>\n                <div class="loan-tags">\n                    ${a?`<span class="loan-tag ${a.cls}"><em class="loan-tag-label">1층</em>${a.amtStr}</span>`:""}\n                    ${s?`<span class="loan-tag ${s.cls}"><em class="loan-tag-label">일반</em>${s.amtStr}</span>`:""}\n                </div>\n            </div>`:"");r+=`\n        <div class="inner-row">\n            <div class="inner-main">\n                <div class="inner-area">\n                    <span class="area-val u-sqm">${t.공급면적}㎡</span>\n                    <span class="area-divider u-sqm">/</span>\n                    <span class="area-val exclusive u-sqm">${t.전용면적}㎡</span>\n                    <span class="area-val u-pyeong">${t.공급평형}</span>\n                    <span class="area-divider u-pyeong">/</span>\n                    <span class="area-val exclusive u-pyeong">${t.전용평형}</span>\n                    ${n}\n                </div>\n                <div class="inner-prices">\n                    <div class="price-box low">\n                        <span class="price-label">하한가</span>\n                        <span class="price-val">${t.하한가}</span>\n                        ${j(t.diffLow)}\n                    </div>\n                    <div class="price-box mid">\n                        <span class="price-label">일반가</span>\n                        <span class="price-val">${t.일반가}</span>\n                        ${j(t.diffMid)}\n                    </div>\n                    <div class="price-box high">\n                        <span class="price-label">상한가</span>\n                        <span class="price-val">${t.상한가}</span>\n                        ${j(t.diffHigh)}\n                    </div>\n                </div>\n            </div>\n            ${o}\n        </div>`}const l=_.has(Q(e)),d=Q(e),p=!window._isShareRecipient||window._shareIncludeFavs?`<button class="fav-star-btn${l?" active":""}"\n                data-fav-key="${d}"\n                title="${l?"즐겨찾기 해제":"즐겨찾기 추가"}"\n                type="button">${l?"⭐":"☆"}</button>`:"";return`\n    <div class="group-item${e.regZone?" has-reg zone-"+e.regZone:""}">\n        <div class="group-item-header">\n            ${p}\n            <div class="accordion-btn">\n                <div class="group-title-wrap">\n                    <span class="group-apt">${e.아파트}</span>\n                    <span class="group-region">${e.지역}</span>\n                    ${o}\n                </div>\n                <div class="accordion-right">\n                    ${c}\n                    ${t?`<span class="price-range-badge">${t}</span>`:""}\n                    <span class="row-count-badge">${e.rows.length}개</span>\n                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>\n                </div>\n            </div>\n        </div>\n        <div class="accordion-content">\n            <div class="content-header">\n                <span class="header-area">면적 (공급 / 전용)\n                    <span class="header-unit-badge u-sqm">㎡</span>\n                    <span class="header-unit-badge u-pyeong">평</span>\n                </span>\n                <span class="header-unit">(단위: 만원)</span>\n            </div>\n            ${r}\n        </div>\n    </div>`}function V(e){const t=document.getElementById("listBody"),n=document.getElementById("scrollSentinel"),a=document.getElementById("resultCount");t.innerHTML="",S=0;const s=f.length,o="전체"!==y||B||""!==document.getElementById("searchInput").value.trim();if(a&&(a.textContent=o?`${s.toLocaleString()}개 단지`:`전체 ${v.length.toLocaleString()}개 단지`),0===s)return t.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어 또는 지역 필터를 변경해보세요.</small></div>',void(n.style.display="none");if(e){const e=Math.ceil((window.scrollY+2*window.innerHeight)/100)+20,t=Math.min(e,f.length);for(;S<t;)Y()}else Y(),window.scrollTo({top:0,behavior:"smooth"})}function Y(){const e=document.getElementById("listBody"),t=document.getElementById("scrollSentinel"),n=Math.min(S+20,f.length),a=f.slice(S,n);a.length>0&&e.insertAdjacentHTML("beforeend",a.map(J).join("")),S=n,t.style.display=S>=f.length?"none":"block"}const Z=300;function z(){const e=document.getElementById("shareBtnOpen"),t=document.getElementById("shareModal"),n=document.getElementById("shareCloseBtn"),a=document.getElementById("shareGenBtn"),s=document.getElementById("shareCopyBtn"),o=document.getElementById("shareLinkInput"),i=document.getElementById("shareResultBox"),r=document.getElementById("shareCopyMsg");if(!e)return;const l=async e=>{try{if(navigator.clipboard&&window.isSecureContext)return await navigator.clipboard.writeText(e),!0}catch(e){}try{const t=document.createElement("textarea");return t.value=e,t.style.cssText="position:fixed;top:-9999px;opacity:0",document.body.appendChild(t),t.select(),document.execCommand("copy"),t.remove(),!0}catch(e){return!1}},d=t=>{const n=e.querySelector("span"),a=n?n.textContent:"";n&&(n.textContent=t),e.classList.add("flash-ok"),setTimeout(()=>{n&&(n.textContent=a),e.classList.remove("flash-ok")},1800)};window._isShareRecipient&&window._isDeputy?function(e){const{openBtn:t,modal:n,closeBtn:a,genBtn:s,copyBtn:o,linkInput:i,resultBox:c,copyMsg:r,safeCopy:l}=e,d=document.getElementById("shareDeputyWrap"),p=document.getElementById("shareDeputyHint");d&&(d.style.display="none"),p&&(p.style.display="none");const g=document.getElementById("shareUnit"),h=document.getElementById("shareDuration");g&&(g.querySelectorAll("option").forEach(e=>{"86400000"!==e.value&&e.remove()}),g.value="86400000"),h&&(h.max="90",parseInt(h.value)>90&&(h.value="90"));const v=n?.querySelector(".share-modal-title");v&&(v.innerHTML=v.innerHTML.replace("임시 공유 링크 생성","공유 링크 생성")),t.addEventListener("click",()=>{n.classList.add("open"),c.style.display="none",r.style.display="none"}),a.addEventListener("click",()=>n.classList.remove("open")),n.addEventListener("click",e=>{e.target===n&&n.classList.remove("open")}),s.addEventListener("click",()=>{const e=Math.max(1,parseInt(h?.value)||1);if(e>90)return h.value="90",void oe("⚠️ 데이터 보관 정책에 따라 공유 기간은 최대 90일까지 설정할 수 있습니다.");const t=Date.now()+864e5*e,n=document.getElementById("shareFavToggle")?.checked||!1,a=document.getElementById("sharePwaToggle")?.checked||!1,s=u({exp:t,includeFavs:n,allowPwa:a,deputy:!1,destroyOnInstall:!1}),l=new URL(location.href);l.pathname=l.pathname.replace(/\/index\.html$/,"/"),l.search="?k="+s,l.hash="";const d=l.toString();c.style.display="flex",r.style.display="none";const p=new Date(t),g="만료: "+p.toLocaleDateString("ko-KR")+" "+p.toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"}),v=[a?"📲 PWA 설치 허용":null,n?"⭐ 즐겨찾기 허용":null].filter(Boolean).join("  ·  ");document.getElementById("shareExpLabel").textContent=(v?g+"  ·  "+v:g)+"  ·  👤 부관리자 발행",i.value=m(d),o.disabled=!1;const f=document.getElementById("shareUrlOnlyBtn");f&&(f.dataset.url=d)}),o.addEventListener("click",async()=>{const e=await l(i.value);r.textContent=e?"✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!":"❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.",r.style.display="block",setTimeout(()=>{r.style.display="none"},2500)}),document.getElementById("shareUrlOnlyBtn")?.addEventListener("click",async()=>{const e=document.getElementById("shareUrlOnlyBtn"),t=e?.dataset.url||"";if(!t)return;const n=await l(t),a=e.textContent;e.textContent=n?"✅ 복사됨!":"❌ 복사 실패",setTimeout(()=>{e.textContent=a},2e3)})}({openBtn:e,modal:t,closeBtn:n,genBtn:a,copyBtn:s,linkInput:o,resultBox:i,copyMsg:r,safeCopy:l}):window._isShareRecipient?e.addEventListener("click",async()=>{const e=window._shareOrigUrl||location.href,t=await l(e);d(t?"복사됨!":"복사 실패")}):c()?(document.getElementById("shareDeputyWrap")?.style.setProperty("display","flex"),document.getElementById("shareDeputyHint")?.style.setProperty("display","none"),e.addEventListener("click",()=>{t.classList.add("open"),i.style.display="none",r.style.display="none"}),n.addEventListener("click",()=>t.classList.remove("open")),t.addEventListener("click",e=>{e.target===t&&t.classList.remove("open")}),a.addEventListener("click",()=>{const e=document.getElementById("shareDeputyToggle")?.checked||!1,t=document.getElementById("shareFavToggle")?.checked||!1,n=document.getElementById("sharePwaToggle")?.checked||!1;let a;if(e)a=Date.now()+31536e8;else{const e=Math.max(1,parseInt(document.getElementById("shareDuration").value)||1),t=parseInt(document.getElementById("shareUnit").value);a=Date.now()+e*t}const c=u({exp:a,includeFavs:!!e||t,allowPwa:!!e||n,deputy:e,destroyOnInstall:e}),l=new URL(location.href);l.pathname=l.pathname.replace(/\/index\.html$/,"/"),l.search="?k="+c,l.hash="";const d=l.toString();if(i.style.display="flex",r.style.display="none",e)document.getElementById("shareExpLabel").textContent="👤 부관리자 링크  ·  사용 기간 제한 없음  ·  📲 PWA/⭐ 즐겨찾기 기본 허용";else{const e=new Date(a),s="만료: "+e.toLocaleDateString("ko-KR")+" "+e.toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"}),o=[n?"📲 PWA 설치 허용":null,t?"⭐ 즐겨찾기 허용":null].filter(Boolean).join("  ·  ");document.getElementById("shareExpLabel").textContent=o?s+"  ·  "+o:s}o.value=m(d),s.disabled=!1;const p=document.getElementById("shareUrlOnlyBtn");p&&(p.dataset.url=d),window._shareOrigUrl=d}),s.addEventListener("click",async()=>{const e=await l(o.value);r.textContent=e?"✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!":"❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.",r.style.display="block",setTimeout(()=>{r.style.display="none"},2500)}),document.getElementById("shareUrlOnlyBtn")?.addEventListener("click",async()=>{const e=document.getElementById("shareUrlOnlyBtn"),t=e?.dataset.url||window._shareOrigUrl||"";if(!t)return;const n=await l(t),a=e.textContent;e.textContent=n?"✅ 복사됨!":"❌ 복사 실패",setTimeout(()=>{e.textContent=a},2e3)})):e.addEventListener("click",async()=>{const e=new URL(location.href);e.search="",e.hash="",e.pathname=e.pathname.replace(/\/index\.html$/,"/");const t=await l(e.toString());d(t?"복사됨!":"복사 실패")})}const X=10;function G(){D(),A()}function Q(e){return`${e.지역}|${e.아파트}`}function ee(){const e=document.getElementById("recentSearchWrap");if(!e)return;const t=document.getElementById("searchInput");t&&t.value.trim()||0===$.length?e.style.display="none":(e.style.display="flex",e.innerHTML=`\n        <span class="recent-label">최근 검색</span>\n        <div class="recent-chips">\n            ${$.map(e=>`\n                <span class="recent-chip">\n                    <button class="recent-chip-text" data-term="${e}">${e}</button>\n                    <button class="recent-chip-del" data-del="${e}" aria-label="삭제">✕</button>\n                </span>`).join("")}\n        </div>`,e.querySelectorAll(".recent-chip-text").forEach(e=>{e.addEventListener("click",()=>{const t=document.getElementById("searchInput");t&&(t.value=e.dataset.term),W(),ee()})}),e.querySelectorAll(".recent-chip-del").forEach(e=>{e.addEventListener("click",t=>{t.stopPropagation(),function(e){if($=$.filter(t=>t!==e),window._isShareRecipient)try{sessionStorage.setItem("_shr_recent",JSON.stringify($))}catch{}else try{localStorage.setItem(x,JSON.stringify($))}catch{}ee()}(e.dataset.del)})}))}function te(){const e=new Date;return e.getFullYear()+String(e.getMonth()+1).padStart(2,"0")+String(e.getDate()).padStart(2,"0")}function ne(){if(document.getElementById("csvUpdateBanner"))return;!function(){try{if(!("Notification"in window))return;if("granted"!==Notification.permission)return;const e=Date.now();if(window._lastLocalNotif&&e-window._lastLocalNotif<1e4)return;window._lastLocalNotif=e;const t=(new Date).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"}),n=new Notification("📊 아파트 시세 업데이트",{body:`최신 KB 아파트 시세가 업데이트되었습니다. (${t})`,icon:"./icons/icon-192.png",tag:"csv-update",requireInteraction:!1});n.addEventListener("click",()=>{window.focus(),n.close()}),setTimeout(()=>{try{n.close()}catch(e){}},5e3)}catch(e){}}();const e=document.createElement("div");e.id="csvUpdateBanner",e.className="csv-update-banner",e.innerHTML='\n        <span class="cub-icon">📊</span>\n        <span class="cub-msg">새로운 시세 데이터가 업로드되었습니다.</span>\n        <button class="cub-btn" id="cubRefreshBtn">새로고침</button>\n        <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>',document.body.prepend(e),requestAnimationFrame(()=>e.classList.add("visible")),document.getElementById("cubRefreshBtn").addEventListener("click",()=>{e.remove(),window.location.reload(!0)}),document.getElementById("cubCloseBtn").addEventListener("click",()=>{e.classList.remove("visible"),setTimeout(()=>e.remove(),300)}),setTimeout(()=>{document.getElementById("csvUpdateBanner")&&(e.classList.remove("visible"),setTimeout(()=>e.remove(),300))},15e3)}function ae(){return window.matchMedia("(display-mode: standalone)").matches||!0===window.navigator.standalone}function se(){if(document.getElementById("notifBanner"))return;const e=document.createElement("div");e.id="notifBanner",e.className="push-banner",e.innerHTML='\n        <div class="pb-content">\n            <span class="pb-icon">🔔</span>\n            <div class="pb-text">\n                <strong>시세 업데이트 알림</strong>\n                <span>새 CSV 데이터 등록 시 앱 알림을 받아보세요</span>\n            </div>\n        </div>\n        <div class="pb-actions">\n            <button class="pb-allow" id="notifAllow">허용</button>\n            <button class="pb-deny"  id="notifDeny">닫기</button>\n        </div>',document.body.appendChild(e),setTimeout(()=>e.classList.add("visible"),100),document.getElementById("notifAllow").addEventListener("click",async()=>{e.remove(),await async function(){try{oe("granted"===await Notification.requestPermission()?"🔔 알림이 설정되었습니다! CSV 업데이트 시 앱 알림이 전송됩니다.":"알림 권한이 거부되었습니다. 브라우저 설정에서 변경할 수 있습니다.")}catch(e){}}()}),document.getElementById("notifDeny").addEventListener("click",()=>{e.classList.remove("visible"),setTimeout(()=>e.remove(),300);try{localStorage.setItem("_notif_denied",String(Date.now()))}catch(e){}})}function oe(e){const t=document.createElement("div");t.className="apt-toast",t.textContent=e,document.body.appendChild(t),setTimeout(()=>t.classList.add("visible"),50),setTimeout(()=>{t.classList.remove("visible"),setTimeout(()=>t.remove(),350)},3e3)}function ie(){if(document.getElementById("adminBadge"))return;const e=document.querySelector(".sticky-header");if(!e)return;const t=document.createElement("div");t.id="adminBadge",t.className="admin-bar",t.innerHTML='\n        <span class="ab-crown">👑</span>\n        <span class="ab-text">관리자 모드</span>\n        <button type="button" class="ab-pw" aria-label="비밀번호 변경" title="비밀번호 변경">🔑</button>\n        <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>\n    ',e.prepend(t),t.querySelector(".ab-pw").addEventListener("click",e=>{e.stopPropagation(),de()}),t.querySelector(".ab-off").addEventListener("click",e=>{e.stopPropagation(),confirm("관리자 모드를 해제하시겠습니까?")&&(r(!1),ce(),re(),oe("관리자 모드를 해제했습니다"))}),requestAnimationFrame(()=>{t.classList.add("visible"),N()})}function ce(){const e=document.getElementById("adminBadge");e&&(e.classList.remove("visible"),setTimeout(()=>{e.remove(),N()},260))}function re(){const e=document.getElementById("shareBtnOpen");if(!e||!e.parentNode)return;const t=e.cloneNode(!0);t.classList.remove("flash-ok"),t.style.cssText="",e.parentNode.replaceChild(t,e),z()}function le(){if(window.matchMedia("(display-mode: standalone)").matches||!0===window.navigator.standalone)return;if(document.getElementById("pwaInstallCard"))return;const e=navigator.userAgent,t=/iPad|iPhone|iPod/.test(e)&&!window.MSStream,n=t&&/Safari/.test(e)&&!/CriOS|FxiOS|EdgiOS/.test(e),a=!!window._deferredInstallPrompt,s="Notification"in window&&"denied"!==Notification.permission,o=document.createElement("div");o.id="pwaInstallCard",o.className="pwa-install-card";const i=s?'\n        <label class="pic-notif-check">\n            <input type="checkbox" id="picNotifCheck" checked>\n            <span class="pic-notif-text">🔔 시세 업데이트 알림 받기</span>\n        </label>':"";let c="";c=a?`\n            ${i}\n            <div class="pic-btn-row">\n                <button class="pic-btn pic-btn-install" id="picInstall">📲 홈 화면에 설치</button>\n                <button class="pic-btn pic-btn-later"   id="picLater">나중에</button>\n            </div>`:t&&n?`\n            <p class="pic-ios-guide">\n                Safari 하단 <b>공유 버튼 <span class="pic-ios-icon">⬆︎</span></b> →\n                <b>"홈 화면에 추가"</b> 를 눌러주세요\n            </p>\n            ${i}\n            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`:`\n            <p class="pic-ios-guide">\n                브라우저 메뉴 → <b>"홈 화면에 추가"</b> 또는 <b>"앱 설치"</b> 를 선택해주세요\n            </p>\n            ${i}\n            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`,o.innerHTML=`\n        <div class="pic-header">\n            <span class="pic-icon">📊</span>\n            <div class="pic-titles">\n                <strong class="pic-title">앱처럼 빠르게 사용하세요</strong>\n                <span class="pic-desc">홈 화면에 추가하면 앱처럼 한 번에 열립니다</span>\n            </div>\n            <button class="pic-close" id="picClose" aria-label="닫기">✕</button>\n        </div>\n        <div class="pic-actions">${c}</div>`,document.body.appendChild(o),requestAnimationFrame(()=>o.classList.add("visible"));const r=()=>{o.classList.remove("visible"),setTimeout(()=>o.remove(),250)};document.getElementById("picClose")?.addEventListener("click",r),document.getElementById("picLater")?.addEventListener("click",r),document.getElementById("picInstall")?.addEventListener("click",async()=>{const e=window._deferredInstallPrompt;if(e){try{e.prompt();const{outcome:t}=await e.userChoice;"accepted"===t&&(oe("✅ 설치되었습니다. 홈 화면에서 실행해 주세요!"),await(async()=>{const e=document.getElementById("picNotifCheck")?.checked;e&&s&&"default"===Notification.permission&&setTimeout(async()=>{try{"granted"===await Notification.requestPermission()&&oe("🔔 알림이 설정되었습니다! CSV 업데이트 시 알림이 전송됩니다.")}catch(e){}},800)})())}catch(e){}window._deferredInstallPrompt=null,r()}else r()}),document.getElementById("picLater")?.addEventListener("click",async()=>{const e=document.getElementById("picNotifCheck")?.checked;e&&s&&"default"===Notification.permission&&setTimeout(async()=>{try{await Notification.requestPermission()}catch(e){}},500)}),setTimeout(()=>{document.getElementById("pwaInstallCard")&&r()},3e4)}function de(){if(document.getElementById("changePinModal"))return;const e=document.createElement("div");e.id="changePinModal",e.className="apm-overlay",e.innerHTML='\n        <div class="apm-card">\n            <div class="apm-header">\n                <span class="apm-icon">🔑</span>\n                <strong class="apm-title">비밀번호 변경</strong>\n                <button class="apm-close" id="cpClose" aria-label="닫기">✕</button>\n            </div>\n            <p class="apm-desc">숫자만 입력 가능 · 최소 4자리</p>\n            <div class="apm-fields">\n                <input type="password" id="cpCurrent" class="apm-input"\n                       inputmode="numeric" pattern="[0-9]*" maxlength="20"\n                       placeholder="현재 비밀번호" autocomplete="off">\n                <input type="password" id="cpNew" class="apm-input"\n                       inputmode="numeric" pattern="[0-9]*" maxlength="20"\n                       placeholder="새 비밀번호 (4자리 이상)" autocomplete="off">\n                <input type="password" id="cpConfirm" class="apm-input"\n                       inputmode="numeric" pattern="[0-9]*" maxlength="20"\n                       placeholder="새 비밀번호 확인" autocomplete="off">\n            </div>\n            <p class="apm-error" id="cpError"></p>\n            <button class="apm-submit" id="cpSubmit">변경</button>\n        </div>',document.body.appendChild(e),requestAnimationFrame(()=>e.classList.add("open"));const t=document.getElementById("cpCurrent"),n=document.getElementById("cpNew"),i=document.getElementById("cpConfirm"),c=document.getElementById("cpError");[t,n,i].forEach(e=>{e.addEventListener("input",()=>{e.value=e.value.replace(/[^0-9]/g,"")})}),setTimeout(()=>t.focus(),200);const r=()=>{e.classList.remove("open"),setTimeout(()=>e.remove(),250)},l=()=>{const e=t.value.trim(),l=n.value.trim(),d=i.value.trim();if(!e)return c.textContent="현재 비밀번호를 입력해 주세요",void t.focus();if(/^\d+$/.test(e)){if(!o(e))return c.textContent="현재 비밀번호가 틀렸습니다",t.value="",void t.focus();if(!l||l.length<4)return c.textContent="새 비밀번호는 4자리 이상이어야 합니다",void n.focus();if(/^\d+$/.test(l))return l!==d?(c.textContent="새 비밀번호가 일치하지 않습니다",i.value="",void i.focus()):l===e?(c.textContent="현재와 다른 비밀번호를 입력해 주세요",n.value="",i.value="",void n.focus()):void(function(e){try{return localStorage.setItem(a,s(e)),!0}catch{return!1}}(l)?(r(),oe("✅ 비밀번호가 변경되었습니다")):c.textContent="변경에 실패했습니다. 다시 시도해 주세요.");c.textContent="숫자만 입력 가능합니다"}else c.textContent="숫자만 입력 가능합니다"};document.getElementById("cpSubmit").addEventListener("click",l),i.addEventListener("keydown",e=>{"Enter"===e.key&&l()}),document.getElementById("cpClose").addEventListener("click",r),e.addEventListener("click",t=>{t.target===e&&r()})}
+const APP_VERSION = 'v13.0';
+const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
+const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
+const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
+const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
+const ADMIN_PASSPHRASE = '관리자';
+const ADMIN_PASSPHRASE_OFF = '관리자해제';
+const ADMIN_LS_KEY = '_apt_admin_v1';
+const ADMIN_SECRET = 'kdk_apt_admin_2026';
+const ADMIN_PW_KEY = '_apt_admin_pw';
+const ADMIN_PW_DEFAULT_HASH = '125z2qg';
+const ADMIN_PW_CHANGE = '비밀번호변경';
+function _hashPin(pin) {
+let h = 0x811c9dc5;
+const s = 'pin:' + pin + ':' + ADMIN_SECRET;
+for (let i = 0; i < s.length; i++) {
+h ^= s.charCodeAt(i);
+h = Math.imul(h, 0x01000193) >>> 0;
+}
+return h.toString(36);
+}
+function _getStoredPwHash() {
+try {
+const h = localStorage.getItem(ADMIN_PW_KEY);
+if (h) return h;
+} catch {}
+const defaultHash = ADMIN_PW_DEFAULT_HASH;
+try { localStorage.setItem(ADMIN_PW_KEY, defaultHash); } catch {}
+return defaultHash;
+}
+function verifyAdminPin(pin) {
+return _hashPin(pin) === _getStoredPwHash();
+}
+function changeAdminPin(newPin) {
+try {
+localStorage.setItem(ADMIN_PW_KEY, _hashPin(newPin));
+return true;
+} catch { return false; }
+}
+const DEPUTY_MAX_MS = 90 * 24 * 60 * 60 * 1000;
+function _adminSig(payload) {
+let h = 0x811c9dc5;
+const s = payload + '|' + ADMIN_SECRET;
+for (let i = 0; i < s.length; i++) {
+h ^= s.charCodeAt(i);
+h = Math.imul(h, 0x01000193) >>> 0;
+}
+return h.toString(36);
+}
+function isAdmin() {
+try {
+const raw = localStorage.getItem(ADMIN_LS_KEY);
+if (!raw) return false;
+const obj = JSON.parse(raw);
+if (!obj || obj.v !== 1 || !obj.t) return false;
+return _adminSig(String(obj.t)) === obj.s;
+} catch { return false; }
+}
+function setAdmin(on) {
+try {
+if (on) {
+const t = Date.now();
+localStorage.setItem(ADMIN_LS_KEY,
+JSON.stringify({ v: 1, t, s: _adminSig(String(t)) }));
+} else {
+localStorage.removeItem(ADMIN_LS_KEY);
+}
+} catch {}
+}
+const SHARE_EXPIRED_MSG = {
+icon: '🔒',
+title: '링크가 만료되었습니다',
+desc: '접속량이 많아 유효한 페이지가 아닙니다.',
+sub: '담당자분께 링크를 다시 요청하세요.',
+};
+const SHARE_SECRET = 'kdk_apt_2026_!@#';
+const SHARE_PARAM = 'k';
+const FIREBASE_URL = 'https://counting-526f5-default-rtdb.asia-southeast1.firebasedatabase.app';
+const COUNT_NS = 'apt-map';
+const PUSH_WORKER_URL = '';
+const PUSH_ADMIN_KEY = '';
+const SHARE_COPY_TEMPLATE = (url, scope) =>
+`[KB 아파트 시세표 · ${scopeName(scope)}]
+아래 링크를 클릭하면 주간 시세를 확인하실 수 있습니다.
+유효 기간이 있는 임시 링크이며, 기간 만료 시 접속이 제한됩니다.
+${url}`;
+function shareEncrypt(payload) {
+const key = SHARE_SECRET;
+const bytes = Array.from(new TextEncoder().encode(JSON.stringify(payload)));
+const enc = bytes.map((b, i) => b ^ key.charCodeAt(i % key.length));
+return btoa(String.fromCharCode(...enc))
+.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+function shareDecrypt(token) {
+const key = SHARE_SECRET;
+const b64 = token.replace(/-/g, '+').replace(/_/g, '/');
+const bytes = Array.from(atob(b64), c => c.charCodeAt(0));
+const dec = bytes.map((b, i) => b ^ key.charCodeAt(i % key.length));
+return JSON.parse(new TextDecoder().decode(new Uint8Array(dec)));
+}
+function checkShareLink() {
+const SS_TOKEN = '_shr_t';
+const SS_URL = '_shr_u';
+const SS_BLOCKED = '_shr_blocked';
+const LS_BACKUP = '_shr_ls';
+const LS_EXP_FLAG = '_shr_exp';
+try {
+if (localStorage.getItem(LS_EXP_FLAG)) {
+const freshToken = new URLSearchParams(location.search).get(SHARE_PARAM);
+const isSharSess = !!sessionStorage.getItem('_shr_sess_alive')
+|| !!sessionStorage.getItem(SS_BLOCKED)
+|| !!sessionStorage.getItem(SS_TOKEN);
+if (!freshToken && isSharSess) {
+showExpiredAndBlock();
+return false;
+}
+}
+} catch (_) {}
+try {
+if (sessionStorage.getItem(SS_BLOCKED) && !new URLSearchParams(location.search).has(SHARE_PARAM)) {
+showExpiredAndBlock();
+return false;
+}
+} catch (_) {}
+if (isPWAInstalled() && !isAdmin()) {
+try {
+const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
+if (saved?.blocked) { showExpiredAndBlock(); return false; }
+} catch (_) {}
+}
+let token = null;
+let origUrl = null;
+let fromUrl = false;
+const urlToken = new URLSearchParams(location.search).get(SHARE_PARAM);
+if (urlToken) {
+token = urlToken;
+origUrl = location.href;
+fromUrl = true;
+} else {
+try {
+token = sessionStorage.getItem(SS_TOKEN);
+origUrl = sessionStorage.getItem(SS_URL);
+} catch (_) {}
+if (!token) {
+try {
+const isSameSess = !!sessionStorage.getItem('_shr_sess_alive');
+if (isSameSess) {
+const ls = JSON.parse(localStorage.getItem(LS_BACKUP) || 'null');
+if (ls && ls.t) { token = ls.t; origUrl = ls.u; }
+}
+} catch (_) {}
+}
+}
+if (!token && isPWAInstalled() && !isAdmin()) {
+try {
+const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
+if (saved?.blocked) { showExpiredAndBlock(); return false; }
+if (saved?.t) { token = saved.t; origUrl = saved.u; }
+} catch (_) {}
+}
+if (!token) return true;
+let isValid = false;
+let decoded = null;
+try {
+decoded = shareDecrypt(token);
+isValid = decoded && (decoded.scope === undefined || ['nationwide','capital'].includes(decoded.scope))
+&& (decoded.deputy === true || (Number.isFinite(decoded.exp) && Date.now() < decoded.exp));
+} catch (_) {}
+if (isValid) {
+if (fromUrl && !decoded.allowPwa) {
+try { history.replaceState(null, '', location.pathname); } catch (_) {}
+}
+try {
+sessionStorage.removeItem(SS_BLOCKED);
+sessionStorage.setItem(SS_TOKEN, token);
+sessionStorage.setItem(SS_URL, origUrl);
+sessionStorage.setItem('_shr_sess_alive', '1');
+} catch (_) {}
+try {
+localStorage.removeItem(LS_EXP_FLAG);
+localStorage.setItem(LS_BACKUP, JSON.stringify({ t: token, u: origUrl }));
+} catch (_) {}
+const allowPwa = !!decoded.allowPwa;
+const isDeputy = !!decoded.deputy;
+const installKey = '_shr_install:' + new URL('./', location.href).pathname;
+if (allowPwa) {
+try { localStorage.setItem(installKey, JSON.stringify({t:token,u:origUrl})); } catch (_) {}
+}
+const destroyOnInstall = !!decoded.destroyOnInstall;
+if (destroyOnInstall && isPWAInstalled()) {
+try { localStorage.setItem(installKey, JSON.stringify({blocked:true})); } catch (_) {}
+showExpiredAndBlock();
+return false;
+}
+if (!allowPwa) {
+window.addEventListener('beforeinstallprompt', e => {
+e.preventDefault();
+e.stopImmediatePropagation();
+}, { capture: true });
+window._blockPWA = true;
+} else {
+window.addEventListener('beforeinstallprompt', e => {
+e.preventDefault();
+window._deferredInstallPrompt = e;
+});
+}
+if (destroyOnInstall) {
+window.addEventListener('appinstalled', () => {
+try {
+sessionStorage.removeItem('_shr_t');
+sessionStorage.removeItem('_shr_u');
+sessionStorage.setItem('_shr_blocked', '1');
+localStorage.removeItem('_shr_ls');
+localStorage.setItem('_shr_exp', '1');
+localStorage.setItem(installKey, JSON.stringify({blocked:true}));
+} catch (_) {}
+if ('serviceWorker' in navigator) {
+navigator.serviceWorker.getRegistrations()
+.then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
+.catch(() => {});
+}
+showExpiredAndBlock();
+});
+}
+window._shareScope = decoded.scope === 'capital' ? 'capital' : 'nationwide';
+window._shareOrigUrl = origUrl;
+window._isShareRecipient = true;
+window._shareIncludeFavs = !!decoded.includeFavs;
+window._shareAllowPwa = allowPwa;
+window._shareExp = decoded.exp;
+window._isDeputy = isDeputy;
+window._destroyOnInstall = destroyOnInstall;
+return true;
+}
+try {
+const _dir = location.pathname.replace(/\/[^/]*$/, '/');
+const _rnd = Math.random().toString(36).slice(2, 10)
++ Math.random().toString(36).slice(2, 10);
+history.replaceState(null, '', _dir + '#' + _rnd);
+} catch (_) {}
+try {
+sessionStorage.removeItem(SS_TOKEN);
+sessionStorage.removeItem(SS_URL);
+sessionStorage.setItem(SS_BLOCKED, '1');
+localStorage.removeItem(LS_BACKUP);
+localStorage.setItem(LS_EXP_FLAG, '1');
+} catch (_) {}
+showExpiredAndBlock();
+return false;
+}
+function showExpiredAndBlock() {
+window._accessExpired = true;
+document.getElementById('csvUpdateBanner')?.remove();
+const render = () => {
+const splash = document.getElementById('splashOverlay');
+if (!splash) return;
+splash.classList.remove('hide');
+splash.style.cssText = 'opacity:1;visibility:visible;display:flex;pointer-events:auto;z-index:20000';
+splash.innerHTML = `
+            <div class="share-expired-page">
+                <div class="sep-icon">${SHARE_EXPIRED_MSG.icon}</div>
+                <h2 class="sep-title">${SHARE_EXPIRED_MSG.title}</h2>
+                <p class="sep-desc">${SHARE_EXPIRED_MSG.desc}</p>
+                <p class="sep-sub">${SHARE_EXPIRED_MSG.sub}</p>
+            </div>`;
+};
+if (document.readyState === 'loading') {
+document.addEventListener('DOMContentLoaded', render, { once: true });
+} else {
+render();
+}
+}
+const _shareValid = checkShareLink();
+function accessValid() {
+if (!_shareValid || window._accessExpired) return false;
+if (window._isShareRecipient && !window._isDeputy && Date.now() >= window._shareExp) {
+showExpiredAndBlock();
+return false;
+}
+return true;
+}
+let allGroups = [];
+let filteredGroups = [];
+let activeRegion = '전체';
+let activeSort = 'default';
+let areaUnit = 'sqm';
+let loadedCount = 0;
+const LOAD_STEP = 20;
+let searchDebounceTimer = null;
+let scrollObserver = null;
+const FAV_KEY = 'apt_map_favs';
+let favSet = new Set();
+let activeFavOnly = false;
+let activeFirstHome = false;
+const RECENT_KEY = 'apt_map_recent';
+const RECENT_MAX = 5;
+let recentSearches = [];
+const SUFFIX_MAP = {
+'T':'테라스','P':'펜트','C':'코너',
+'A':'타입A','B':'타입B','D':'타입D','E':'타입E',
+};
+const ZONE_DATA = {
+투기지역: {
+'서울특별시': ['강남구','서초구','송파구','용산구'],
+},
+투기과열지구: {
+'서울특별시': [
+'강동구','강북구','강서구','관악구','광진구',
+'구로구','금천구','노원구','도봉구','동대문구',
+'동작구','마포구','서대문구','성동구','성북구',
+'양천구','영등포구','은평구','종로구','중구','중랑구',
+],
+'경기도': [
+'과천시','광명시','의왕시','하남시',
+'분당구','수정구','중원구',
+'영통구','장안구','팔달구',
+'동안구','수지구','구리시','동탄구','기흥구'
+],
+},
+};
+function getRegulationZone(sido, sgg) {
+sido = sido.trim(); sgg = sgg.trim();
+const a = ZONE_DATA.투기지역[sido] || [];
+if (a.some(g => sgg.includes(g))) return { zone:'A', label:'투기지역' };
+const b = ZONE_DATA.투기과열지구[sido] || [];
+if (b.some(g => sgg.includes(g))) return { zone:'B', label:'투기과열지구' };
+return { zone: null, label: '' };
+}
+function getLoanLimit(priceRaw, regZone, midRaw) {
+if (!priceRaw || priceRaw <= 0) return null;
+const isReg = regZone === 'A' || regZone === 'B';
+let ltvRate, ltvPct;
+if (activeFirstHome && isReg) {
+ltvRate = 0.70;
+ltvPct = 70;
+} else {
+ltvRate = isReg ? 0.40 : 0.70;
+ltvPct = isReg ? 40 : 70;
+}
+const ltvAmt = Math.floor(priceRaw * ltvRate / 100) * 100;
+const ref = midRaw || priceRaw;
+let policyLimit;
+if (ref <= 150000) policyLimit = 60000;
+else if (ref <= 250000) policyLimit = 40000;
+else policyLimit = 20000;
+const finalAmt = Math.min(ltvAmt, policyLimit);
+const isLtvLimit = finalAmt === ltvAmt && ltvAmt < policyLimit;
+function fmtAmt(man) {
+const eok = Math.floor(man / 10000);
+const rest = man % 10000;
+if (eok > 0 && rest > 0)
+return `${eok}억 ${rest.toLocaleString('ko-KR')}만`;
+if (eok > 0)
+return `${eok}억`;
+return `${rest.toLocaleString('ko-KR')}만`;
+}
+const amtStr = fmtAmt(finalAmt);
+let cls;
+if (activeFirstHome && isReg) {
+cls = 'loan-first-home';
+} else if (isLtvLimit) {
+cls = isReg ? 'loan-ltv-reg' : 'loan-ltv-gen';
+} else {
+if (policyLimit === 60000) cls = 'loan-pol-a';
+else if (policyLimit === 40000) cls = 'loan-pol-b';
+else cls = 'loan-pol-c';
+}
+return { amtStr, ltvPct, isLtvLimit, cls };
+}
+document.addEventListener('DOMContentLoaded', () => {
+if (!accessValid()) return;
+if (window._isShareRecipient) {
+document.getElementById('shareScopeBadge').textContent = scopeName(getScope()) + ' 공유';
+document.getElementById('shareScopeBadge').hidden = false;
+setInterval(accessValid, 1000);
+window.addEventListener('focus', accessValid);
+}
+const vEl = document.getElementById('splashVersion');
+if (vEl) vEl.textContent = APP_VERSION;
+if (!window._isShareRecipient && isAdmin()) {
+requestAnimationFrame(showAdminBadge);
+}
+if (window._blockPWA) {
+document.querySelectorAll(
+'link[rel="manifest"], link[rel="apple-touch-icon"], ' +
+'meta[name="apple-mobile-web-app-capable"], ' +
+'meta[name="mobile-web-app-capable"]'
+).forEach(el => el.remove());
+if ('serviceWorker' in navigator) {
+navigator.serviceWorker.getRegistrations()
+.then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
+.catch(() => {});
+}
+}
+const _isShared = !!window._isShareRecipient;
+const _allowPwaRcv = !!window._shareAllowPwa;
+const _shouldRegSW = !_isShared || _allowPwaRcv;
+if ('serviceWorker' in navigator && _shouldRegSW) {
+navigator.serviceWorker.addEventListener('message', e => {
+if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
+});
+navigator.serviceWorker.register('sw.js').then(async (reg) => {
+if (!_isShared) {
+setTimeout(() => {
+if (!isPWAInstalled()) {
+setupLocalNotification();
+}
+}, 3000);
+}
+try {
+if ('periodicSync' in reg) {
+const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
+if (status.state === 'granted') {
+await reg.periodicSync.register('csv-check', {
+minInterval: 6 * 60 * 60 * 1000,
+});
+console.log('[PeriodicSync] csv-check 등록');
+}
+}
+} catch (_) {}
+}).catch(() => {});
+}
+setupCsvPollingForRecipient();
+if (_isShared && _allowPwaRcv) {
+try {
+if (!sessionStorage.getItem('_shr_pwa_prompt_shown')) {
+setTimeout(showPwaInstallPromptForRecipient, 1500);
+sessionStorage.setItem('_shr_pwa_prompt_shown', '1');
+}
+} catch (_) {}
+}
+document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
+document.getElementById('listBody').addEventListener('click', (e) => {
+const starBtn = e.target.closest('.fav-star-btn');
+if (starBtn) {
+const key = starBtn.getAttribute('data-fav-key');
+if (!key) return;
+const wasFav = favSet.has(key);
+wasFav ? favSet.delete(key) : favSet.add(key);
+saveFavorites();
+const isNowFav = favSet.has(key);
+starBtn.classList.toggle('active', isNowFav);
+starBtn.textContent = isNowFav ? '⭐' : '☆';
+starBtn.title = isNowFav ? '즐겨찾기 해제' : '즐겨찾기 추가';
+if (activeFavOnly && !isNowFav) applyFilters();
+return;
+}
+const btn = e.target.closest('.accordion-btn');
+if (!btn) return;
+const item = btn.closest('.group-item');
+if (!item) return;
+const wasActive = item.classList.contains('active');
+document.querySelectorAll('.group-item.active').forEach(el => {
+if (el !== item) el.classList.remove('active');
+});
+if (!wasActive) {
+const g = filteredGroups[Number(item.dataset.groupIndex)];
+const panel = item.querySelector('.accordion-content');
+if (g && panel && !panel.dataset.ready) {
+panel.innerHTML = createGroupDetails(g);
+panel.dataset.ready = '1';
+}
+}
+item.classList.toggle('active', !wasActive);
+if (!wasActive) {
+setTimeout(() => {
+const hdr = document.querySelector('.sticky-header');
+const hBottom = hdr ? hdr.getBoundingClientRect().bottom : 120;
+const rect = item.getBoundingClientRect();
+if (rect.top < hBottom + 10) {
+window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: 'smooth' });
+}
+}, 320);
+}
+});
+const _si = document.getElementById('searchInput');
+_si.addEventListener('input', () => {
+clearTimeout(searchDebounceTimer);
+searchDebounceTimer = setTimeout(() => {
+applyFilters();
+renderRecentSearchUI();
+}, 250);
+});
+const _saveSearchTerm = () => {
+const v = _si.value.trim();
+if (v.length >= 2) saveRecentSearch(v);
+};
+_si.addEventListener('keydown', (e) => {
+if (e.key === 'Enter') {
+const v = _si.value.trim();
+if (v === ADMIN_PASSPHRASE) {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+if (window._isShareRecipient) {
+showToast('⛔ 공유 링크 환경에서는 활성화할 수 없습니다');
+return;
+}
+if (isAdmin()) {
+showToast('이미 관리자 모드입니다');
+return;
+}
+showAdminPinModal();
+return;
+}
+if (v === ADMIN_PASSPHRASE_OFF) {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+setAdmin(false);
+hideAdminBadge();
+rebindShareBtn();
+showToast('관리자 모드를 해제했습니다');
+return;
+}
+if (v === ADMIN_PW_CHANGE) {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+if (!isAdmin()) {
+showToast('⛔ 관리자 모드에서만 변경할 수 있습니다');
+return;
+}
+showChangePinModal();
+return;
+}
+if (v === '투데이') {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+showTodayVisitorPopup();
+return;
+}
+if (v === '알림전송') {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+showPushAdminPanel();
+return;
+}
+if (v === '알림구독') {
+e.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+requestPushPermission();
+return;
+}
+_saveSearchTerm();
+_si.blur();
+renderRecentSearchUI();
+}
+});
+_si.addEventListener('blur', () => {
+_saveSearchTerm();
+setTimeout(renderRecentSearchUI, 150);
+});
+document.getElementById('sortSelect').addEventListener('change', (e) => {
+activeSort = e.target.value;
+applyFilters();
+});
+document.getElementById('unitToggleBtn').addEventListener('click', () => {
+areaUnit = areaUnit === 'sqm' ? 'pyeong' : 'sqm';
+document.body.classList.toggle('pyeong-mode', areaUnit === 'pyeong');
+const btn = document.getElementById('unitToggleBtn');
+btn.querySelector('.u-label-sqm').classList.toggle('active', areaUnit === 'sqm');
+btn.querySelector('.u-label-pyeong').classList.toggle('active', areaUnit === 'pyeong');
+});
+document.getElementById('firstHomeBtn')?.addEventListener('click', () => {
+const _hdrBottom = (document.querySelector('.sticky-header')?.getBoundingClientRect().bottom ?? 0);
+const _allItems = [...document.querySelectorAll('#listBody .group-item')];
+const _openItem = document.querySelector('#listBody .group-item.active');
+let _anchorIdx = -1;
+if (_openItem) {
+_anchorIdx = _allItems.indexOf(_openItem);
+} else {
+for (let i = 0; i < _allItems.length; i++) {
+if (_allItems[i].getBoundingClientRect().bottom > _hdrBottom + 2) {
+_anchorIdx = i; break;
+}
+}
+}
+activeFirstHome = !activeFirstHome;
+const btn = document.getElementById('firstHomeBtn');
+btn.classList.toggle('active', activeFirstHome);
+btn.title = activeFirstHome ? '생애최초 LTV 해제' : '생애최초 LTV 적용';
+renderInitial(true);
+if (_openItem && _anchorIdx >= 0) {
+const reopened = document.querySelectorAll('#listBody .group-item')[_anchorIdx];
+if (reopened && filteredGroups[_anchorIdx]) {
+const panel = reopened.querySelector('.accordion-content');
+panel.innerHTML = createGroupDetails(filteredGroups[_anchorIdx]);
+panel.dataset.ready = '1';
+reopened.classList.add('active');
+}
+}
+if (_anchorIdx >= 0) {
+requestAnimationFrame(() => {
+requestAnimationFrame(() => {
+const _target = document.querySelectorAll('#listBody .group-item')[_anchorIdx];
+if (_target) {
+const _hdr = document.querySelector('.sticky-header');
+const _hBottom = _hdr ? _hdr.getBoundingClientRect().bottom : 0;
+const _rect = _target.getBoundingClientRect();
+window.scrollTo({
+top: window.scrollY + _rect.top - _hBottom - 4,
+behavior: 'instant'
+});
+}
+});
+});
+}
+});
+setupScrollObserver();
+setupScrollTopBtn();
+setupShareBtn();
+loadFavorites();
+const _isShareRecv = !!window._isShareRecipient;
+if (_isShareRecv) {
+const _rcCleared = sessionStorage.getItem('_shr_rc_cleared');
+if (!_rcCleared) {
+recentSearches = [];
+sessionStorage.setItem('_shr_recent', '[]');
+sessionStorage.setItem('_shr_rc_cleared', '1');
+} else {
+try {
+const raw = sessionStorage.getItem('_shr_recent');
+recentSearches = raw ? JSON.parse(raw) : [];
+} catch { recentSearches = []; }
+}
+if (!window._shareIncludeFavs) {
+favSet = new Set();
+}
+renderRecentSearchUI();
+} else {
+loadRecentSearches();
+}
+if (window._showSharePreview) {
+showSharePreview();
+return;
+}
+const _visitType = isAdmin() ? 'admin'
+: window._isDeputy ? 'deputy'
+: 'share';
+loadData();
+setTimeout(() => trackTodayVisit(_visitType), 800);
+if (isPWAInstalled()) {
+setupLocalNotification();
+setupPushNotification();
+}
+});
+function syncScrollPadding() {
+const el = document.querySelector('.sticky-header');
+if (!el) return;
+document.documentElement.style.setProperty('scroll-padding-top', (el.offsetHeight + 10) + 'px');
+}
+window.addEventListener('resize', syncScrollPadding, { passive: true });
+function hideSplash() {
+const el = document.getElementById('splashOverlay');
+if (el) el.classList.add('hide');
+}
+function showSplashError(msg) {
+const el = document.getElementById('splashOverlay');
+if (!el) return;
+el.innerHTML = `
+        <div class="splash-error">
+            <span style="font-size:2rem">⚠️</span>
+            <p>${msg || '데이터를 불러올 수 없습니다.'}</p>
+            <small>아래 다시 시도 버튼을 눌러주세요.</small>
+            <button onclick="window.location.reload(true)" class="refresh-btn" style="margin-top:16px">
+                <span>다시 시도</span>
+            </button>
+            <small style="margin-top:8px;opacity:0.5">${APP_VERSION}</small>
+        </div>`;
+}
+const CSV_PATH = 'excel/map.csv';
+const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
+let dbPromise;
+let loadedSignature = null, announcedSignature = null, dataLoading = false, revisionChecking = false;
+let dataReady = false, initialLoadFinished = false;
+function openAptDb() {
+if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
+const req = indexedDB.open(DB_NAME, 1);
+req.onupgradeneeded = () => req.result.createObjectStore('kv');
+req.onsuccess = () => resolve(req.result);
+req.onerror = () => reject(req.error);
+req.onblocked = () => reject(new Error('IndexedDB blocked'));
+}).catch(() => null);
+return dbPromise;
+}
+async function dbGet(key) {
+try {
+const db = await openAptDb();
+if (!db) return null;
+return await new Promise(resolve => {
+const req = db.transaction('kv').objectStore('kv').get(key);
+req.onsuccess = () => resolve(req.result ?? null);
+req.onerror = () => resolve(null);
+});
+} catch (_) { return null; }
+}
+async function dbPut(key, value) {
+try {
+const db = await openAptDb();
+if (!db) return;
+await new Promise(resolve => {
+const tx = db.transaction('kv','readwrite');
+tx.objectStore('kv').put(value, key);
+tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+});
+} catch (_) {}
+}
+function headerSignature(res) {
+const etag = res.headers.get('etag');
+const lm = res.headers.get('last-modified');
+return etag ? 'etag:' + etag : lm ? 'lm:' + lm : null;
+}
+async function bufferSignature(buf) {
+const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+return 'sha256:' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
+}
+async function fetchCsv(method = 'GET') {
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), 30000);
+try {
+const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
+if (!res.ok) throw new Error('HTTP ' + res.status);
+const signature = headerSignature(res);
+if (method === 'HEAD') return {signature};
+const buf = await res.arrayBuffer();
+return {buf, signature:signature || await bufferSignature(buf)};
+} finally { clearTimeout(timer); }
+}
+function decodeCsv(buf) {
+try { return new TextDecoder('utf-8', {fatal:true}).decode(buf); }
+catch (_) { return new TextDecoder('euc-kr', {fatal:true}).decode(buf); }
+}
+function setDataStatus(text) {
+const el = document.getElementById('dataStatus');
+if (el) el.textContent = text;
+}
+async function loadData(force = false) {
+if (!accessValid() || dataLoading) return;
+dataLoading = true;
+const btn = document.getElementById('hardRefreshBtn');
+if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
+try {
+let cached = null;
+if (!force && !dataReady) {
+cached = await Promise.race([dbGet('csv'), new Promise(r => setTimeout(() => r(null), 1200))]);
+if (cached?.buf && cached.signature && accessValid()) {
+try {
+await parseAndRender(decodeCsv(cached.buf));
+if (!accessValid()) return;
+loadedSignature = cached.signature;
+dataReady = true;
+setDataStatus('저장된 시세 · 최신 여부 확인 중');
+hideSplash();
+} catch (_) { cached = null; }
+}
+}
+if (!dataReady || force) {
+const incoming = await fetchCsv();
+if (!accessValid()) return;
+if (!dataReady || loadedSignature !== incoming.signature) {
+await parseAndRender(decodeCsv(incoming.buf));
+if (!accessValid()) return;
+dataReady = true;
+loadedSignature = incoming.signature;
+void dbPut('csv', incoming);
+}
+announcedSignature = null;
+document.getElementById('csvUpdateBanner')?.remove();
+setDataStatus('최신 시세 확인 완료');
+hideSplash();
+}
+} catch (err) {
+if (!accessValid()) return;
+if (dataReady) {
+setDataStatus('최신 확인 실패 · 저장된 시세');
+showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
+} else {
+showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주세요.');
+}
+} finally {
+dataLoading = false;
+initialLoadFinished = true;
+if (dataReady && 'serviceWorker' in navigator && (!window._isShareRecipient || window._shareAllowPwa)) {
+navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({type:'BASELINE_CSV',signature:loadedSignature})).catch(()=>{});
+}
+if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
+if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision();
+}
+}
+function cachedLoadNeedsCheck() {
+return document.getElementById('dataStatus')?.textContent.includes('확인 중');
+}
+function parseCSVLine(line) {
+const fields = [];
+let field = '';
+let inQ = false;
+for (let i = 0; i < line.length; i++) {
+const ch = line[i];
+if (ch === '"') {
+if (inQ && line[i + 1] === '"') { field += '"'; i++; }
+else inQ = !inQ;
+} else if (ch === ',' && !inQ) {
+fields.push(field.trim()); field = '';
+} else {
+field += ch;
+}
+}
+fields.push(field.trim());
+return fields;
+}
+const CACHE_CURR = 'apt_map_curr';
+const CACHE_PREV = 'apt_map_prev';
+function buildPriceKey(row) {
+return `${row.시도}|${row.시군구}|${row.동}|${row.아파트}|${row.공급면적}|${row.전용면적}|${row.suffix}`;
+}
+function readCache(key) {
+try {
+const raw = localStorage.getItem(key);
+return raw ? JSON.parse(raw) : null;
+} catch { return null; }
+}
+function writeCache(key, data) {
+try {
+localStorage.setItem(key, JSON.stringify(data));
+} catch (e) {
+console.warn('[priceCache] 저장 실패:', e.message);
+}
+}
+function buildCachePayload(dateText, flatData) {
+const p = {};
+for (const row of flatData) {
+p[buildPriceKey(row)] = [row.하한가Raw, row.일반가Raw, row.상한가Raw];
+}
+return { dateText, p };
+}
+async function syncPriceCache(baseDateText, flatData) {
+const key = 'prices:' + getScope();
+let slots = await dbGet(key);
+const migrating = !slots;
+if (!slots) {
+const restrict = old => {
+if (!old?.p) return null;
+if (getScope() !== 'capital') return old;
+return {dateText:old.dateText, p:Object.fromEntries(Object.entries(old.p).filter(([k]) => allowedRegion(k.split('|')[0])))};
+};
+slots = {curr:restrict(readCache(CACHE_CURR)), prev:restrict(readCache(CACHE_PREV))};
+}
+if (slots.curr?.dateText && slots.curr.dateText > baseDateText) return null;
+if (slots.curr?.dateText === baseDateText) {
+if (migrating) void dbPut(key,slots);
+return slots.prev;
+}
+const next = {curr:buildCachePayload(baseDateText,flatData),prev:slots.curr || slots.prev};
+void dbPut(key,next);
+return next.prev;
+}
+async function parseAndRender(csv) {
+console.log('[parseAndRender] 시작');
+const t0 = Date.now();
+const lines = csv.split(/\r\n|\n/);
+let baseDateText = '';
+for (let i = 0; i < Math.min(15, lines.length); i++) {
+const regex = /(20\d{2})[-.년\s]+([0-1]?\d)[-.월\s]+([0-3]?\d)일?/g;
+const dates = [];
+let m;
+while ((m = regex.exec(lines[i])) !== null) {
+dates.push(`${m[1]}.${m[2].padStart(2,'0')}.${m[3].padStart(2,'0')}`);
+}
+if (dates.length >= 2) { baseDateText = `${dates[0]} ~ ${dates[1]}`; break; }
+if (dates.length === 1) { baseDateText = dates[0]; break; }
+}
+const SKIP = [
+'전국은행연합회','조견표','절대 수정 금지','대출상담사',
+'시도,시군구','시/도','공급면적','하한가',
+];
+const toNum = v => parseFloat(String(v).replace(/,/g, ''));
+const toPrice = v => { const n = toNum(v); return (isNaN(n)||n===0) ? '-' : n.toLocaleString('ko-KR'); };
+const toRaw = v => { const n = toNum(v); return isNaN(n) ? 0 : n; };
+const toArea = v => { const n = toNum(v); if(isNaN(n)) return String(v); return n%1===0 ? String(n) : n.toFixed(2).replace(/\.?0+$/,''); };
+const toPyeong = (sqm, p) => {
+let n;
+if (p) { n = toNum(p); if (!isNaN(n) && n > 0) return (n % 1 === 0 ? String(n) : n.toFixed(2).replace(/\.?0+$/, '')) + '평'; }
+n = toNum(sqm);
+return isNaN(n) ? '-' : (n / 3.3058).toFixed(1).replace(/\.?0+$/, '') + '평';
+};
+const getSuffix = v => {
+const raw = String(v).trim().replace(/^[\d.,]+/,'');
+if (!raw) return '';
+if (/[가-힣]/.test(raw)) return raw.slice(0,6);
+const u = raw.toUpperCase();
+return SUFFIX_MAP[u] || raw.slice(0,6);
+};
+const flatData = [];
+for (let i = 0; i < lines.length; i++) {
+const line = lines[i].trim();
+if (!line) continue;
+if (SKIP.some(k => line.includes(k))) continue;
+const col = parseCSVLine(line);
+if (col.length < 11 || !col[0]) continue;
+if (col[3] === '아파트' || col[3] === '단지명') continue;
+const sido = col[0].trim(), sgg = col[1].trim(), dong = col[2].trim(), apt = col[3].trim();
+if (!apt || !sido || !allowedRegion(sido)) continue;
+flatData.push({
+시도: sido, 시군구: sgg, 동: dong,
+지역: `${sido} ${sgg} ${dong}`.replace(/\s+/g,' '),
+아파트: apt,
+공급면적: toArea(col[6]||col[4]), 전용면적: toArea(col[5]),
+공급평형: toPyeong(col[6]||col[4], col[7]), 전용평형: toPyeong(col[5],''),
+suffix: getSuffix(col[4]),
+하한가Raw: toRaw(col[8]||''),
+일반가Raw: toRaw(col[9]||''),
+상한가Raw: toRaw(col[10]||''),
+diffLow: null, diffMid: null, diffHigh: null,
+});
+}
+if (!flatData.length || !baseDateText) throw new Error('CSV 형식 또는 기준일 오류');
+const compCache = await syncPriceCache(baseDateText, flatData);
+if (!accessValid()) return;
+const dateLabel = document.getElementById('baseDateLabel');
+if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
+if (compCache) {
+const pm = compCache.p;
+for (const row of flatData) {
+const prev = pm[buildPriceKey(row)];
+if (prev) {
+row.diffLow = row.하한가Raw - prev[0];
+row.diffMid = row.일반가Raw - prev[1];
+row.diffHigh = row.상한가Raw - prev[2];
+}
+}
+}
+const map = new Map();
+for (const row of flatData) {
+const key = `${row.시도}|${row.시군구}|${row.동}|${row.아파트}`;
+if (!map.has(key)) {
+const reg = getRegulationZone(row.시도, row.시군구);
+map.set(key, {
+시도: row.시도, 시군구: row.시군구, 동: row.동,
+지역: row.지역, 아파트: row.아파트,
+rows: [], minPrice: Infinity, maxPrice: 0,
+regZone: reg.zone, regLabel: reg.label,
+});
+}
+const g = map.get(key);
+g.rows.push(row);
+if (row.일반가Raw > 0) {
+g.minPrice = Math.min(g.minPrice, row.일반가Raw);
+g.maxPrice = Math.max(g.maxPrice, row.일반가Raw);
+}
+}
+allGroups = Array.from(map.values()).map(g => {
+if (g.minPrice === Infinity) g.minPrice = 0;
+g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
+return g;
+});
+const regions = ['전체', ...new Set(allGroups.map(g => g.시도).sort())];
+if (!regions.includes(activeRegion)) activeRegion = '전체';
+buildRegionChips(regions);
+requestAnimationFrame(syncScrollPadding);
+const t1 = Date.now();
+console.log(`[parseAndRender] 완료: ${allGroups.length}단지, ${t1-t0}ms`);
+applyFilters();
+}
+function buildRegionChips(regions) {
+const wrap = document.getElementById('regionFilter');
+if (!wrap) return;
+const _showFavChip = !window._isShareRecipient || window._shareIncludeFavs;
+const REGION_ORDER = [
+'전체',
+'서울특별시','경기도','인천광역시',
+'부산광역시','대구광역시','광주광역시','대전광역시','울산광역시',
+'세종특별자치시',
+'강원특별자치도',
+'충청북도','충청남도',
+'전북특별자치도','전라남도',
+'경상북도','경상남도',
+'제주특별자치도',
+];
+const regionSet = new Set(regions);
+const ordered = REGION_ORDER.filter(r => regionSet.has(r));
+regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
+const SHORT = {
+'서울특별시':'서울','경기도':'경기','인천광역시':'인천',
+'부산광역시':'부산','대구광역시':'대구','광주광역시':'광주',
+'대전광역시':'대전','울산광역시':'울산',
+'세종특별자치시':'세종',
+'강원특별자치도':'강원',
+'충청북도':'충북','충청남도':'충남',
+'전북특별자치도':'전북','전라남도':'전남',
+'경상북도':'경북','경상남도':'경남',
+'제주특별자치도':'제주',
+};
+wrap.innerHTML = [
+_showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" data-fav="1" title="즐겨찾기한 단지만 보기">
+            <span class="fav-chip-star">⭐</span><span class="fav-chip-text"> 즐겨찾기</span>
+         </button>` : '',
+...ordered.map(r => {
+const label = r === '전체' ? (getScope() === 'capital' ? '수도권 전체' : '전체') : (SHORT[r] || r);
+return `<button class="region-chip${r===activeRegion&&!activeFavOnly?' active':''}" data-region="${htmlSafe(r)}">${htmlSafe(label)}</button>`;
+})
+].join('');
+if (wrap.dataset.bound) return;
+wrap.dataset.bound = '1';
+wrap.addEventListener('click', (e) => {
+const chip = e.target.closest('.region-chip');
+if (!chip) return;
+if (chip.dataset.fav) {
+activeFavOnly = !activeFavOnly;
+chip.classList.toggle('active', activeFavOnly);
+wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
+c.classList.remove('active')
+);
+if (!activeFavOnly) {
+wrap.querySelector('[data-region="전체"]')?.classList.add('active');
+activeRegion = '전체';
+}
+} else {
+activeFavOnly = false;
+wrap.querySelector('[data-fav]')?.classList.remove('active');
+activeRegion = chip.dataset.region;
+wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c =>
+c.classList.toggle('active', c === chip)
+);
+}
+applyFilters();
+});
+let isDragging = false;
+let startX = 0;
+let scrollStart = 0;
+let dragMoved = false;
+wrap.addEventListener('mousedown', (e) => {
+isDragging = true;
+dragMoved = false;
+startX = e.pageX;
+scrollStart = wrap.scrollLeft;
+wrap.style.cursor = 'grabbing';
+wrap.style.userSelect = 'none';
+});
+document.addEventListener('mousemove', (e) => {
+if (!isDragging) return;
+const dx = e.pageX - startX;
+if (Math.abs(dx) > 5) dragMoved = true;
+wrap.scrollLeft = scrollStart - dx;
+});
+document.addEventListener('mouseup', () => {
+if (!isDragging) return;
+isDragging = false;
+wrap.style.cursor = '';
+wrap.style.userSelect = '';
+});
+wrap.addEventListener('click', (e) => {
+if (dragMoved) {
+e.stopPropagation();
+e.preventDefault();
+dragMoved = false;
+}
+}, { capture: true });
+wrap.addEventListener('wheel', (e) => {
+if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+e.preventDefault();
+wrap.scrollLeft += e.deltaY;
+}
+}, { passive: false });
+}
+function applyFilters() {
+const raw = document.getElementById('searchInput').value.trim().toLowerCase();
+const terms = raw ? raw.split(/\s+/) : [];
+let result = allGroups;
+if (activeFavOnly) {
+result = result.filter(g => favSet.has(favKey(g)));
+} else if (activeRegion !== '전체') {
+result = result.filter(g => g.시도 === activeRegion);
+}
+if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
+switch (activeSort) {
+case 'name': result = [...result].sort((a,b) => a.아파트.localeCompare(b.아파트,'ko')); break;
+case 'price_asc': result = [...result].sort((a,b) => (a.minPrice||Infinity)-(b.minPrice||Infinity)); break;
+case 'price_desc':result = [...result].sort((a,b) => b.maxPrice-a.maxPrice); break;
+case 'diff_up':
+result = result
+.map(g => {
+const diffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== undefined);
+const maxUp = diffs.length ? Math.max(...diffs) : 0;
+return { g, maxUp };
+})
+.filter(({ maxUp }) => maxUp > 0)
+.sort((a, b) => b.maxUp - a.maxUp)
+.map(({ g }) => g);
+break;
+case 'diff_down':
+result = result
+.map(g => {
+const diffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== undefined);
+const maxDown = diffs.length ? Math.min(...diffs) : 0;
+return { g, maxDown };
+})
+.filter(({ maxDown }) => maxDown < 0)
+.sort((a, b) => a.maxDown - b.maxDown)
+.map(({ g }) => g);
+break;
+}
+filteredGroups = result;
+renderInitial();
+}
+function getPriceRange(g) {
+if (!g.minPrice && !g.maxPrice) return '';
+if (g.minPrice === g.maxPrice) return g.minPrice.toLocaleString('ko-KR')+'만';
+return `${g.minPrice.toLocaleString('ko-KR')} ~ ${g.maxPrice.toLocaleString('ko-KR')}만`;
+}
+function diffBadge(diff) {
+if (diff === null || diff === undefined || diff === 0)
+return `<span class="price-diff none">-</span>`;
+const abs = Math.abs(diff).toLocaleString('ko-KR');
+return diff > 0
+? `<span class="price-diff up">🔺${abs}</span>`
+: `<span class="price-diff down">🔽${abs}</span>`;
+}
+const htmlSafe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const priceText = n => n ? n.toLocaleString('ko-KR') : '-';
+function createGroupHTML(g, index) {
+const priceRange = getPriceRange(g);
+const isRegCard = g.regZone === 'A' || g.regZone === 'B';
+const ltvPct = (isRegCard && !activeFirstHome) ? 40 : 70;
+const ltvChipCls = (isRegCard && activeFirstHome) ? 'ltv-chip ltv-70 ltv-first' : `ltv-chip ltv-${ltvPct}`;
+const ltvChip = `<span class="${ltvChipCls}">LTV ${ltvPct}%${activeFirstHome && isRegCard ? ' <em class="ltv-fh-mark">생애최초</em>' : ''}</span>`;
+const regBadge = g.regLabel
+? `<div class="reg-badges">
+               <span class="reg-badge reg-${g.regZone}">${g.regLabel}</span>
+               ${ltvChip}
+           </div>`
+: `<div class="reg-badges">${ltvChip}</div>`;
+const midDiffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== 0);
+let groupDiffBadge = '';
+if (midDiffs.length > 0) {
+const maxUp = Math.max(...midDiffs.filter(d => d > 0), 0);
+const maxDown = Math.min(...midDiffs.filter(d => d < 0), 0);
+if (maxUp > 0 && maxDown < 0) {
+groupDiffBadge = `<span class="group-diff-badge mixed">🔺🔽 등락</span>`;
+} else if (maxUp > 0) {
+groupDiffBadge = `<span class="group-diff-badge up">🔺${maxUp.toLocaleString('ko-KR')}</span>`;
+} else if (maxDown < 0) {
+groupDiffBadge = `<span class="group-diff-badge down">🔽${Math.abs(maxDown).toLocaleString('ko-KR')}</span>`;
+}
+}
+const isFav = favSet.has(favKey(g));
+const fKey = favKey(g);
+const _showStar = !window._isShareRecipient || window._shareIncludeFavs;
+const _starHTML = _showStar
+? `<button class="fav-star-btn${isFav?' active':''}"
+                data-fav-key="${htmlSafe(fKey)}"
+                title="${isFav?'즐겨찾기 해제':'즐겨찾기 추가'}"
+                type="button">${isFav?'⭐':'☆'}</button>`
+: '';
+return `
+    <div data-group-index="${index}" class="group-item${g.regZone?' has-reg zone-'+g.regZone:''}">
+        <div class="group-item-header">
+            ${_starHTML}
+            <div class="accordion-btn">
+                <div class="group-title-wrap">
+                    <span class="group-apt">${htmlSafe(g.아파트)}</span>
+                    <span class="group-region">${htmlSafe(g.지역)}</span>
+                    ${regBadge}
+                </div>
+                <div class="accordion-right">
+                    ${groupDiffBadge}
+                    ${priceRange?`<span class="price-range-badge">${priceRange}</span>`:''}
+                    <span class="row-count-badge">${g.rows.length}개</span>
+                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+            </div>
+        </div>
+        <div class="accordion-content"></div>
+    </div>`;
+}
+function createGroupDetails(g) {
+let rowsHTML = '';
+for (const row of g.rows) {
+const sb = row.suffix ? `<span class="area-suffix">${htmlSafe(row.suffix)}</span>` : '';
+const loanLow = getLoanLimit(row.하한가Raw, g.regZone, row.일반가Raw);
+const loanLowBadge = loanLow
+? `<span class="loan-badge ${loanLow.cls}">대출 ${loanLow.amtStr}</span>`
+: '';
+const loanMid = getLoanLimit(row.일반가Raw, g.regZone, row.일반가Raw);
+const loanMidBadge = loanMid
+? `<span class="loan-badge ${loanMid.cls}">대출 ${loanMid.amtStr}</span>`
+: '';
+const loanRowHTML = (loanLow || loanMid) ? `
+            <div class="loan-info-row">
+                <span class="loan-info-label">대출 가능액 :</span>
+                <div class="loan-tags">
+                    ${loanLow ? `<span class="loan-tag ${loanLow.cls}"><em class="loan-tag-label">1층</em>${loanLow.amtStr}</span>` : ''}
+                    ${loanMid ? `<span class="loan-tag ${loanMid.cls}"><em class="loan-tag-label">일반</em>${loanMid.amtStr}</span>` : ''}
+                </div>
+            </div>` : '';
+rowsHTML += `
+        <div class="inner-row">
+            <div class="inner-main">
+                <div class="inner-area">
+                    <span class="area-val u-sqm">${htmlSafe(row.공급면적)}㎡</span>
+                    <span class="area-divider u-sqm">/</span>
+                    <span class="area-val exclusive u-sqm">${htmlSafe(row.전용면적)}㎡</span>
+                    <span class="area-val u-pyeong">${htmlSafe(row.공급평형)}</span>
+                    <span class="area-divider u-pyeong">/</span>
+                    <span class="area-val exclusive u-pyeong">${htmlSafe(row.전용평형)}</span>
+                    ${sb}
+                </div>
+                <div class="inner-prices">
+                    <div class="price-box low">
+                        <span class="price-label">하한가</span>
+                        <span class="price-val">${priceText(row.하한가Raw)}</span>
+                        ${diffBadge(row.diffLow)}
+                    </div>
+                    <div class="price-box mid">
+                        <span class="price-label">일반가</span>
+                        <span class="price-val">${priceText(row.일반가Raw)}</span>
+                        ${diffBadge(row.diffMid)}
+                    </div>
+                    <div class="price-box high">
+                        <span class="price-label">상한가</span>
+                        <span class="price-val">${priceText(row.상한가Raw)}</span>
+                        ${diffBadge(row.diffHigh)}
+                    </div>
+                </div>
+            </div>
+            ${loanRowHTML}
+        </div>`;
+}
+return `
+            <div class="content-header">
+                <span class="header-area">면적 (공급 / 전용)
+                    <span class="header-unit-badge u-sqm">㎡</span>
+                    <span class="header-unit-badge u-pyeong">평</span>
+                </span>
+                <span class="header-unit">(단위: 만원)</span>
+            </div>
+            ${rowsHTML}
+`;
+}
+function renderInitial(keepScroll) {
+const listBody = document.getElementById('listBody');
+const sentinel = document.getElementById('scrollSentinel');
+const countEl = document.getElementById('resultCount');
+listBody.innerHTML = '';
+loadedCount = 0;
+const total = filteredGroups.length;
+const isFiltered = activeRegion !== '전체' || activeFavOnly || document.getElementById('searchInput').value.trim() !== '';
+if (countEl) {
+countEl.textContent = isFiltered
+? `${total.toLocaleString()}개 단지`
+: `전체 ${allGroups.length.toLocaleString()}개 단지`;
+}
+if (total === 0) {
+listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어 또는 지역 필터를 변경해보세요.</small></div>`;
+sentinel.style.display = 'none';
+return;
+}
+if (keepScroll) {
+const _estCount = Math.ceil((window.scrollY + window.innerHeight * 2) / 100) + LOAD_STEP;
+const _need = Math.min(_estCount, filteredGroups.length);
+while (loadedCount < _need) loadMore();
+} else {
+loadMore();
+window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+}
+function loadMore() {
+const listBody = document.getElementById('listBody');
+const sentinel = document.getElementById('scrollSentinel');
+const next = Math.min(loadedCount + LOAD_STEP, filteredGroups.length);
+const slice = filteredGroups.slice(loadedCount, next);
+if (slice.length > 0) listBody.insertAdjacentHTML('beforeend', slice.map((g, i) => createGroupHTML(g, loadedCount + i)).join(''));
+loadedCount = next;
+sentinel.style.display = loadedCount >= filteredGroups.length ? 'none' : 'block';
+}
+function setupScrollObserver() {
+const sentinel = document.getElementById('scrollSentinel');
+scrollObserver = new IntersectionObserver(
+entries => { if (entries[0].isIntersecting) loadMore(); },
+{ rootMargin: '300px' }
+);
+if (sentinel) scrollObserver.observe(sentinel);
+}
+const SCROLL_TOP_THRESHOLD = 300;
+function setupScrollTopBtn() {
+const btn = document.getElementById('scrollTopBtn');
+if (!btn) return;
+window.addEventListener('scroll', () => {
+if (window.scrollY > SCROLL_TOP_THRESHOLD) {
+btn.classList.add('visible');
+} else {
+btn.classList.remove('visible');
+}
+}, { passive: true });
+btn.addEventListener('click', () => {
+window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+}
+function setupShareBtn() {
+const openBtn = document.getElementById('shareBtnOpen');
+const modal = document.getElementById('shareModal');
+const closeBtn = document.getElementById('shareCloseBtn');
+const genBtn = document.getElementById('shareGenBtn');
+const copyBtn = document.getElementById('shareCopyBtn');
+const linkInput = document.getElementById('shareLinkInput');
+const resultBox = document.getElementById('shareResultBox');
+const copyMsg = document.getElementById('shareCopyMsg');
+if (!openBtn) return;
+const safeCopy = async (text) => {
+try {
+if (navigator.clipboard && window.isSecureContext) {
+await navigator.clipboard.writeText(text);
+return true;
+}
+} catch (_) {}
+try {
+const tmp = document.createElement('textarea');
+tmp.value = text;
+tmp.style.cssText = 'position:fixed;top:-9999px;opacity:0';
+document.body.appendChild(tmp);
+tmp.select();
+document.execCommand('copy');
+tmp.remove();
+return true;
+} catch (_) { return false; }
+};
+const flashBtnFeedback = (label) => {
+const span = openBtn.querySelector('span');
+const orig = span ? span.textContent : '';
+if (span) span.textContent = label;
+openBtn.classList.add('flash-ok');
+setTimeout(() => {
+if (span) span.textContent = orig;
+openBtn.classList.remove('flash-ok');
+}, 1800);
+};
+if (window._isShareRecipient && window._isDeputy) {
+bindDeputyModal({
+openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+safeCopy,
+});
+return;
+}
+if (window._isShareRecipient) {
+openBtn.addEventListener('click', async () => {
+const url = window._shareOrigUrl || location.href;
+const ok = await safeCopy(url);
+flashBtnFeedback(ok ? '복사됨!' : '복사 실패');
+});
+return;
+}
+if (!isAdmin()) {
+openBtn.addEventListener('click', async () => {
+const u = new URL(location.href);
+u.search = ''; u.hash = '';
+u.pathname = u.pathname.replace(/\/index\.html$/, '/');
+const ok = await safeCopy(u.toString());
+flashBtnFeedback(ok ? '복사됨!' : '복사 실패');
+});
+return;
+}
+const scopeSelect = document.getElementById('shareScope');
+scopeSelect.disabled = false;
+scopeSelect.value = 'nationwide';
+scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+if (modal.dataset.adminBound === '1') {
+openBtn.addEventListener('click', () => {
+modal.classList.add('open');
+resultBox.style.display = 'none'; copyMsg.style.display = 'none';
+});
+return;
+}
+modal.dataset.adminBound = '1';
+document.getElementById('shareDeputyWrap')?.style.setProperty('display', 'flex');
+document.getElementById('shareDeputyHint')?.style.setProperty('display', 'none');
+openBtn.addEventListener('click', () => {
+modal.classList.add('open');
+resultBox.style.display = 'none';
+copyMsg.style.display = 'none';
+});
+closeBtn.addEventListener('click', () => modal.classList.remove('open'));
+modal.addEventListener('click', e => {
+if (e.target === modal) modal.classList.remove('open');
+});
+genBtn.addEventListener('click', () => {
+if (!isAdmin() || window._isShareRecipient || !accessValid()) return;
+const _deputy = document.getElementById('shareDeputyToggle')?.checked || false;
+const _inclFav = document.getElementById('shareFavToggle')?.checked || false;
+const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
+let exp;
+if (_deputy) {
+exp = Date.now() + 365 * 100 * 24 * 60 * 60 * 1000;
+} else {
+const dur = Math.max(1, parseInt(document.getElementById('shareDuration').value) || 1);
+const unit = parseInt(document.getElementById('shareUnit').value);
+exp = Date.now() + dur * unit;
+}
+const scope = scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
+const tokenPayload = {
+scope, exp,
+includeFavs: _deputy ? true : _inclFav,
+allowPwa: _deputy ? true : _allowPwa,
+deputy: _deputy,
+destroyOnInstall: _deputy,
+};
+const token = shareEncrypt(tokenPayload);
+const baseUrl = new URL(location.href);
+baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
+baseUrl.search = '?' + SHARE_PARAM + '=' + token;
+baseUrl.hash = '';
+const finalUrl = baseUrl.toString();
+resultBox.style.display = 'flex';
+copyMsg.style.display = 'none';
+if (_deputy) {
+document.getElementById('shareExpLabel').textContent =
+'👤 부관리자 링크  ·  사용 기간 제한 없음  ·  📲 PWA/⭐ 즐겨찾기 기본 허용';
+} else {
+const d = new Date(exp);
+const expStr = '만료: ' + d.toLocaleDateString('ko-KR') + ' ' +
+d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
+const flags = [
+_allowPwa ? '📲 PWA 설치 허용' : null,
+_inclFav ? '⭐ 즐겨찾기 허용' : null,
+].filter(Boolean).join('  ·  ');
+document.getElementById('shareExpLabel').textContent =
+flags ? expStr + '  ·  ' + flags : expStr;
+}
+document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
+linkInput.value = SHARE_COPY_TEMPLATE(finalUrl, scope);
+copyBtn.disabled = false;
+const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
+if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
+window._shareOrigUrl = finalUrl;
+});
+copyBtn.addEventListener('click', async () => {
+const ok = await safeCopy(linkInput.value);
+copyMsg.textContent = ok
+? '✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!'
+: '❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.';
+copyMsg.style.display = 'block';
+setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
+});
+document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
+const urlBtn = document.getElementById('shareUrlOnlyBtn');
+const url = urlBtn?.dataset.url || window._shareOrigUrl || '';
+if (!url) return;
+const ok = await safeCopy(url);
+const orig = urlBtn.textContent;
+urlBtn.textContent = ok ? '✅ 복사됨!' : '❌ 복사 실패';
+setTimeout(() => { urlBtn.textContent = orig; }, 2000);
+});
+}
+function bindDeputyModal(ctx) {
+const { openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+safeCopy } = ctx;
+const deputyWrap = document.getElementById('shareDeputyWrap');
+const deputyHint = document.getElementById('shareDeputyHint');
+if (deputyWrap) deputyWrap.style.display = 'none';
+if (deputyHint) deputyHint.style.display = 'none';
+const scopeSelect = document.getElementById('shareScope');
+scopeSelect.value = getScope();
+scopeSelect.disabled = getScope() === 'capital';
+scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+const unitSel = document.getElementById('shareUnit');
+const durInput = document.getElementById('shareDuration');
+if (unitSel) {
+const opts = unitSel.querySelectorAll('option');
+opts.forEach(o => {
+if (o.value !== '86400000') o.remove();
+});
+unitSel.value = '86400000';
+}
+if (durInput) {
+durInput.max = '90';
+if (parseInt(durInput.value) > 90) durInput.value = '90';
+}
+const titleEl = modal?.querySelector('.share-modal-title');
+if (titleEl) {
+titleEl.innerHTML = titleEl.innerHTML.replace('임시 공유 링크 생성', '공유 링크 생성');
+}
+openBtn.addEventListener('click', () => {
+modal.classList.add('open');
+resultBox.style.display = 'none';
+copyMsg.style.display = 'none';
+});
+closeBtn.addEventListener('click', () => modal.classList.remove('open'));
+modal.addEventListener('click', e => {
+if (e.target === modal) modal.classList.remove('open');
+});
+genBtn.addEventListener('click', () => {
+if (!accessValid()) return;
+const dur = Math.max(1, parseInt(durInput?.value) || 1);
+if (dur > 90) {
+durInput.value = '90';
+showToast('⚠️ 데이터 보관 정책에 따라 공유 기간은 최대 90일까지 설정할 수 있습니다.');
+return;
+}
+const exp = Math.min(Date.now() + dur * 86400000, Number(window._shareExp) || Infinity);
+const scope = getScope() === 'capital' || scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
+const _inclFav = document.getElementById('shareFavToggle')?.checked || false;
+const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
+const token = shareEncrypt({
+scope, exp,
+includeFavs: _inclFav,
+allowPwa: _allowPwa,
+deputy: false,
+destroyOnInstall: false,
+});
+const baseUrl = new URL(location.href);
+baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
+baseUrl.search = '?' + SHARE_PARAM + '=' + token;
+baseUrl.hash = '';
+const finalUrl = baseUrl.toString();
+resultBox.style.display = 'flex';
+copyMsg.style.display = 'none';
+const d = new Date(exp);
+const expStr = '만료: ' + d.toLocaleDateString('ko-KR') + ' ' +
+d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
+const flags = [
+_allowPwa ? '📲 PWA 설치 허용' : null,
+_inclFav ? '⭐ 즐겨찾기 허용' : null,
+].filter(Boolean).join('  ·  ');
+document.getElementById('shareExpLabel').textContent =
+(flags ? expStr + '  ·  ' + flags : expStr) + '  ·  👤 부관리자 발행';
+document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
+linkInput.value = SHARE_COPY_TEMPLATE(finalUrl, scope);
+copyBtn.disabled = false;
+const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
+if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
+});
+copyBtn.addEventListener('click', async () => {
+const ok = await safeCopy(linkInput.value);
+copyMsg.textContent = ok
+? '✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!'
+: '❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.';
+copyMsg.style.display = 'block';
+setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
+});
+document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
+const urlBtn = document.getElementById('shareUrlOnlyBtn');
+const url = urlBtn?.dataset.url || '';
+if (!url) return;
+const ok = await safeCopy(url);
+const orig = urlBtn.textContent;
+urlBtn.textContent = ok ? '✅ 복사됨!' : '❌ 복사 실패';
+setTimeout(() => { urlBtn.textContent = orig; }, 2000);
+});
+}
+const PREVIEW_SEC = 10;
+function showSharePreview() {
+const splash = document.getElementById('splashOverlay');
+if (!splash) { startApp(); return; }
+splash.classList.remove('hide');
+splash.style.opacity = '1';
+splash.style.visibility = 'visible';
+splash.innerHTML = `
+        <div class="share-preview-page">
+            <p class="spp-badge">임시 공유 링크</p>
+            <div class="spp-icon">📊</div>
+            <h2 class="spp-title">아파트  시세표</h2>
+            <p class="spp-desc">
+                Preview를 클릭하거나<br>
+                <span id="shareCountdown">${PREVIEW_SEC}</span>초 뒤 페이지가<br>
+                자동으로 이동됩니다.
+            </p>
+            <button id="sharePreviewBtn" class="spp-btn">Preview →</button>
+            <p class="spp-notice">⏱ 유효 기간이 있는 임시 링크입니다</p>
+        </div>`;
+let started = false;
+const go = () => {
+if (started) return;
+started = true;
+clearInterval(timer);
+startApp();
+};
+let count = PREVIEW_SEC;
+const timer = setInterval(() => {
+count--;
+const el = document.getElementById('shareCountdown');
+if (el) el.textContent = count;
+if (count <= 0) go();
+}, 1000);
+document.getElementById('sharePreviewBtn')
+.addEventListener('click', go, { once: true });
+}
+function startApp() {
+hideSplash();
+loadData();
+}
+function favKey(g) { return `${g.지역}|${g.아파트}`; }
+function loadFavorites() {
+try {
+const raw = localStorage.getItem(FAV_KEY);
+favSet = new Set(raw ? JSON.parse(raw) : []);
+} catch { favSet = new Set(); }
+}
+function saveFavorites() {
+try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); } catch {}
+}
+function loadRecentSearches() {
+try {
+const raw = localStorage.getItem(RECENT_KEY);
+recentSearches = raw ? JSON.parse(raw) : [];
+} catch { recentSearches = []; }
+renderRecentSearchUI();
+}
+function saveRecentSearch(term) {
+if (!term || term.length < 1) return;
+recentSearches = recentSearches.filter(t => t !== term);
+recentSearches.unshift(term);
+if (recentSearches.length > RECENT_MAX) recentSearches = recentSearches.slice(0, RECENT_MAX);
+if (window._isShareRecipient) {
+try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
+} else {
+try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
+}
+renderRecentSearchUI();
+}
+function removeRecentSearch(term) {
+recentSearches = recentSearches.filter(t => t !== term);
+if (window._isShareRecipient) {
+try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
+} else {
+try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
+}
+renderRecentSearchUI();
+}
+function renderRecentSearchUI() {
+const container = document.getElementById('recentSearchWrap');
+if (!container) return;
+const searchInput = document.getElementById('searchInput');
+const currentVal = searchInput ? searchInput.value.trim() : '';
+if (currentVal || recentSearches.length === 0) {
+container.style.display = 'none';
+return;
+}
+container.style.display = 'flex';
+container.innerHTML = `
+        <span class="recent-label">최근 검색</span>
+        <div class="recent-chips">
+            ${recentSearches.map(t => `
+                <span class="recent-chip">
+                    <button class="recent-chip-text" data-term="${t}">${t}</button>
+                    <button class="recent-chip-del" data-del="${t}" aria-label="삭제">✕</button>
+                </span>`).join('')}
+        </div>`;
+container.querySelectorAll('.recent-chip-text').forEach(btn => {
+btn.addEventListener('click', () => {
+const inp = document.getElementById('searchInput');
+if (inp) { inp.value = btn.dataset.term; }
+applyFilters();
+renderRecentSearchUI();
+});
+});
+container.querySelectorAll('.recent-chip-del').forEach(btn => {
+btn.addEventListener('click', (e) => {
+e.stopPropagation();
+removeRecentSearch(btn.dataset.del);
+});
+});
+}
+function getTodayKey() {
+const d = new Date();
+const y = d.getFullYear();
+const m = String(d.getMonth() + 1).padStart(2, '0');
+const day = String(d.getDate()).padStart(2, '0');
+return y + m + day;
+}
+async function trackTodayVisit(visitType) {
+if (!FIREBASE_URL) return;
+const date = getTodayKey();
+const prefixMap = { admin: 'd-', deputy: 'dp-', share: 's-' };
+const apiKey = (prefixMap[visitType] || 's-') + date;
+const dupKey = '_today_hit_' + apiKey;
+const storage = visitType === 'share' ? sessionStorage : localStorage;
+if (storage.getItem(dupKey)) return;
+try {
+const path = `${FIREBASE_URL}/${COUNT_NS}/${apiKey}.json`;
+const cur = await fetch(path).then(r => r.json()).catch(() => 0);
+const next = (typeof cur === 'number' ? cur : 0) + 1;
+const res = await fetch(path, {
+method: 'PUT',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(next),
+});
+if (res.ok) {
+storage.setItem(dupKey, '1');
+if (visitType !== 'share') cleanOldHitKeys();
+}
+} catch (_) {}
+}
+async function reclassifyToDirectVisit() {
+if (!FIREBASE_URL) return;
+const date = getTodayKey();
+const adminKey = 'd-' + date;
+const shareKey = 's-' + date;
+const adminDup = '_today_hit_' + adminKey;
+const shareDup = '_today_hit_' + shareKey;
+if (localStorage.getItem(adminDup)) return;
+try {
+if (sessionStorage.getItem(shareDup)) {
+const sharePath = `${FIREBASE_URL}/${COUNT_NS}/${shareKey}.json`;
+const shareCur = await fetch(sharePath).then(r => r.json()).catch(() => 0);
+if (typeof shareCur === 'number' && shareCur > 0) {
+await fetch(sharePath, {
+method: 'PUT',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(shareCur - 1),
+});
+}
+sessionStorage.removeItem(shareDup);
+}
+const adminPath = `${FIREBASE_URL}/${COUNT_NS}/${adminKey}.json`;
+const adminCur = await fetch(adminPath).then(r => r.json()).catch(() => 0);
+const adminNext = (typeof adminCur === 'number' ? adminCur : 0) + 1;
+const res = await fetch(adminPath, {
+method: 'PUT',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(adminNext),
+});
+if (res.ok) {
+localStorage.setItem(adminDup, '1');
+}
+} catch (_) {}
+}
+function cleanOldHitKeys() {
+const cutoff = new Date();
+cutoff.setDate(cutoff.getDate() - 30);
+const cutStr = cutoff.getFullYear()
++ String(cutoff.getMonth()+1).padStart(2,'0')
++ String(cutoff.getDate()).padStart(2,'0');
+Object.keys(localStorage).forEach(k => {
+if (k.startsWith('_today_hit_d') || k.startsWith('_today_hit_dp')) {
+const dateStr = k.replace(/^_today_hit_d[p]?-/, '');
+if (dateStr < cutStr) localStorage.removeItem(k);
+}
+});
+}
+async function showTodayVisitorPopup() {
+document.getElementById('todayPopup')?.remove();
+const popup = document.createElement('div');
+popup.id = 'todayPopup';
+popup.className = 'today-popup';
+popup.innerHTML = `
+        <div class="tp-header">
+            <span class="tp-title">📊 오늘 방문자</span>
+            <button class="tp-close" onclick="document.getElementById('todayPopup')?.remove()">✕</button>
+        </div>
+        <div class="tp-body">
+            <div class="tp-rows">
+                <div class="tp-row">
+                    <span class="tp-label">👑 관리자 접속</span>
+                    <span class="tp-val" id="tpAdmin"><span class="tp-spinner-sm"></span></span>
+                </div>
+                <div class="tp-divider"></div>
+                <div class="tp-row">
+                    <span class="tp-label">👤 부관리자 접속</span>
+                    <span class="tp-val" id="tpDeputy"><span class="tp-spinner-sm"></span></span>
+                </div>
+                <div class="tp-divider"></div>
+                <div class="tp-row">
+                    <span class="tp-label">🔗 공유링크 접속</span>
+                    <span class="tp-val" id="tpShare"><span class="tp-spinner-sm"></span></span>
+                </div>
+                <div class="tp-divider"></div>
+                <div class="tp-row tp-row-total">
+                    <span class="tp-label">합계</span>
+                    <span class="tp-val tp-total" id="tpTotal">-</span>
+                </div>
+            </div>
+            <p class="tp-date">${new Date().toLocaleDateString('ko-KR')} 기준</p>
+            <p class="tp-hint">같은 기기/탭 당일 중복 집계 제외</p>
+        </div>`;
+document.body.appendChild(popup);
+setTimeout(() => {
+document.addEventListener('click', function _close(e) {
+if (!popup.contains(e.target)) {
+popup.remove();
+document.removeEventListener('click', _close);
+}
+});
+}, 200);
+const date = getTodayKey();
+const adminKey = 'd-' + date;
+const deputyKey = 'dp-' + date;
+const shareKey = 's-' + date;
+if (!FIREBASE_URL) {
+['tpAdmin','tpDeputy','tpShare','tpTotal'].forEach(id => {
+const el = document.getElementById(id);
+if (el) el.innerHTML = '<span class="tp-err">설정 필요</span>';
+});
+return;
+}
+const fetchCount = async (key) => {
+try {
+const res = await fetch(`${FIREBASE_URL}/${COUNT_NS}/${key}.json`);
+const val = await res.json();
+return typeof val === 'number' ? val : 0;
+} catch (_) { return null; }
+};
+const fmt = (n) => n === null
+? '<span class="tp-err">-</span>'
+: `<span class="tp-num-sm">${Number(n).toLocaleString('ko-KR')}</span><span class="tp-unit-sm">명</span>`;
+const [admin, deputy, share] = await Promise.all([
+fetchCount(adminKey),
+fetchCount(deputyKey),
+fetchCount(shareKey),
+]);
+const elA = document.getElementById('tpAdmin');
+const elP = document.getElementById('tpDeputy');
+const elS = document.getElementById('tpShare');
+const elT = document.getElementById('tpTotal');
+if (elA) elA.innerHTML = fmt(admin);
+if (elP) elP.innerHTML = fmt(deputy);
+if (elS) elS.innerHTML = fmt(share);
+if (elT) {
+const total = (admin ?? 0) + (deputy ?? 0) + (share ?? 0);
+elT.innerHTML = `<span class="tp-num-sm tp-total-num">${total.toLocaleString('ko-KR')}</span><span class="tp-unit-sm">명</span>`;
+}
+}
+async function requestNotificationPermission() {
+if (!('Notification' in window)) return;
+if (Notification.permission === 'granted') return;
+if (Notification.permission === 'denied') return;
+try {
+const result = await Notification.requestPermission();
+console.log('[알림]', result);
+} catch (_) {}
+}
+function showCsvUpdateBanner() {
+if (!accessValid() || document.getElementById('csvUpdateBanner')) return;
+const banner = document.createElement('div');
+banner.id = 'csvUpdateBanner';
+banner.className = 'csv-update-banner';
+banner.setAttribute('role','status');
+banner.innerHTML = `
+        <span class="cub-icon">📊</span>
+        <span class="cub-msg">새로운 시세 데이터가 업로드되었습니다.</span>
+        <button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>
+        <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
+document.body.prepend(banner);
+requestAnimationFrame(() => banner.classList.add('visible'));
+void fireLocalNotification();
+document.getElementById('cubRefreshBtn').addEventListener('click', () => loadData(true));
+document.getElementById('cubCloseBtn').addEventListener('click', () => banner.remove());
+}
+async function fireLocalNotification() {
+if (!accessValid()) return;
+if (!('Notification' in window) || Notification.permission !== 'granted') return;
+if (window._lastLocalNotif && Date.now() - window._lastLocalNotif < 10000) return;
+window._lastLocalNotif = Date.now();
+const options = {body:'최신 KB 아파트 시세가 업데이트되었습니다.',icon:'ico/map192.png',tag:'csv-update'};
+try {
+if ('serviceWorker' in navigator) {
+const reg = await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
+if (reg?.active) { await reg.showNotification('📊 아파트 시세 업데이트',options); return; }
+}
+} catch (_) {}
+try {
+const n = new Notification('📊 아파트 시세 업데이트',options);
+n.onclick = () => { window.focus(); n.close(); };
+} catch (_) {}
+}
+function isPWAInstalled() {
+return window.matchMedia('(display-mode: standalone)').matches
+|| window.navigator.standalone === true;
+}
+function setupLocalNotification() {
+if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+if (Notification.permission === 'granted') return;
+if (Notification.permission === 'denied') return;
+try {
+const denied = localStorage.getItem('_notif_denied');
+if (denied && Date.now() - parseInt(denied) < 7 * 86400000) return;
+} catch (_) {}
+setTimeout(showNotifBanner, 2000);
+}
+function showNotifBanner() {
+if (document.getElementById('notifBanner')) return;
+const banner = document.createElement('div');
+banner.id = 'notifBanner';
+banner.className = 'push-banner';
+banner.innerHTML = `
+        <div class="pb-content">
+            <span class="pb-icon">🔔</span>
+            <div class="pb-text">
+                <strong>시세 업데이트 알림</strong>
+                <span>새 CSV 데이터 등록 시 앱 알림을 받아보세요</span>
+            </div>
+        </div>
+        <div class="pb-actions">
+            <button class="pb-allow" id="notifAllow">허용</button>
+            <button class="pb-deny"  id="notifDeny">닫기</button>
+        </div>`;
+document.body.appendChild(banner);
+setTimeout(() => banner.classList.add('visible'), 100);
+document.getElementById('notifAllow').addEventListener('click', async () => {
+banner.remove();
+await requestLocalNotifPermission();
+});
+document.getElementById('notifDeny').addEventListener('click', () => {
+banner.classList.remove('visible');
+setTimeout(() => banner.remove(), 300);
+try { localStorage.setItem('_notif_denied', String(Date.now())); } catch (_) {}
+});
+}
+async function requestLocalNotifPermission() {
+try {
+const perm = await Notification.requestPermission();
+if (perm === 'granted') {
+showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 앱 알림이 전송됩니다.');
+} else {
+showToast('알림 권한이 거부되었습니다. 브라우저 설정에서 변경할 수 있습니다.');
+}
+} catch (_) {}
+}
+async function setupPushNotification() {
+if (!PUSH_WORKER_URL) return;
+if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+if (Notification.permission === 'granted') {
+try {
+const reg = await navigator.serviceWorker.ready;
+const sub = await reg.pushManager.getSubscription();
+if (sub) {
+await refreshSubscription(sub);
+return;
+}
+} catch (_) {}
+}
+if (Notification.permission === 'default') {
+showPushBanner();
+}
+}
+function showPushBanner() {
+if (document.getElementById('pushBanner')) return;
+const banner = document.createElement('div');
+banner.id = 'pushBanner';
+banner.className = 'push-banner';
+banner.innerHTML = `
+        <div class="pb-content">
+            <span class="pb-icon">🔔</span>
+            <div class="pb-text">
+                <strong>시세 업데이트 알림</strong>
+                <span>새 데이터 등록 시 알림을 받아보세요</span>
+            </div>
+        </div>
+        <div class="pb-actions">
+            <button class="pb-allow" id="pbAllow">허용</button>
+            <button class="pb-deny"  id="pbDeny">닫기</button>
+        </div>`;
+document.body.appendChild(banner);
+setTimeout(() => banner.classList.add('visible'), 100);
+document.getElementById('pbAllow').addEventListener('click', async () => {
+banner.remove();
+await requestPushPermission();
+});
+document.getElementById('pbDeny').addEventListener('click', () => {
+banner.classList.remove('visible');
+setTimeout(() => banner.remove(), 300);
+localStorage.setItem('_push_denied', Date.now());
+});
+}
+async function requestPushPermission() {
+if (!PUSH_WORKER_URL) {
+alert('Push Worker URL이 설정되지 않았습니다.\napp_src.js의 PUSH_WORKER_URL을 설정해 주세요.');
+return;
+}
+const perm = await Notification.requestPermission();
+if (perm !== 'granted') {
+alert('알림 권한이 거부되었습니다.\n브라우저 설정에서 알림을 허용해 주세요.');
+return;
+}
+const ok = await subscribeWebPush();
+if (ok) {
+showToast('🔔 알림이 등록되었습니다!');
+} else {
+showToast('❌ 알림 등록에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+}
+}
+async function subscribeWebPush() {
+try {
+const keyRes = await fetch(`${PUSH_WORKER_URL}/vapid-key`);
+const { publicKey } = await keyRes.json();
+const vapidKey = base64urlToUint8(publicKey);
+const reg = await navigator.serviceWorker.ready;
+const sub = await reg.pushManager.subscribe({
+userVisibleOnly: true,
+applicationServerKey: vapidKey
+});
+return await refreshSubscription(sub);
+} catch (e) {
+console.error('[Push] 구독 실패', e);
+return false;
+}
+}
+async function refreshSubscription(sub) {
+try {
+const res = await fetch(`${PUSH_WORKER_URL}/subscribe`, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(sub.toJSON())
+});
+const data = await res.json();
+return !!data.ok;
+} catch (_) { return false; }
+}
+async function showPushAdminPanel() {
+if (!PUSH_ADMIN_KEY || !PUSH_WORKER_URL) {
+alert('PUSH_WORKER_URL 또는 PUSH_ADMIN_KEY가 설정되지 않았습니다.');
+return;
+}
+let subCount = '...';
+try {
+const r = await fetch(`${PUSH_WORKER_URL}/count`);
+const d = await r.json();
+subCount = d.count ?? '?';
+} catch (_) {}
+document.getElementById('pushAdminPanel')?.remove();
+const panel = document.createElement('div');
+panel.id = 'pushAdminPanel';
+panel.className = 'push-admin-panel';
+panel.innerHTML = `
+        <div class="pap-header">
+            <span class="pap-title">📢 알림 발송</span>
+            <button class="pap-close" id="papClose">✕</button>
+        </div>
+        <div class="pap-body">
+            <div class="pap-stat">
+                <span>구독자</span>
+                <strong id="papCount">${subCount}명</strong>
+            </div>
+            <input type="text" id="papTitle" class="pap-input" placeholder="제목 (기본: KB 아파트 시세표)" maxlength="50">
+            <textarea id="papMsg" class="pap-textarea" rows="3"
+                placeholder="알림 내용 (기본: 새로운 아파트 시세가 업데이트되었습니다!)"
+                maxlength="200"></textarea>
+            <button class="pap-send-btn" id="papSend">🔔 전체 발송</button>
+            <div class="pap-result" id="papResult"></div>
+        </div>`;
+document.body.appendChild(panel);
+const close = () => panel.remove();
+document.getElementById('papClose').addEventListener('click', close);
+setTimeout(() => {
+document.addEventListener('click', function _c(e) {
+if (!panel.contains(e.target)) { close(); document.removeEventListener('click', _c); }
+});
+}, 200);
+document.getElementById('papSend').addEventListener('click', async () => {
+const title = document.getElementById('papTitle').value.trim()
+|| 'KB 아파트 시세표';
+const message = document.getElementById('papMsg').value.trim()
+|| '새로운 아파트 시세가 업데이트되었습니다!';
+const btn = document.getElementById('papSend');
+const res = document.getElementById('papResult');
+btn.disabled = true;
+btn.textContent = '발송 중...';
+try {
+const r = await fetch(`${PUSH_WORKER_URL}/notify`, {
+method: 'POST',
+headers: {
+'Content-Type': 'application/json',
+'Authorization': `Bearer ${PUSH_ADMIN_KEY}`
+},
+body: JSON.stringify({ title, message })
+});
+const d = await r.json();
+res.textContent = `✅ 발송 완료: ${d.sent}/${d.total}명 성공`;
+} catch (e) {
+res.textContent = '❌ 발송 실패. 네트워크를 확인해 주세요.';
+}
+btn.disabled = false;
+btn.textContent = '🔔 전체 발송';
+});
+}
+function showToast(msg) {
+const t = document.createElement('div');
+t.className = 'apt-toast';
+t.textContent = msg;
+document.body.appendChild(t);
+setTimeout(() => t.classList.add('visible'), 50);
+setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 350); }, 3000);
+}
+function base64urlToUint8(b64u) {
+const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+const raw = atob(b64.padEnd(b64.length + (4 - b64.length % 4) % 4, '='));
+return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+function showAdminBadge() {
+if (document.getElementById('adminBadge')) return;
+const stickyHeader = document.querySelector('.sticky-header');
+if (!stickyHeader) return;
+const bar = document.createElement('div');
+bar.id = 'adminBadge';
+bar.className = 'admin-bar';
+bar.innerHTML = `
+        <span class="ab-crown">👑</span>
+        <span class="ab-text">관리자 모드</span>
+        <button type="button" class="ab-pw" aria-label="비밀번호 변경" title="비밀번호 변경">🔑</button>
+        <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
+    `;
+stickyHeader.prepend(bar);
+bar.querySelector('.ab-pw').addEventListener('click', (e) => {
+e.stopPropagation();
+showChangePinModal();
+});
+bar.querySelector('.ab-off').addEventListener('click', (e) => {
+e.stopPropagation();
+if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
+setAdmin(false);
+hideAdminBadge();
+rebindShareBtn();
+showToast('관리자 모드를 해제했습니다');
+});
+requestAnimationFrame(() => {
+bar.classList.add('visible');
+syncScrollPadding();
+});
+}
+function hideAdminBadge() {
+const b = document.getElementById('adminBadge');
+if (!b) return;
+b.classList.remove('visible');
+setTimeout(() => {
+b.remove();
+syncScrollPadding();
+}, 260);
+}
+function rebindShareBtn() {
+document.getElementById('shareModal')?.classList.remove('open');
+const btn = document.getElementById('shareBtnOpen');
+if (!btn || !btn.parentNode) return;
+const clone = btn.cloneNode(true);
+clone.classList.remove('flash-ok');
+clone.style.cssText = '';
+btn.parentNode.replaceChild(clone, btn);
+setupShareBtn();
+}
+function showPwaInstallPromptForRecipient() {
+if (window.matchMedia('(display-mode: standalone)').matches
+|| window.navigator.standalone === true) return;
+if (document.getElementById('pwaInstallCard')) return;
+const ua = navigator.userAgent;
+const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+const isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+const canPrompt = !!window._deferredInstallPrompt;
+const canNotif = 'Notification' in window && Notification.permission !== 'denied';
+const card = document.createElement('div');
+card.id = 'pwaInstallCard';
+card.className = 'pwa-install-card';
+const notifCheckHTML = canNotif ? `
+        <label class="pic-notif-check">
+            <input type="checkbox" id="picNotifCheck" checked>
+            <span class="pic-notif-text">🔔 시세 업데이트 알림 받기</span>
+        </label>` : '';
+let actionHTML = '';
+if (canPrompt) {
+actionHTML = `
+            ${notifCheckHTML}
+            <div class="pic-btn-row">
+                <button class="pic-btn pic-btn-install" id="picInstall">📲 홈 화면에 설치</button>
+                <button class="pic-btn pic-btn-later"   id="picLater">나중에</button>
+            </div>`;
+} else if (isIOS && isSafari) {
+actionHTML = `
+            <p class="pic-ios-guide">
+                Safari 하단 <b>공유 버튼 <span class="pic-ios-icon">⬆︎</span></b> →
+                <b>"홈 화면에 추가"</b> 를 눌러주세요
+            </p>
+            ${notifCheckHTML}
+            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
+} else {
+actionHTML = `
+            <p class="pic-ios-guide">
+                브라우저 메뉴 → <b>"홈 화면에 추가"</b> 또는 <b>"앱 설치"</b> 를 선택해주세요
+            </p>
+            ${notifCheckHTML}
+            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
+}
+card.innerHTML = `
+        <div class="pic-header">
+            <span class="pic-icon">📊</span>
+            <div class="pic-titles">
+                <strong class="pic-title">앱처럼 빠르게 사용하세요</strong>
+                <span class="pic-desc">홈 화면에 추가하면 앱처럼 한 번에 열립니다</span>
+            </div>
+            <button class="pic-close" id="picClose" aria-label="닫기">✕</button>
+        </div>
+        <div class="pic-actions">${actionHTML}</div>`;
+document.body.appendChild(card);
+requestAnimationFrame(() => card.classList.add('visible'));
+const close = () => {
+card.classList.remove('visible');
+setTimeout(() => card.remove(), 250);
+};
+const afterInstall = async () => {
+const wantNotif = document.getElementById('picNotifCheck')?.checked;
+if (wantNotif && canNotif && Notification.permission === 'default') {
+setTimeout(async () => {
+try {
+const perm = await Notification.requestPermission();
+if (perm === 'granted') {
+showToast('🔔 알림이 설정되었습니다! CSV 업데이트 시 알림이 전송됩니다.');
+}
+} catch (_) {}
+}, 800);
+}
+};
+document.getElementById('picClose')?.addEventListener('click', close);
+document.getElementById('picLater')?.addEventListener('click', close);
+document.getElementById('picInstall')?.addEventListener('click', async () => {
+const dp = window._deferredInstallPrompt;
+if (!dp) { close(); return; }
+try {
+dp.prompt();
+const { outcome } = await dp.userChoice;
+if (outcome === 'accepted') {
+showToast('✅ 설치되었습니다. 홈 화면에서 실행해 주세요!');
+await afterInstall();
+}
+} catch (_) {}
+window._deferredInstallPrompt = null;
+close();
+});
+document.getElementById('picLater')?.addEventListener('click', async () => {
+const wantNotif = document.getElementById('picNotifCheck')?.checked;
+if (wantNotif && canNotif && Notification.permission === 'default') {
+setTimeout(async () => {
+try { await Notification.requestPermission(); } catch (_) {}
+}, 500);
+}
+});
+setTimeout(() => {
+if (document.getElementById('pwaInstallCard')) close();
+}, 30000);
+}
+const POLL_INTERVAL = 10000;
+let lastRevisionCheck = 0;
+let lastFullRevisionCheck = 0;
+async function checkCsvRevision() {
+if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
+if (Date.now() - lastRevisionCheck < 1500) return;
+revisionChecking = true;
+const shownAtStart = loadedSignature;
+lastRevisionCheck = Date.now();
+try {
+let remote;
+try { remote = await fetchCsv('HEAD'); } catch (_) {}
+if (!remote?.signature) {
+if (Date.now() - lastFullRevisionCheck < 60000) return;
+lastFullRevisionCheck = Date.now();
+remote = await fetchCsv();
+}
+if (!accessValid() || dataLoading || loadedSignature !== shownAtStart) return;
+if (remote.signature !== loadedSignature) {
+setDataStatus('새 시세가 있습니다 · 새로고침');
+if (announcedSignature !== remote.signature) {
+announcedSignature = remote.signature;
+showCsvUpdateBanner();
+}
+} else {
+announcedSignature = null;
+document.getElementById('csvUpdateBanner')?.remove();
+setDataStatus('최신 시세 확인 완료');
+}
+} catch (_) {
+if (accessValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+} finally { revisionChecking = false; }
+}
+function setupCsvPollingForRecipient() {
+setInterval(checkCsvRevision, POLL_INTERVAL);
+document.addEventListener('visibilitychange', () => {
+if (!document.hidden) { lastRevisionCheck = 0; checkCsvRevision(); }
+});
+window.addEventListener('focus', () => { checkCsvRevision(); });
+window.addEventListener('online', () => { lastRevisionCheck = 0; checkCsvRevision(); });
+}
+function showAdminPinModal() {
+if (document.getElementById('adminPinModal')) return;
+const overlay = document.createElement('div');
+overlay.id = 'adminPinModal';
+overlay.className = 'apm-overlay';
+overlay.innerHTML = `
+        <div class="apm-card">
+            <div class="apm-header">
+                <span class="apm-icon">🔐</span>
+                <strong class="apm-title">관리자 인증</strong>
+                <button class="apm-close" id="apmClose" aria-label="닫기">✕</button>
+            </div>
+            <p class="apm-desc">관리자 비밀번호를 입력하세요</p>
+            <input type="password" id="apmInput" class="apm-input"
+                   inputmode="numeric" pattern="[0-9]*" maxlength="20"
+                   placeholder="숫자 비밀번호" autocomplete="off">
+            <p class="apm-error" id="apmError"></p>
+            <button class="apm-submit" id="apmSubmit">확인</button>
+        </div>`;
+document.body.appendChild(overlay);
+requestAnimationFrame(() => overlay.classList.add('open'));
+const input = document.getElementById('apmInput');
+const errEl = document.getElementById('apmError');
+const submitBtn = document.getElementById('apmSubmit');
+let failCount = 0;
+let locked = false;
+input.addEventListener('input', () => {
+input.value = input.value.replace(/[^0-9]/g, '');
+});
+setTimeout(() => input.focus(), 200);
+const close = () => {
+overlay.classList.remove('open');
+setTimeout(() => overlay.remove(), 250);
+};
+const tryLogin = () => {
+if (locked) return;
+const pin = input.value.trim();
+if (!pin) { errEl.textContent = '비밀번호를 입력해 주세요'; return; }
+if (!/^\d+$/.test(pin)) { errEl.textContent = '숫자만 입력 가능합니다'; input.value = ''; return; }
+if (verifyAdminPin(pin)) {
+close();
+setAdmin(true);
+showAdminBadge();
+rebindShareBtn();
+reclassifyToDirectVisit();
+showToast('👑 관리자 모드 활성화');
+} else {
+failCount++;
+input.value = '';
+if (failCount >= 3) {
+locked = true;
+errEl.textContent = '3회 실패 — 30초 후 다시 시도해 주세요';
+submitBtn.disabled = true;
+input.disabled = true;
+setTimeout(() => {
+locked = false;
+failCount = 0;
+errEl.textContent = '';
+submitBtn.disabled = false;
+input.disabled = false;
+input.focus();
+}, 30000);
+} else {
+errEl.textContent = `비밀번호가 틀렸습니다 (${failCount}/3)`;
+}
+}
+};
+submitBtn.addEventListener('click', tryLogin);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryLogin(); });
+document.getElementById('apmClose').addEventListener('click', close);
+overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+}
+function showChangePinModal() {
+if (document.getElementById('changePinModal')) return;
+const overlay = document.createElement('div');
+overlay.id = 'changePinModal';
+overlay.className = 'apm-overlay';
+overlay.innerHTML = `
+        <div class="apm-card">
+            <div class="apm-header">
+                <span class="apm-icon">🔑</span>
+                <strong class="apm-title">비밀번호 변경</strong>
+                <button class="apm-close" id="cpClose" aria-label="닫기">✕</button>
+            </div>
+            <p class="apm-desc">숫자만 입력 가능 · 최소 4자리</p>
+            <div class="apm-fields">
+                <input type="password" id="cpCurrent" class="apm-input"
+                       inputmode="numeric" pattern="[0-9]*" maxlength="20"
+                       placeholder="현재 비밀번호" autocomplete="off">
+                <input type="password" id="cpNew" class="apm-input"
+                       inputmode="numeric" pattern="[0-9]*" maxlength="20"
+                       placeholder="새 비밀번호 (4자리 이상)" autocomplete="off">
+                <input type="password" id="cpConfirm" class="apm-input"
+                       inputmode="numeric" pattern="[0-9]*" maxlength="20"
+                       placeholder="새 비밀번호 확인" autocomplete="off">
+            </div>
+            <p class="apm-error" id="cpError"></p>
+            <button class="apm-submit" id="cpSubmit">변경</button>
+        </div>`;
+document.body.appendChild(overlay);
+requestAnimationFrame(() => overlay.classList.add('open'));
+const curInput = document.getElementById('cpCurrent');
+const newInput = document.getElementById('cpNew');
+const cfmInput = document.getElementById('cpConfirm');
+const errEl = document.getElementById('cpError');
+[curInput, newInput, cfmInput].forEach(inp => {
+inp.addEventListener('input', () => {
+inp.value = inp.value.replace(/[^0-9]/g, '');
+});
+});
+setTimeout(() => curInput.focus(), 200);
+const close = () => {
+overlay.classList.remove('open');
+setTimeout(() => overlay.remove(), 250);
+};
+const tryChange = () => {
+const cur = curInput.value.trim();
+const nw = newInput.value.trim();
+const cfm = cfmInput.value.trim();
+if (!cur) { errEl.textContent = '현재 비밀번호를 입력해 주세요'; curInput.focus(); return; }
+if (!/^\d+$/.test(cur)) { errEl.textContent = '숫자만 입력 가능합니다'; return; }
+if (!verifyAdminPin(cur)) {
+errEl.textContent = '현재 비밀번호가 틀렸습니다';
+curInput.value = '';
+curInput.focus();
+return;
+}
+if (!nw || nw.length < 4) {
+errEl.textContent = '새 비밀번호는 4자리 이상이어야 합니다';
+newInput.focus();
+return;
+}
+if (!/^\d+$/.test(nw)) { errEl.textContent = '숫자만 입력 가능합니다'; return; }
+if (nw !== cfm) {
+errEl.textContent = '새 비밀번호가 일치하지 않습니다';
+cfmInput.value = '';
+cfmInput.focus();
+return;
+}
+if (nw === cur) {
+errEl.textContent = '현재와 다른 비밀번호를 입력해 주세요';
+newInput.value = '';
+cfmInput.value = '';
+newInput.focus();
+return;
+}
+if (changeAdminPin(nw)) {
+close();
+showToast('✅ 비밀번호가 변경되었습니다');
+} else {
+errEl.textContent = '변경에 실패했습니다. 다시 시도해 주세요.';
+}
+};
+document.getElementById('cpSubmit').addEventListener('click', tryChange);
+cfmInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryChange(); });
+document.getElementById('cpClose').addEventListener('click', close);
+overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+}

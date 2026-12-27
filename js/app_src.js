@@ -1,31 +1,14 @@
-/* ════════════════════════════════════════════
-   아파트 시세표 | app_src.js  v11.0  (2026-04-16)
-   ────────────────────────────────────────────
-   ✅ 상태기계 CSV 파서 (O(n), 재앙적 정규식 제거)
-   ✅ 동기 파싱 38ms — async 청크 구조 완전 제거
-   ✅ 스플래시 3중 보장 (정상/오류/5초 타이머)
-   ✅ 버전 번호 화면 표시 (배포 확인용)
-   ✅ 맨위로 버튼 (300px 이상 스크롤 시 표시)
-   ✅ 지난주 대비 가격 변동 표시 (curr/prev 두 슬롯)
-   ✅ 일반가 기준 대출 가능 한도 표시
-   ✅ CSV fetch cache: no-store (캐시 우회)
-   ✅ 관리자 모드 게이트 — 검색창 "관리자" 입력으로 활성화
-   ✅ PWA 설치 권한 토글 — 공유 토큰에 allowPwa 포함
-   ✅ 공유 수신자 CSV 업데이트 폴링 — SW 없는 수신자도 갱신 인지
-   ✅ 관리자 배지 sticky-header 최상단 인라인 바
-   ──────────────────────────────────
-   🆕 v11 변경사항 (2026-04-16)
-   🆕 부관리자(Deputy) 모드 — 관리자 모달에 토글 추가
-      ON 시 수신자에게 풀 모달 권한 부여 (기간 최대 90일)
-      부관리자 재공유 링크의 수신자 → 기존 수신자 동작 (복사만)
-      부관리자 본인은 사용 기간 무제한 (영구 접속)
-   🆕 PWA 설치 즉시 파기 — 부관리자 링크에서 홈 화면 설치 완료 시
-      해당 공유 세션 즉시 만료 (appinstalled 이벤트 감지)
-   🆕 URL 단축 제거 — 직접 암호화 링크 사용 (외부 서비스 의존성 제거)
-   🆕 부관리자 모달 UX — 분/시간 단위 제거(일만), 90일 초과 생성 차단
-════════════════════════════════════════════ */
+/* 아파트 시세표 v13.0
+   IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
+   전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
+   정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
+*/
 
-const APP_VERSION = 'v11.0';
+const APP_VERSION = 'v13.0';
+const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
+const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
+const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
+const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
 
 /* ════════════════════════════════════════════
    관리자 모드 설정
@@ -48,12 +31,12 @@ const ADMIN_LS_KEY         = '_apt_admin_v1';
 const ADMIN_SECRET         = 'kdk_apt_admin_2026';
 
 /* ── 관리자 비밀번호 시스템 ──
-   - 초기 비밀번호: 1234 (숫자만 허용)
+   - 초기 비밀번호: 운영 빌드와 동일 (숫자만 허용)
    - localStorage에 FNV 해시로 저장 (평문 저장 안 함)
    - 검색창 "관리자" 입력 → 비밀번호 모달 → 인증 성공 시 관리자 모드 활성화
    - 검색창 "비밀번호변경" 입력 → 관리자 상태에서만 변경 모달 표시 */
 const ADMIN_PW_KEY     = '_apt_admin_pw';
-const ADMIN_PW_DEFAULT = '1234';
+const ADMIN_PW_DEFAULT_HASH = '125z2qg';
 const ADMIN_PW_CHANGE  = '비밀번호변경';
 
 /* FNV-1a 해시 (비밀번호용 — 평문 저장 방지) */
@@ -67,14 +50,14 @@ function _hashPin(pin) {
     return h.toString(36);
 }
 
-/* 저장된 비밀번호 해시 가져오기 (미설정 시 초기값 1234 해시 자동 생성) */
+/* 저장된 비밀번호 해시 가져오기 (미설정 시 초기값 해시 자동 생성) */
 function _getStoredPwHash() {
     try {
         const h = localStorage.getItem(ADMIN_PW_KEY);
         if (h) return h;
     } catch {}
     /* 초기 비밀번호 해시 설정 */
-    const defaultHash = _hashPin(ADMIN_PW_DEFAULT);
+    const defaultHash = ADMIN_PW_DEFAULT_HASH;
     try { localStorage.setItem(ADMIN_PW_KEY, defaultHash); } catch {}
     return defaultHash;
 }
@@ -184,8 +167,8 @@ const PUSH_ADMIN_KEY  = ''; // ← ADMIN_KEY (Worker 환경변수와 동일한 �
    ${url} 자리에 단축 링크가 자동 삽입됩니다.
    ▶ 문구를 원하는 대로 수정하세요.
 ════════════════════════════════════════════ */
-const SHARE_COPY_TEMPLATE = (url) =>
-`[KB 아파트 시세표]
+const SHARE_COPY_TEMPLATE = (url, scope) =>
+`[KB 아파트 시세표 · ${scopeName(scope)}]
 아래 링크를 클릭하면 주간 시세를 확인하실 수 있습니다.
 유효 기간이 있는 임시 링크이며, 기간 만료 시 접속이 제한됩니다.
 ${url}`;
@@ -260,12 +243,18 @@ function checkShareLink() {
 
     /* ── ② sessionStorage 차단 플래그 ── */
     try {
-        if (sessionStorage.getItem(SS_BLOCKED)) {
+        if (sessionStorage.getItem(SS_BLOCKED) && !new URLSearchParams(location.search).has(SHARE_PARAM)) {
             showExpiredAndBlock();
             return false;
         }
     } catch (_) {}
 
+    if (isPWAInstalled() && !isAdmin()) {
+        try {
+            const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
+            if (saved?.blocked) { showExpiredAndBlock(); return false; }
+        } catch (_) {}
+    }
     let token   = null;
     let origUrl = null;
     let fromUrl = false;
@@ -298,6 +287,14 @@ function checkShareLink() {
         }
     }
 
+    // Installed shared PWA restores the grant, including its region and expiry.
+    if (!token && isPWAInstalled() && !isAdmin()) {
+        try {
+            const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
+            if (saved?.blocked) { showExpiredAndBlock(); return false; }
+            if (saved?.t) { token = saved.t; origUrl = saved.u; }
+        } catch (_) {}
+    }
     if (!token) return true; // 공유 링크 아님 → 정상 실행
 
     /* ── ⑤ XOR 복호화 + 만료 검증 ── */
@@ -307,21 +304,24 @@ function checkShareLink() {
         decoded = shareDecrypt(token);
         /* 부관리자(deputy=true) 토큰은 만료 무시 — 본인은 영구 사용 가능
            부관리자가 재발급한 하위 링크만 기간 제한 적용 */
-        isValid = !!decoded.deputy || Date.now() < decoded.exp;
+        isValid = decoded && (decoded.scope === undefined || ['nationwide','capital'].includes(decoded.scope))
+            && (decoded.deputy === true || (Number.isFinite(decoded.exp) && Date.now() < decoded.exp));
     } catch (_) {}
 
     if (isValid) {
         /* URL 정리 (최초 접속 시) */
-        if (fromUrl) {
+        if (fromUrl && !decoded.allowPwa) {
             try { history.replaceState(null, '', location.pathname); } catch (_) {}
         }
         /* sessionStorage + localStorage 이중 저장 */
         try {
+            sessionStorage.removeItem(SS_BLOCKED);
             sessionStorage.setItem(SS_TOKEN, token);
             sessionStorage.setItem(SS_URL,   origUrl);
             sessionStorage.setItem('_shr_sess_alive', '1'); /* 탭 생존 확인 플래그 */
         } catch (_) {}
         try {
+            localStorage.removeItem(LS_EXP_FLAG);
             localStorage.setItem(LS_BACKUP, JSON.stringify({ t: token, u: origUrl }));
         } catch (_) {}
 
@@ -330,7 +330,17 @@ function checkShareLink() {
            false → 기존 동작 (manifest/apple 메타 제거 + 설치 프롬프트 차단) */
         const allowPwa         = !!decoded.allowPwa;
         const isDeputy         = !!decoded.deputy;           /* 부관리자 권한 부여된 링크 */
+        const installKey = '_shr_install:' + new URL('./', location.href).pathname;
+        if (allowPwa) {
+            // Safari has no appinstalled event; remember the grant before installation.
+            try { localStorage.setItem(installKey, JSON.stringify({t:token,u:origUrl})); } catch (_) {}
+        }
         const destroyOnInstall = !!decoded.destroyOnInstall; /* PWA 설치 시 즉시 파기 */
+        if (destroyOnInstall && isPWAInstalled()) {
+            try { localStorage.setItem(installKey, JSON.stringify({blocked:true})); } catch (_) {}
+            showExpiredAndBlock();
+            return false;
+        }
 
         if (!allowPwa) {
             window.addEventListener('beforeinstallprompt', e => {
@@ -359,12 +369,13 @@ function checkShareLink() {
                     sessionStorage.setItem('_shr_blocked', '1');
                     localStorage.removeItem('_shr_ls');
                     localStorage.setItem('_shr_exp', '1'); /* 만료 확정 플래그 */
+                    localStorage.setItem(installKey, JSON.stringify({blocked:true}));
                 } catch (_) {}
                 /* SW 해제: 설치된 PWA가 향후 CSV를 계속 받는 것을 차단
                    (부관리자 링크의 목적은 임시 열람이므로 영구 설치 방지) */
                 if ('serviceWorker' in navigator) {
                     navigator.serviceWorker.getRegistrations()
-                        .then(regs => regs.forEach(r => r.unregister()))
+                        .then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
                         .catch(() => {});
                 }
                 /* 현재 탭도 만료 페이지로 전환 */
@@ -372,6 +383,7 @@ function checkShareLink() {
             });
         }
 
+        window._shareScope        = decoded.scope === 'capital' ? 'capital' : 'nationwide';
         window._shareOrigUrl      = origUrl;
         window._isShareRecipient  = true;
         window._shareIncludeFavs  = !!decoded.includeFavs;
@@ -406,10 +418,13 @@ function checkShareLink() {
 
 /* 만료 페이지 표시 (DOM 준비 여부 자동 감지) */
 function showExpiredAndBlock() {
+    window._accessExpired = true;
+    document.getElementById('csvUpdateBanner')?.remove();
     const render = () => {
         const splash = document.getElementById('splashOverlay');
         if (!splash) return;
-        splash.style.cssText = 'opacity:1;visibility:visible;display:flex;pointer-events:auto';
+        splash.classList.remove('hide');
+        splash.style.cssText = 'opacity:1;visibility:visible;display:flex;pointer-events:auto;z-index:20000';
         splash.innerHTML = `
             <div class="share-expired-page">
                 <div class="sep-icon">${SHARE_EXPIRED_MSG.icon}</div>
@@ -428,6 +443,14 @@ function showExpiredAndBlock() {
 
 // 공유 링크 만료 시 앱 실행 중단
 const _shareValid = checkShareLink();
+function accessValid() {
+    if (!_shareValid || window._accessExpired) return false;
+    if (window._isShareRecipient && !window._isDeputy && Date.now() >= window._shareExp) {
+        showExpiredAndBlock();
+        return false;
+    }
+    return true;
+}
 
 
 
@@ -567,7 +590,13 @@ function getLoanLimit(priceRaw, regZone, midRaw) {
     return { amtStr, ltvPct, isLtvLimit, cls };
 }
 document.addEventListener('DOMContentLoaded', () => {
-    if (!_shareValid) return; // 만료 링크면 앱 초기화 중단
+    if (!accessValid()) return; // 만료 링크면 앱 초기화 중단
+    if (window._isShareRecipient) {
+        document.getElementById('shareScopeBadge').textContent = scopeName(getScope()) + ' 공유';
+        document.getElementById('shareScopeBadge').hidden = false;
+        setInterval(accessValid, 1000);
+        window.addEventListener('focus', accessValid);
+    }
 
     /* 버전 표시 (배포 확인용) */
     const vEl = document.getElementById('splashVersion');
@@ -591,7 +620,7 @@ document.addEventListener('DOMContentLoaded', () => {
         /* 이미 등록된 SW도 해제 */
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.getRegistrations()
-                .then(regs => regs.forEach(r => r.unregister()))
+                .then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
                 .catch(() => {});
         }
     }
@@ -605,6 +634,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const _shouldRegSW = !_isShared || _allowPwaRcv;
 
     if ('serviceWorker' in navigator && _shouldRegSW) {
+        navigator.serviceWorker.addEventListener('message', e => {
+            if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
+        });
         navigator.serviceWorker.register('sw.js').then(async (reg) => {
             /* 알림 권한 요청 — 오너만 (수신자에겐 PWA 설치 카드에서 처리) */
             if (!_isShared) {
@@ -612,17 +644,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     /* PWA 설치 상태면 setupLocalNotification()이 배너로 처리하므로
                        여기서는 비-PWA 오너만 직접 요청 (브라우저 탭 사용자) */
                     if (!isPWAInstalled()) {
-                        requestNotificationPermission();
+                        setupLocalNotification();
                     }
                 }, 3000);
             }
-
-            /* SW로부터 CSV 업데이트 메시지 수신 (오너 + PWA 허용 수신자 모두) */
-            navigator.serviceWorker.addEventListener('message', (e) => {
-                if (e.data?.type === 'CSV_UPDATED') {
-                    showCsvUpdateBanner();
-                }
-            });
 
             /* Periodic Background Sync — 지원 브라우저에서 6시간마다 CSV 변경 확인
                PWA 설치자에게 백그라운드 알림 효과 제공 */
@@ -671,57 +696,7 @@ document.addEventListener('DOMContentLoaded', () => {
        새 CSV가 올라올 때까지 지난주 대비 변동이 계속 표시되어야 하기 때문.
        서비스워커·브라우저 캐시·그 외 localStorage 항목만 초기화.
        ───────────────────────────────────────── */
-    document.getElementById('hardRefreshBtn').addEventListener('click', async () => {
-        document.querySelector('#hardRefreshBtn span').textContent = '업데이트 중...';
-        try {
-            /* 서비스워커 해제 */
-            if ('serviceWorker' in navigator) {
-                const regs = await navigator.serviceWorker.getRegistrations();
-                await Promise.all(regs.map(r => r.unregister()));
-            }
-            /* 브라우저 캐시 삭제 */
-            if ('caches' in window) {
-                const names = await caches.keys();
-                await Promise.all(names.map(n => caches.delete(n)));
-            }
-            /* localStorage: 반드시 보존할 키들을 먼저 저장 후 clear */
-            const savedCurr        = localStorage.getItem(CACHE_CURR);
-            const savedPrev        = localStorage.getItem(CACHE_PREV);
-            const savedFavs        = localStorage.getItem(FAV_KEY);
-            const savedRecent      = localStorage.getItem(RECENT_KEY);
-            const savedAdmin       = localStorage.getItem(ADMIN_LS_KEY);   /* 관리자 모드 상태 보존 */
-            const savedAdminPw     = localStorage.getItem(ADMIN_PW_KEY);   /* 관리자 비밀번호 보존 */
-
-            const isShareSess  = !!sessionStorage.getItem('_shr_t');
-            const savedShrLs   = isShareSess ? localStorage.getItem('_shr_ls') : null;
-            const savedShrExp  = localStorage.getItem('_shr_exp');
-            localStorage.clear();
-            if (savedCurr)        localStorage.setItem(CACHE_CURR, savedCurr);
-            if (savedPrev)        localStorage.setItem(CACHE_PREV, savedPrev);
-            if (savedFavs)        localStorage.setItem(FAV_KEY, savedFavs);
-            if (savedRecent)      localStorage.setItem(RECENT_KEY, savedRecent);
-            if (savedAdmin)       localStorage.setItem(ADMIN_LS_KEY, savedAdmin);
-            if (savedAdminPw)     localStorage.setItem(ADMIN_PW_KEY, savedAdminPw);
-
-            if (savedShrLs)       localStorage.setItem('_shr_ls', savedShrLs);
-            if (savedShrExp)      localStorage.setItem('_shr_exp', savedShrExp);
-
-            /* sessionStorage: 공유 관련 키만 보존, 나머지 삭제 */
-            const ssToken    = sessionStorage.getItem('_shr_t');
-            const ssUrl      = sessionStorage.getItem('_shr_u');
-            const ssBlocked  = sessionStorage.getItem('_shr_blocked');
-            const ssAlive    = sessionStorage.getItem('_shr_sess_alive');
-            const ssRecent   = sessionStorage.getItem('_shr_recent');      // 수신자 최근검색
-            const ssRcClr    = sessionStorage.getItem('_shr_rc_cleared');  // 첫접속 판단 플래그
-            sessionStorage.clear();
-            if (ssToken)  sessionStorage.setItem('_shr_t', ssToken);
-            if (ssUrl)    sessionStorage.setItem('_shr_u', ssUrl);
-            if (ssBlocked)sessionStorage.setItem('_shr_blocked', ssBlocked);
-            if (ssAlive)  sessionStorage.setItem('_shr_sess_alive', ssAlive);
-            if (ssRecent) sessionStorage.setItem('_shr_recent', ssRecent);
-            if (ssRcClr)  sessionStorage.setItem('_shr_rc_cleared', ssRcClr);
-        } finally { window.location.reload(true); }
-    });
+    document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
 
     /* ─────────────────────────────────────────
        listBody 클릭 위임
@@ -759,6 +734,14 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.group-item.active').forEach(el => {
             if (el !== item) el.classList.remove('active');
         });
+        if (!wasActive) {
+            const g = filteredGroups[Number(item.dataset.groupIndex)];
+            const panel = item.querySelector('.accordion-content');
+            if (g && panel && !panel.dataset.ready) {
+                panel.innerHTML = createGroupDetails(g);
+                panel.dataset.ready = '1';
+            }
+        }
         item.classList.toggle('active', !wasActive);
         if (!wasActive) {
             setTimeout(() => {
@@ -913,6 +896,15 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.title = activeFirstHome ? '생애최초 LTV 해제' : '생애최초 LTV 적용';
 
         renderInitial(true);
+        if (_openItem && _anchorIdx >= 0) {
+            const reopened = document.querySelectorAll('#listBody .group-item')[_anchorIdx];
+            if (reopened && filteredGroups[_anchorIdx]) {
+                const panel = reopened.querySelector('.accordion-content');
+                panel.innerHTML = createGroupDetails(filteredGroups[_anchorIdx]);
+                panel.dataset.ready = '1';
+                reopened.classList.add('active');
+            }
+        }
 
         /* ── 재렌더 후 기준 카드를 스티키 헤더 바로 아래로 스크롤 ── */
         if (_anchorIdx >= 0) {
@@ -992,9 +984,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const _visitType = isAdmin() ? 'admin'
                      : window._isDeputy ? 'deputy'
                      : 'share';
-    trackTodayVisit(_visitType);
-
     loadData();
+    setTimeout(() => trackTodayVisit(_visitType), 800);
 
     /* PWA 설치자 알림 초기화
        ─────────────────────────────────────────
@@ -1033,7 +1024,7 @@ function showSplashError(msg) {
         <div class="splash-error">
             <span style="font-size:2rem">⚠️</span>
             <p>${msg || '데이터를 불러올 수 없습니다.'}</p>
-            <small>새로고침 버튼을 눌러 다시 시도하세요.</small>
+            <small>아래 다시 시도 버튼을 눌러주세요.</small>
             <button onclick="window.location.reload(true)" class="refresh-btn" style="margin-top:16px">
                 <span>다시 시도</span>
             </button>
@@ -1043,51 +1034,134 @@ function showSplashError(msg) {
 
 /* ════════════════════════════════════════════
    데이터 로딩
-   - 5초 안전망 타이머 (무한 로딩 절대 방지)
-   - fetch 실패 → showSplashError (영원히 안 닫히는 스플래시 없음)
-   - 파싱 예외 → showSplashError
-   - 정상 완료 → hideSplash
-   세 경우 모두 반드시 스플래시가 처리됨
+   - 이전 CSV 즉시 표시하고 HEAD로 배경 갱신 확인
+   - 최초/수동 갱신은 네트워크 GET (30초 타임아웃)
+   - 실패하면 기존 시세/오류 안내 유지
 ════════════════════════════════════════════ */
-function loadData() {
-    console.log('[loadData] 시작', APP_VERSION);
-
-    /* 5초 안전망: 어떤 경우에도 스플래시 닫힘 */
-    const safetyTimer = setTimeout(() => {
-        console.warn('[loadData] 5초 안전망 발동');
-        hideSplash();
-    }, 5000);
-
-    const done = (ok) => {
-        clearTimeout(safetyTimer);
-        if (ok) hideSplash();
-    };
-
-    fetch('excel/map.csv', {
-            cache: 'no-store',
-            headers: { 'Pragma': 'no-cache', 'Cache-Control': 'no-cache, no-store' }
-        })
-        .then(res => {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.arrayBuffer();
-        })
-        .then(buf => {
-            console.log('[loadData] CSV 수신 완료', buf.byteLength, 'bytes');
-            let csv;
-            try {
-                csv = new TextDecoder('euc-kr').decode(buf);
-            } catch (e) {
-                console.warn('[loadData] euc-kr 디코딩 실패, utf-8 재시도');
-                csv = new TextDecoder('utf-8').decode(buf);
-            }
-            parseAndRender(csv);
-            done(true);
-        })
-        .catch(err => {
-            console.error('[loadData] 오류:', err);
-            done(false);
-            showSplashError('CSV 파일을 불러올 수 없습니다. (' + err.message + ')');
+// IndexedDB stores a raw CSV snapshot and large weekly comparison data.
+const CSV_PATH = 'excel/map.csv';
+const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
+let dbPromise;
+let loadedSignature = null, announcedSignature = null, dataLoading = false, revisionChecking = false;
+let dataReady = false, initialLoadFinished = false;
+function openAptDb() {
+    if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('kv');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => reject(new Error('IndexedDB blocked'));
+    }).catch(() => null);
+    return dbPromise;
+}
+async function dbGet(key) {
+    try {
+        const db = await openAptDb();
+        if (!db) return null;
+        return await new Promise(resolve => {
+            const req = db.transaction('kv').objectStore('kv').get(key);
+            req.onsuccess = () => resolve(req.result ?? null);
+            req.onerror = () => resolve(null);
         });
+    } catch (_) { return null; }
+}
+async function dbPut(key, value) {
+    try {
+        const db = await openAptDb();
+        if (!db) return;
+        await new Promise(resolve => {
+            const tx = db.transaction('kv','readwrite');
+            tx.objectStore('kv').put(value, key);
+            tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+        });
+    } catch (_) {}
+}
+function headerSignature(res) {
+    const etag = res.headers.get('etag');
+    const lm = res.headers.get('last-modified');
+    return etag ? 'etag:' + etag : lm ? 'lm:' + lm : null;
+}
+async function bufferSignature(buf) {
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    return 'sha256:' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
+}
+async function fetchCsv(method = 'GET') {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+        const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const signature = headerSignature(res);
+        if (method === 'HEAD') return {signature};
+        const buf = await res.arrayBuffer();
+        return {buf, signature:signature || await bufferSignature(buf)};
+    } finally { clearTimeout(timer); }
+}
+function decodeCsv(buf) {
+    // UTF-8 decoder must be fatal, otherwise malformed bytes silently become replacement characters.
+    try { return new TextDecoder('utf-8', {fatal:true}).decode(buf); }
+    catch (_) { return new TextDecoder('euc-kr', {fatal:true}).decode(buf); }
+}
+function setDataStatus(text) {
+    const el = document.getElementById('dataStatus');
+    if (el) el.textContent = text;
+}
+async function loadData(force = false) {
+    if (!accessValid() || dataLoading) return;
+    dataLoading = true;
+    const btn = document.getElementById('hardRefreshBtn');
+    if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
+    try {
+        let cached = null;
+        if (!force && !dataReady) {
+            cached = await Promise.race([dbGet('csv'), new Promise(r => setTimeout(() => r(null), 1200))]);
+            if (cached?.buf && cached.signature && accessValid()) {
+                try {
+                    await parseAndRender(decodeCsv(cached.buf));
+                    if (!accessValid()) return;
+                    loadedSignature = cached.signature;
+                    dataReady = true;
+                    setDataStatus('저장된 시세 · 최신 여부 확인 중');
+                    hideSplash();
+                } catch (_) { cached = null; }
+            }
+        }
+        if (!dataReady || force) {
+            const incoming = await fetchCsv();
+            if (!accessValid()) return;
+            if (!dataReady || loadedSignature !== incoming.signature) {
+                await parseAndRender(decodeCsv(incoming.buf));
+                if (!accessValid()) return;
+                dataReady = true;
+                loadedSignature = incoming.signature;
+                // No localStorage quota/large synchronous JSON stringify.
+                void dbPut('csv', incoming);
+            }
+            announcedSignature = null;
+            document.getElementById('csvUpdateBanner')?.remove();
+            setDataStatus('최신 시세 확인 완료');
+            hideSplash();
+        }
+    } catch (err) {
+        if (!accessValid()) return;
+        if (dataReady) {
+            setDataStatus('최신 확인 실패 · 저장된 시세');
+            showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
+        } else {
+            showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주세요.');
+        }
+    } finally {
+        dataLoading = false;
+        initialLoadFinished = true;
+        if (dataReady && 'serviceWorker' in navigator && (!window._isShareRecipient || window._shareAllowPwa)) {
+            navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({type:'BASELINE_CSV',signature:loadedSignature})).catch(()=>{});
+        }
+        if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
+        if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision();
+    }
+}
+function cachedLoadNeedsCheck() {
+    return document.getElementById('dataStatus')?.textContent.includes('확인 중');
 }
 
 /* ════════════════════════════════════════════
@@ -1166,33 +1240,35 @@ function buildCachePayload(dateText, flatData) {
  * 캐시 비교 + 갱신
  * @returns {Object|null}  비교 기준 캐시 (없으면 null → diff 미표시)
  */
-function syncPriceCache(baseDateText, flatData) {
-    const curr = readCache(CACHE_CURR);
-
-    if (curr && curr.dateText === baseDateText) {
-        // ② 같은 주 재로드 → prev 그대로 유지, diff 계속 표시
-        const prev = readCache(CACHE_PREV);
-        console.log('[priceCache] 같은 주 재로드 → diff 유지', prev ? prev.dateText : '(없음)');
-        return prev;          // prev가 비교 기준
+async function syncPriceCache(baseDateText, flatData) {
+    const key = 'prices:' + getScope();
+    let slots = await dbGet(key);
+    const migrating = !slots;
+    if (!slots) {
+        // Migrate legacy snapshots without deleting other app data.
+        const restrict = old => {
+            if (!old?.p) return null;
+            if (getScope() !== 'capital') return old;
+            return {dateText:old.dateText, p:Object.fromEntries(Object.entries(old.p).filter(([k]) => allowedRegion(k.split('|')[0])))};
+        };
+        slots = {curr:restrict(readCache(CACHE_CURR)), prev:restrict(readCache(CACHE_PREV))};
     }
-
-    // ① 새 날짜 CSV
-    // 기존 curr → prev 승격
-    if (curr) {
-        writeCache(CACHE_PREV, curr);
-        console.log('[priceCache] curr→prev 승격:', curr.dateText);
+    // An older cached tab must not roll the comparison slots backwards.
+    if (slots.curr?.dateText && slots.curr.dateText > baseDateText) return null;
+    if (slots.curr?.dateText === baseDateText) {
+        if (migrating) void dbPut(key,slots);
+        return slots.prev;
     }
-    // 새 데이터 → curr 저장
-    writeCache(CACHE_CURR, buildCachePayload(baseDateText, flatData));
-    console.log('[priceCache] 새 curr 저장:', baseDateText);
-
-    return curr;    // 비교 기준 = 방금 승격된 구 curr (없으면 null)
+    const next = {curr:buildCachePayload(baseDateText,flatData),prev:slots.curr || slots.prev};
+    // Only schedule write; rendering does not wait for storage commit.
+    void dbPut(key,next);
+    return next.prev;
 }
 
 /* ════════════════════════════════════════════
-   CSV 파싱 + 렌더링 (완전 동기, 38ms)
+   CSV 파싱 + 렌더링 (IndexedDB 비교 캐시)
 ════════════════════════════════════════════ */
-function parseAndRender(csv) {
+async function parseAndRender(csv) {
     console.log('[parseAndRender] 시작');
     const t0 = Date.now();
 
@@ -1210,11 +1286,7 @@ function parseAndRender(csv) {
         if (dates.length >= 2) { baseDateText = `${dates[0]} ~ ${dates[1]}`; break; }
         if (dates.length === 1) { baseDateText = dates[0]; break; }
     }
-    const dateLabel = document.getElementById('baseDateLabel');
-    if (dateLabel) {
-        if (baseDateText) dateLabel.textContent = '기준일 ' + baseDateText;
-        else dateLabel.style.display = 'none';
-    }
+
 
     /* 스킵 키워드 */
     const SKIP = [
@@ -1255,7 +1327,7 @@ function parseAndRender(csv) {
         if (col[3] === '아파트' || col[3] === '단지명') continue;
 
         const sido = col[0].trim(), sgg = col[1].trim(), dong = col[2].trim(), apt = col[3].trim();
-        if (!apt || !sido) continue;
+        if (!apt || !sido || !allowedRegion(sido)) continue;
 
         flatData.push({
             시도: sido, 시군구: sgg, 동: dong,
@@ -1264,7 +1336,6 @@ function parseAndRender(csv) {
             공급면적: toArea(col[6]||col[4]), 전용면적: toArea(col[5]),
             공급평형: toPyeong(col[6]||col[4], col[7]), 전용평형: toPyeong(col[5],''),
             suffix: getSuffix(col[4]),
-            하한가: toPrice(col[8]||''), 일반가: toPrice(col[9]||''), 상한가: toPrice(col[10]||''),
             하한가Raw: toRaw(col[8]||''),
             일반가Raw: toRaw(col[9]||''),
             상한가Raw: toRaw(col[10]||''),
@@ -1274,7 +1345,11 @@ function parseAndRender(csv) {
     }
 
     /* ── 지난주 가격 비교 ── */
-    const compCache = syncPriceCache(baseDateText, flatData);
+    if (!flatData.length || !baseDateText) throw new Error('CSV 형식 또는 기준일 오류');
+    const compCache = await syncPriceCache(baseDateText, flatData);
+    if (!accessValid()) return;
+    const dateLabel = document.getElementById('baseDateLabel');
+    if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
     if (compCache) {
         const pm = compCache.p;
         for (const row of flatData) {
@@ -1316,15 +1391,14 @@ function parseAndRender(csv) {
 
     /* 지역 칩 */
     const regions = ['전체', ...new Set(allGroups.map(g => g.시도).sort())];
+    if (!regions.includes(activeRegion)) activeRegion = '전체';
     buildRegionChips(regions);
     requestAnimationFrame(syncScrollPadding);
-
-    filteredGroups = allGroups;
 
     const t1 = Date.now();
     console.log(`[parseAndRender] 완료: ${allGroups.length}단지, ${t1-t0}ms`);
 
-    renderInitial();
+    applyFilters();
 }
 
 /* ════════════════════════════════════════════
@@ -1375,11 +1449,13 @@ function buildRegionChips(regions) {
          </button>` : '',
         /* 지역 칩 — 전국 시도 모두 표시, 가로 스크롤 */
         ...ordered.map(r => {
-            const label = r === '전체' ? '전체' : (SHORT[r] || r);
-            return `<button class="region-chip${r==='전체'&&!activeFavOnly?' active':''}" data-region="${r}">${label}</button>`;
+            const label = r === '전체' ? (getScope() === 'capital' ? '수도권 전체' : '전체') : (SHORT[r] || r);
+            return `<button class="region-chip${r===activeRegion&&!activeFavOnly?' active':''}" data-region="${htmlSafe(r)}">${htmlSafe(label)}</button>`;
         })
     ].join('');
 
+    if (wrap.dataset.bound) return;
+    wrap.dataset.bound = '1';
     wrap.addEventListener('click', (e) => {
         const chip = e.target.closest('.region-chip');
         if (!chip) return;
@@ -1532,7 +1608,9 @@ function diffBadge(diff) {
         : `<span class="price-diff down">🔽${abs}</span>`;
 }
 
-function createGroupHTML(g) {
+const htmlSafe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const priceText = n => n ? n.toLocaleString('ko-KR') : '-';
+function createGroupHTML(g, index) {
     const priceRange = getPriceRange(g);
 
     /* 규제지역 배지 + LTV 칩 (카드 헤더)
@@ -1563,9 +1641,43 @@ function createGroupHTML(g) {
         }
     }
 
+    const isFav = favSet.has(favKey(g));
+    const fKey  = favKey(g);
+    /* 공유 수신자 + 즐겨찾기 미포함이면 별표 숨김 */
+    const _showStar = !window._isShareRecipient || window._shareIncludeFavs;
+    const _starHTML = _showStar
+        ? `<button class="fav-star-btn${isFav?' active':''}"
+                data-fav-key="${htmlSafe(fKey)}"
+                title="${isFav?'즐겨찾기 해제':'즐겨찾기 추가'}"
+                type="button">${isFav?'⭐':'☆'}</button>`
+        : '';
+
+    return `
+    <div data-group-index="${index}" class="group-item${g.regZone?' has-reg zone-'+g.regZone:''}">
+        <div class="group-item-header">
+            ${_starHTML}
+            <div class="accordion-btn">
+                <div class="group-title-wrap">
+                    <span class="group-apt">${htmlSafe(g.아파트)}</span>
+                    <span class="group-region">${htmlSafe(g.지역)}</span>
+                    ${regBadge}
+                </div>
+                <div class="accordion-right">
+                    ${groupDiffBadge}
+                    ${priceRange?`<span class="price-range-badge">${priceRange}</span>`:''}
+                    <span class="row-count-badge">${g.rows.length}개</span>
+                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+            </div>
+        </div>
+        <div class="accordion-content"></div>
+    </div>`;
+}
+
+function createGroupDetails(g) {
     let rowsHTML = '';
     for (const row of g.rows) {
-        const sb = row.suffix ? `<span class="area-suffix">${row.suffix}</span>` : '';
+        const sb = row.suffix ? `<span class="area-suffix">${htmlSafe(row.suffix)}</span>` : '';
 
         /* 하한가 기준 대출 (1층 기준) */
         const loanLow = getLoanLimit(row.하한가Raw, g.regZone, row.일반가Raw);
@@ -1593,28 +1705,28 @@ function createGroupHTML(g) {
         <div class="inner-row">
             <div class="inner-main">
                 <div class="inner-area">
-                    <span class="area-val u-sqm">${row.공급면적}㎡</span>
+                    <span class="area-val u-sqm">${htmlSafe(row.공급면적)}㎡</span>
                     <span class="area-divider u-sqm">/</span>
-                    <span class="area-val exclusive u-sqm">${row.전용면적}㎡</span>
-                    <span class="area-val u-pyeong">${row.공급평형}</span>
+                    <span class="area-val exclusive u-sqm">${htmlSafe(row.전용면적)}㎡</span>
+                    <span class="area-val u-pyeong">${htmlSafe(row.공급평형)}</span>
                     <span class="area-divider u-pyeong">/</span>
-                    <span class="area-val exclusive u-pyeong">${row.전용평형}</span>
+                    <span class="area-val exclusive u-pyeong">${htmlSafe(row.전용평형)}</span>
                     ${sb}
                 </div>
                 <div class="inner-prices">
                     <div class="price-box low">
                         <span class="price-label">하한가</span>
-                        <span class="price-val">${row.하한가}</span>
+                        <span class="price-val">${priceText(row.하한가Raw)}</span>
                         ${diffBadge(row.diffLow)}
                     </div>
                     <div class="price-box mid">
                         <span class="price-label">일반가</span>
-                        <span class="price-val">${row.일반가}</span>
+                        <span class="price-val">${priceText(row.일반가Raw)}</span>
                         ${diffBadge(row.diffMid)}
                     </div>
                     <div class="price-box high">
                         <span class="price-label">상한가</span>
-                        <span class="price-val">${row.상한가}</span>
+                        <span class="price-val">${priceText(row.상한가Raw)}</span>
                         ${diffBadge(row.diffHigh)}
                     </div>
                 </div>
@@ -1623,36 +1735,7 @@ function createGroupHTML(g) {
         </div>`;
     }
 
-    const isFav = favSet.has(favKey(g));
-    const fKey  = favKey(g);
-    /* 공유 수신자 + 즐겨찾기 미포함이면 별표 숨김 */
-    const _showStar = !window._isShareRecipient || window._shareIncludeFavs;
-    const _starHTML = _showStar
-        ? `<button class="fav-star-btn${isFav?' active':''}"
-                data-fav-key="${fKey}"
-                title="${isFav?'즐겨찾기 해제':'즐겨찾기 추가'}"
-                type="button">${isFav?'⭐':'☆'}</button>`
-        : '';
-
     return `
-    <div class="group-item${g.regZone?' has-reg zone-'+g.regZone:''}">
-        <div class="group-item-header">
-            ${_starHTML}
-            <div class="accordion-btn">
-                <div class="group-title-wrap">
-                    <span class="group-apt">${g.아파트}</span>
-                    <span class="group-region">${g.지역}</span>
-                    ${regBadge}
-                </div>
-                <div class="accordion-right">
-                    ${groupDiffBadge}
-                    ${priceRange?`<span class="price-range-badge">${priceRange}</span>`:''}
-                    <span class="row-count-badge">${g.rows.length}개</span>
-                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                </div>
-            </div>
-        </div>
-        <div class="accordion-content">
             <div class="content-header">
                 <span class="header-area">면적 (공급 / 전용)
                     <span class="header-unit-badge u-sqm">㎡</span>
@@ -1661,8 +1744,7 @@ function createGroupHTML(g) {
                 <span class="header-unit">(단위: 만원)</span>
             </div>
             ${rowsHTML}
-        </div>
-    </div>`;
+`;
 }
 
 /* ════════════════════════════════════════════
@@ -1707,7 +1789,7 @@ function loadMore() {
     const sentinel = document.getElementById('scrollSentinel');
     const next  = Math.min(loadedCount + LOAD_STEP, filteredGroups.length);
     const slice = filteredGroups.slice(loadedCount, next);
-    if (slice.length > 0) listBody.insertAdjacentHTML('beforeend', slice.map(createGroupHTML).join(''));
+    if (slice.length > 0) listBody.insertAdjacentHTML('beforeend', slice.map((g, i) => createGroupHTML(g, loadedCount + i)).join(''));
     loadedCount = next;
     sentinel.style.display = loadedCount >= filteredGroups.length ? 'none' : 'block';
 }
@@ -1858,6 +1940,20 @@ function setupShareBtn() {
 
     /* ════ ③ 관리자 모드 ════ */
 
+    const scopeSelect = document.getElementById('shareScope');
+    scopeSelect.disabled = false;
+    scopeSelect.value = 'nationwide';
+    scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+
+    // The modal controls survive share button rebinding; avoid stacking event listeners.
+    if (modal.dataset.adminBound === '1') {
+        openBtn.addEventListener('click', () => {
+            modal.classList.add('open');
+            resultBox.style.display = 'none'; copyMsg.style.display = 'none';
+        });
+        return;
+    }
+    modal.dataset.adminBound = '1';
     /* 관리자 모달: 부관리자 토글 표시, Deputy 전용 힌트 숨김 */
     document.getElementById('shareDeputyWrap')?.style.setProperty('display', 'flex');
     document.getElementById('shareDeputyHint')?.style.setProperty('display', 'none');
@@ -1880,6 +1976,7 @@ function setupShareBtn() {
        URL 단축 없음 → 직접 암호화 링크 사용 (안정성 최우선)
        ───────────────────────────────────────── */
     genBtn.addEventListener('click', () => {
+        if (!isAdmin() || window._isShareRecipient || !accessValid()) return;
         const _deputy   = document.getElementById('shareDeputyToggle')?.checked || false;
         const _inclFav  = document.getElementById('shareFavToggle')?.checked    || false;
         const _allowPwa = document.getElementById('sharePwaToggle')?.checked    || false;
@@ -1897,8 +1994,9 @@ function setupShareBtn() {
             exp = Date.now() + dur * unit;
         }
 
+        const scope = scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
         const tokenPayload = {
-            exp,
+            scope, exp,
             includeFavs:      _deputy ? true : _inclFav,   /* 부관리자는 모든 기능 기본 활성 */
             allowPwa:          _deputy ? true : _allowPwa,
             deputy:            _deputy,
@@ -1931,7 +2029,8 @@ function setupShareBtn() {
                 flags ? expStr + '  ·  ' + flags : expStr;
         }
 
-        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl);
+        document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
+        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl, scope);
         copyBtn.disabled = false;
         const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
         if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
@@ -1985,6 +2084,11 @@ function bindDeputyModal(ctx) {
     if (deputyWrap) deputyWrap.style.display = 'none';
     if (deputyHint) deputyHint.style.display = 'none';
 
+    const scopeSelect = document.getElementById('shareScope');
+    scopeSelect.value = getScope();
+    scopeSelect.disabled = getScope() === 'capital';
+    scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+
     /* ── 단위 선택: 일(day)만 남기고 분/시간 제거 ── */
     const unitSel  = document.getElementById('shareUnit');
     const durInput = document.getElementById('shareDuration');
@@ -2022,6 +2126,7 @@ function bindDeputyModal(ctx) {
 
     /* 링크 생성 (부관리자 — 90일 상한 제한) */
     genBtn.addEventListener('click', () => {
+        if (!accessValid()) return;
         const dur = Math.max(1, parseInt(durInput?.value) || 1);
 
         /* ── 90일 초과 차단 (전문 안내 문구) ── */
@@ -2031,7 +2136,8 @@ function bindDeputyModal(ctx) {
             return; /* 링크 생성하지 않음 */
         }
 
-        const exp = Date.now() + dur * 86400000; /* 일 단위 고정 */
+        const exp = Math.min(Date.now() + dur * 86400000, Number(window._shareExp) || Infinity);
+        const scope = getScope() === 'capital' || scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
 
         const _inclFav  = document.getElementById('shareFavToggle')?.checked || false;
         const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
@@ -2039,7 +2145,7 @@ function bindDeputyModal(ctx) {
         /* 부관리자가 발급: deputy=false, destroyOnInstall=false
            → 수신자는 '일반 수신자' 동작 (복사만, 체인 차단) */
         const token = shareEncrypt({
-            exp,
+            scope, exp,
             includeFavs:      _inclFav,
             allowPwa:         _allowPwa,
             deputy:           false,
@@ -2065,7 +2171,8 @@ function bindDeputyModal(ctx) {
         document.getElementById('shareExpLabel').textContent =
             (flags ? expStr + '  ·  ' + flags : expStr) + '  ·  👤 부관리자 발행';
 
-        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl);
+        document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
+        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl, scope);
         copyBtn.disabled = false;
         const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
         if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
@@ -2483,45 +2590,21 @@ async function requestNotificationPermission() {
    클릭 시 페이지 새로고침 (새 CSV 로드).
 ════════════════════════════════════════════ */
 function showCsvUpdateBanner() {
-    /* 이미 표시 중이면 무시 */
-    if (document.getElementById('csvUpdateBanner')) return;
-
-    /* ── iOS/Android 공통: 포그라운드 알림 (new Notification 직접 호출) ──
-       self.registration.showNotification()은 iOS에서 push 이벤트 내에서만 작동.
-       new Notification()은 iOS PWA 포그라운드에서 정상 작동.
-       단, 앱이 포그라운드가 아니면 아래 조건에 의해 스킵됨 (어차피 안 보임).
-       앱이 백그라운드 → 포그라운드로 복귀할 때 visibilitychange에서 재호출. */
-    fireLocalNotification();
-
+    if (!accessValid() || document.getElementById('csvUpdateBanner')) return;
     const banner = document.createElement('div');
     banner.id = 'csvUpdateBanner';
     banner.className = 'csv-update-banner';
+    banner.setAttribute('role','status');
     banner.innerHTML = `
         <span class="cub-icon">📊</span>
         <span class="cub-msg">새로운 시세 데이터가 업로드되었습니다.</span>
-        <button class="cub-btn" id="cubRefreshBtn">새로고침</button>
+        <button class="cub-btn" id="cubRefreshBtn">최신 시세 보기</button>
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
     document.body.prepend(banner);
-
-    /* 애니메이션 후 표시 */
     requestAnimationFrame(() => banner.classList.add('visible'));
-
-    document.getElementById('cubRefreshBtn').addEventListener('click', () => {
-        banner.remove();
-        window.location.reload(true);
-    });
-    document.getElementById('cubCloseBtn').addEventListener('click', () => {
-        banner.classList.remove('visible');
-        setTimeout(() => banner.remove(), 300);
-    });
-
-    /* 15초 후 자동 닫기 */
-    setTimeout(() => {
-        if (document.getElementById('csvUpdateBanner')) {
-            banner.classList.remove('visible');
-            setTimeout(() => banner.remove(), 300);
-        }
-    }, 15000);
+    void fireLocalNotification();
+    document.getElementById('cubRefreshBtn').addEventListener('click', () => loadData(true));
+    document.getElementById('cubCloseBtn').addEventListener('click', () => banner.remove());
 }
 
 /* ════════════════════════════════════════════
@@ -2543,38 +2626,22 @@ function showCsvUpdateBanner() {
    이 함수는 showCsvUpdateBanner(), CSV 폴링 콜백,
    visibilitychange 복귀 시점에서 호출됩니다.
 ════════════════════════════════════════════ */
-function fireLocalNotification() {
+async function fireLocalNotification() {
+    if (!accessValid()) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (window._lastLocalNotif && Date.now() - window._lastLocalNotif < 10000) return;
+    window._lastLocalNotif = Date.now();
+    const options = {body:'최신 KB 아파트 시세가 업데이트되었습니다.',icon:'ico/map192.png',tag:'csv-update'};
     try {
-        if (!('Notification' in window)) return;
-        if (Notification.permission !== 'granted') return;
-
-        /* 중복 알림 방지: 10초 내 재호출 무시 */
-        const now = Date.now();
-        if (window._lastLocalNotif && now - window._lastLocalNotif < 10000) return;
-        window._lastLocalNotif = now;
-
-        const timeStr = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-
-        /* new Notification() — 메인 스레드에서 직접 호출 (iOS PWA 호환) */
-        const n = new Notification('📊 아파트 시세 업데이트', {
-            body: `최신 KB 아파트 시세가 업데이트되었습니다. (${timeStr})`,
-            icon: './icons/icon-192.png',
-            tag:  'csv-update',        /* 동일 tag → 중복 알림 대체 */
-            requireInteraction: false,
-        });
-
-        /* 알림 클릭 → 앱 포커스 */
-        n.addEventListener('click', () => {
-            window.focus();
-            n.close();
-        });
-
-        /* 5초 후 자동 닫기 (iOS에서 알림이 계속 떠있는 것 방지) */
-        setTimeout(() => { try { n.close(); } catch (_) {} }, 5000);
-
-    } catch (_) {
-        /* iOS에서 Notification 생성자가 에러를 던질 수 있음 — 무시 */
-    }
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
+            if (reg?.active) { await reg.showNotification('📊 아파트 시세 업데이트',options); return; }
+        }
+    } catch (_) {}
+    try {
+        const n = new Notification('📊 아파트 시세 업데이트',options);
+        n.onclick = () => { window.focus(); n.close(); };
+    } catch (_) {}
 }
 
 /* ════════════════════════════════════════════
@@ -2941,6 +3008,7 @@ function hideAdminBadge() {
    → 버튼을 cloneNode로 교체해 모든 리스너를 날린 뒤 재바인딩.
 ════════════════════════════════════════════ */
 function rebindShareBtn() {
+    document.getElementById('shareModal')?.classList.remove('open');
     const btn = document.getElementById('shareBtnOpen');
     if (!btn || !btn.parentNode) return;
     const clone = btn.cloneNode(true);
@@ -3089,73 +3157,52 @@ function showPwaInstallPromptForRecipient() {
    ▶ iOS: SW가 백그라운드에서 중단되므로 이 폴링이 유일한 감지 경로.
      앱 복귀(visibilitychange) 시 즉시 체크 → new Notification() 호출.
 
-   - 5분마다 HEAD 요청으로 Last-Modified / ETag 비교
+   - 10초마다 HEAD 요청으로 Last-Modified / ETag 비교
    - 변경 감지 → showCsvUpdateBanner() → fireLocalNotification()
    - 페이지 hidden 시 폴링 일시 중단 (배터리 절약)
    - 앱 복귀 시 즉시 1회 체크 (사용자가 탭/앱으로 돌아올 때 빠른 인지)
 ════════════════════════════════════════════ */
-function setupCsvPollingForRecipient() {
-    const POLL_INTERVAL = 5 * 60 * 1000; /* 5분 */
-    let lastSig = null;
-    let timer   = null;
-    let aborted = false;
-
-    /* CSV의 변경 감지 시그니처 — Last-Modified 우선, 없으면 ETag, 없으면 size */
-    const fetchSig = async () => {
-        try {
-            /* HEAD가 막힌 호스팅이면 GET 폴백 (헤더만 읽고 body는 무시) */
-            let res;
-            try {
-                res = await fetch('excel/map.csv', {
-                    method: 'HEAD',
-                    cache:  'no-store',
-                    headers:{ 'Pragma':'no-cache','Cache-Control':'no-cache, no-store' },
-                });
-                if (!res.ok) throw new Error('HEAD failed');
-            } catch (_) {
-                res = await fetch('excel/map.csv', {
-                    method: 'GET',
-                    cache:  'no-store',
-                    headers:{ 'Pragma':'no-cache','Cache-Control':'no-cache, no-store','Range':'bytes=0-0' },
-                });
+const POLL_INTERVAL = 10000;
+let lastRevisionCheck = 0;
+let lastFullRevisionCheck = 0;
+async function checkCsvRevision() {
+    if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
+    if (Date.now() - lastRevisionCheck < 1500) return;
+    revisionChecking = true;
+    const shownAtStart = loadedSignature;
+    lastRevisionCheck = Date.now();
+    try {
+        let remote;
+        try { remote = await fetchCsv('HEAD'); } catch (_) {}
+        if (!remote?.signature) {
+            // Hosts without HEAD/ETag/Last-Modified need a body hash; cap full downloads.
+            if (Date.now() - lastFullRevisionCheck < 60000) return;
+            lastFullRevisionCheck = Date.now();
+            remote = await fetchCsv();
+        }
+        if (!accessValid() || dataLoading || loadedSignature !== shownAtStart) return;
+        if (remote.signature !== loadedSignature) {
+            setDataStatus('새 시세가 있습니다 · 새로고침');
+            if (announcedSignature !== remote.signature) {
+                announcedSignature = remote.signature;
+                showCsvUpdateBanner();
             }
-            const lm = res.headers.get('last-modified') || '';
-            const et = res.headers.get('etag')          || '';
-            const cl = res.headers.get('content-length')|| '';
-            return lm || et || cl || null;
-        } catch (_) { return null; }
-    };
-
-    const tick = async () => {
-        if (aborted) return;
-        if (document.hidden) return; /* 백그라운드 시 SKIP — 배터리 절약 */
-        const sig = await fetchSig();
-        if (!sig) return;
-        if (lastSig === null) {
-            lastSig = sig; /* 최초 측정값 기록 */
-            return;
+        } else {
+            announcedSignature = null;
+            document.getElementById('csvUpdateBanner')?.remove();
+            setDataStatus('최신 시세 확인 완료');
         }
-        if (sig !== lastSig) {
-            lastSig = sig;
-            /* 사용자가 직접 새로고침할 수 있는 배너 표시 (공유 수신자도 동일 UI) */
-            showCsvUpdateBanner();
-        }
-    };
-
-    /* 첫 호출은 1초 뒤 (페이지 안정화 대기) — 첫 측정은 시그니처 기준점 설정 */
-    setTimeout(tick, 1000);
-    timer = setInterval(tick, POLL_INTERVAL);
-
-    /* 가시성 복귀 시 즉시 한 번 체크 → 사용자가 탭으로 돌아올 때 빠른 인지 */
+    } catch (_) {
+        if (accessValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+    } finally { revisionChecking = false; }
+}
+function setupCsvPollingForRecipient() {
+    setInterval(checkCsvRevision, POLL_INTERVAL);
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) tick();
+        if (!document.hidden) { lastRevisionCheck = 0; checkCsvRevision(); }
     });
-
-    /* 페이지 unload 시 타이머 정리 */
-    window.addEventListener('beforeunload', () => {
-        aborted = true;
-        if (timer) clearInterval(timer);
-    });
+    window.addEventListener('focus', () => { checkCsvRevision(); });
+    window.addEventListener('online', () => { lastRevisionCheck = 0; checkCsvRevision(); });
 }
 
 /* ════════════════════════════════════════════
