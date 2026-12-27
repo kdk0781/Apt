@@ -1,4 +1,4 @@
-const APP_VERSION = 'v13.4';
+const APP_VERSION = 'v13.6';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -422,7 +422,7 @@ sessionStorage.setItem('_shr_pwa_prompt_shown', '1');
 }
 } catch (_) {}
 }
-document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
+document.getElementById('hardRefreshBtn').addEventListener('click', refreshAllData);
 document.getElementById('listBody').addEventListener('click', (e) => {
 const starBtn = e.target.closest('.fav-star-btn');
 if (starBtn) {
@@ -725,11 +725,11 @@ for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
 return 'fnv:' + bytes.length + ':' + h.toString(16);
 }
 }
-async function fetchCsv(method = 'GET') {
+async function fetchCsv(method = 'GET', fresh = false) {
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 30000);
 try {
-const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
+const res = await fetch(fresh ? CSV_PATH + "?_apt=" + Date.now() : CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
 if (!res.ok) throw new Error('HTTP ' + res.status);
 const signature = headerSignature(res);
 if (method === 'HEAD') return {signature};
@@ -746,11 +746,41 @@ function setDataStatus(text) {
 const el = document.getElementById('dataStatus');
 if (el) el.textContent = text;
 }
+let manualRefresh = false;
+function markRefreshing(busy) {
+for (const id of ['hardRefreshBtn','cubRefreshBtn']) {
+const btn = document.getElementById(id);
+if (!btn) continue;
+btn.disabled = busy;
+btn.setAttribute('aria-busy',String(busy));
+if (id === 'hardRefreshBtn') btn.querySelector('span').textContent = busy ? '확인 중…' : '새로고침';
+}
+}
+async function refreshAllData() {
+if (manualRefresh || dataLoading || !accessValid()) return;
+manualRefresh = true;
+markRefreshing(true);
+setDataStatus('시세와 금리 확인 중…');
+try {
+navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(()=>{});
+const [prices,rates] = await Promise.allSettled([
+loadData(true), Promise.resolve().then(() => window.refreshAptRates())
+]);
+if (!accessValid()) return;
+const ok = prices.value === true;
+showToast(rates.value === true
+? (ok ? '시세와 금리를 확인했습니다.' : '금리 확인 완료 · 시세 조회 실패')
+: (ok ? '시세 확인 완료 · 금리 조회 실패' : '시세와 금리 조회 실패 · 다시 시도해 주세요.'));
+} finally {
+manualRefresh = false;
+markRefreshing(false);
+}
+}
 async function loadData(force = false) {
 if (!accessValid() || dataLoading) return;
 dataLoading = true;
 const btn = document.getElementById('hardRefreshBtn');
-if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
+if (btn) markRefreshing(true);
 try {
 let cached = null;
 if (!force && !dataReady) {
@@ -770,14 +800,7 @@ hideSplash();
 }
 }
 if (!dataReady || force) {
-let incoming;
-if (force && remoteCandidate) {
-try {
-const head = await fetchCsv('HEAD');
-if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
-} catch (_) {}
-}
-if (!incoming) incoming = await fetchCsv();
+const incoming = await fetchCsv('GET',force);
 if (!accessValid()) return;
 if (!dataReady || loadedContentId !== incoming.contentId) {
 await parseAndRender(decodeCsv(incoming.buf));
@@ -793,19 +816,20 @@ document.getElementById('csvUpdateBanner')?.remove();
 setDataStatus('최신 시세 확인 완료');
 hideSplash();
 void announceCsvOnce(incoming.contentId);
+return true;
 }
 } catch (err) {
 if (!accessValid()) return;
 if (dataReady) {
 setDataStatus('최신 확인 실패 · 저장된 시세');
-showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
+if (!force) showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
 } else {
 showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주세요.');
 }
 } finally {
 dataLoading = false;
 initialLoadFinished = true;
-if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
+if (btn && !manualRefresh) markRefreshing(false);
 if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
 }
 }
@@ -1939,7 +1963,7 @@ banner.innerHTML = `
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
 document.body.prepend(banner);
 requestAnimationFrame(() => banner.classList.add('visible'));
-document.getElementById('cubRefreshBtn')?.addEventListener('click', () => loadData(true));
+document.getElementById('cubRefreshBtn')?.addEventListener('click', refreshAllData);
 document.getElementById('cubCloseBtn')?.addEventListener('click', () => banner.remove());
 return true;
 }
@@ -2107,6 +2131,7 @@ btn.textContent = '🔔 전체 발송';
 function showToast(msg) {
 const t = document.createElement('div');
 t.className = 'apt-toast';
+t.setAttribute('role','status');
 t.textContent = msg;
 document.body.appendChild(t);
 setTimeout(() => t.classList.add('visible'), 50);

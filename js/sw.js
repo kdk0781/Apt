@@ -1,9 +1,9 @@
-/* v13.4: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v13.6: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v13.4';
-const STATIC = ['./index.html','./css/common.css?v=134','./js/app.js?v=134','./js/ticker.js?v=134','./manifest.json'];
+const CACHE = CACHE_PREFIX + 'v13.6';
+const STATIC = ['./index.html','./css/common.css?v=136','./js/app.js?v=136','./js/ticker.js?v=136','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
@@ -48,7 +48,7 @@ self.addEventListener('fetch', e => {
         return;
     }
     // Cache only our versioned app assets and normal icons/manifest.
-    if (!/\/(?:css\/common\.css|js\/app\.js|manifest\.json|ico\/[^/]+)$/.test(url.pathname)) return;
+    if (!/\/(?:css\/common\.css|js\/(?:app|ticker)\.js|manifest\.json|ico\/[^/]+)$/.test(url.pathname)) return;
     e.respondWith((async () => {
         const cache = await caches.open(CACHE);
         const prior = await cache.match(req);

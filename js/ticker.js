@@ -5,7 +5,7 @@
   const button = strip.querySelector('button');
   const url = new URL('script.js', strip.querySelector('a').href);
   const interval = 15 * 60 * 1000;
-  let last = 0, busy = false, previous = '';
+  let last = 0, pending = null, previous = '';
 
   // Only parse numeric fields. Never execute the remote script.
   function rows(source) {
@@ -40,15 +40,76 @@
     return result;
   }
 
+  const speed = 46;
   function pause(value) {
     strip.classList.toggle('paused',value);
-    if (!value) view.scrollLeft = 0;
     view.tabIndex = value ? 0 : -1;
     button.textContent = value ? '▶' : 'Ⅱ';
     button.setAttribute('aria-label',value?'금리 흐름 재생':'금리 흐름 일시정지');
   }
   pause(matchMedia('(prefers-reduced-motion: reduce)').matches);
-  button.onclick = () => pause(!strip.classList.contains('paused'));
+  // Seek within one period of the existing animation, including across the seam.
+  let gesture = null;
+  let resumeTimer;
+  function seek(ms) {
+    const animation = track.getAnimations()[0];
+    if (!animation) return;
+    const period = animation.effect.getTiming().duration;
+    animation.currentTime = ((ms % period) + period) % period;
+  }
+  function release() {
+    clearTimeout(resumeTimer);
+    strip.classList.remove('holding');
+    gesture = null;
+  }
+  button.onclick = () => {
+    release();
+    pause(!strip.classList.contains('paused'));
+  };
+  view.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || button.hidden || gesture) return;
+    release();
+    strip.classList.add('holding');
+    const animation = track.getAnimations()[0];
+    if (!animation) return release();
+    gesture = { id:e.pointerId, x:e.clientX, y:e.clientY, time:animation.currentTime,
+      start:e.timeStamp, moved:false };
+    view.setPointerCapture(e.pointerId);
+  });
+  function move(e) {
+    const g = gesture;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x;
+    if (!g.moved && Math.abs(dx) >= 6 && Math.abs(dx) > Math.abs(e.clientY-g.y)) g.moved = true;
+    if (g.moved) seek(g.time - dx * 1000 / speed);
+  }
+  view.addEventListener('pointermove',move);
+  view.addEventListener('pointerup', e => {
+    if (gesture?.id !== e.pointerId) return;
+    move(e);
+    const g = gesture;
+    gesture = null;
+    if (g.moved && !strip.classList.contains('paused')) {
+      resumeTimer = setTimeout(release,2000);
+      return;
+    }
+    release();
+    if (!g.moved && e.timeStamp-g.start < 400 && Math.abs(e.clientY-g.y)<8)
+      pause(!strip.classList.contains('paused'));
+  });
+  for (const event of ['pointercancel','lostpointercapture']) {
+    view.addEventListener(event,e => {
+      if (gesture?.id === e.pointerId) release();
+    });
+  }
+  view.addEventListener('contextmenu',e => e.preventDefault());
+  view.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const animation = track.getAnimations()[0];
+    if (animation) seek(animation.currentTime + (e.key==='ArrowRight'?1:-1)*120000/speed);
+  });
+
 
   function render(data) {
     const signature = JSON.stringify(data);
@@ -63,32 +124,42 @@
     copy.setAttribute('aria-hidden','true');
     track.replaceChildren(list,copy);
     button.hidden = false;
-    track.style.animationDuration = list.getBoundingClientRect().width/46+'s';
+    track.style.animationDuration = list.getBoundingClientRect().width/speed+'s';
     track.classList.add('running');
     previous = signature;
   }
 
-  async function refresh() {
+  function refresh(force = false) {
     strip.classList.toggle('sleep',document.hidden);
-    if (document.hidden || busy || Date.now()-last < interval) return;
-    busy = true;
+    if (pending) return pending;
+    if (force !== true && (document.hidden || Date.now()-last < interval)) return;
+    pending = requestRates().finally(() => { pending = null; });
+    return pending;
+  }
+  async function requestRates() {
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),9000);
     try {
-      const response = await fetch(url,{cache:'no-cache',signal:controller.signal});
+      const fresh = new URL(url);
+      fresh.searchParams.set('_apt', Date.now());
+      const response = await fetch(fresh,{cache:'no-store',signal:controller.signal});
       if (!response.ok) throw Error(response.status);
       render(rows(await response.text()));
       last = Date.now();
+      return true;
     } catch {
+      last = 0;
+      release();
       previous = '';
       track.classList.remove('running');
       button.hidden = true;
       track.textContent = '← 금리표에서 확인하세요';
+      return false;
     } finally {
       clearTimeout(timer);
-      busy = false;
     }
   }
+  window.refreshAptRates = () => refresh(true);
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('online',refresh);
   setInterval(refresh,60000);

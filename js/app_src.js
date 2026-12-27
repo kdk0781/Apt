@@ -1,10 +1,10 @@
-/* 아파트 시세표 v13.4
+/* 아파트 시세표 v13.6
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.4';
+const APP_VERSION = 'v13.6';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -675,7 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
        새 CSV가 올라올 때까지 지난주 대비 변동이 계속 표시되어야 하기 때문.
        서비스워커·브라우저 캐시·그 외 localStorage 항목만 초기화.
        ───────────────────────────────────────── */
-    document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
+    document.getElementById('hardRefreshBtn').addEventListener('click', refreshAllData);
 
     /* ─────────────────────────────────────────
        listBody 클릭 위임
@@ -1068,11 +1068,11 @@ async function csvContentId(buf) {
         return 'fnv:' + bytes.length + ':' + h.toString(16);
     }
 }
-async function fetchCsv(method = 'GET') {
+async function fetchCsv(method = 'GET', fresh = false) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     try {
-        const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
+        const res = await fetch(fresh ? CSV_PATH + "?_apt=" + Date.now() : CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const signature = headerSignature(res);
         if (method === 'HEAD') return {signature};
@@ -1090,11 +1090,41 @@ function setDataStatus(text) {
     const el = document.getElementById('dataStatus');
     if (el) el.textContent = text;
 }
+let manualRefresh = false;
+function markRefreshing(busy) {
+    for (const id of ['hardRefreshBtn','cubRefreshBtn']) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        btn.disabled = busy;
+        btn.setAttribute('aria-busy',String(busy));
+        if (id === 'hardRefreshBtn') btn.querySelector('span').textContent = busy ? '확인 중…' : '새로고침';
+    }
+}
+async function refreshAllData() {
+    if (manualRefresh || dataLoading || !accessValid()) return;
+    manualRefresh = true;
+    markRefreshing(true);
+    setDataStatus('시세와 금리 확인 중…');
+    try {
+        navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(()=>{});
+        const [prices,rates] = await Promise.allSettled([
+            loadData(true), Promise.resolve().then(() => window.refreshAptRates())
+        ]);
+        if (!accessValid()) return;
+        const ok = prices.value === true;
+        showToast(rates.value === true
+            ? (ok ? '시세와 금리를 확인했습니다.' : '금리 확인 완료 · 시세 조회 실패')
+            : (ok ? '시세 확인 완료 · 금리 조회 실패' : '시세와 금리 조회 실패 · 다시 시도해 주세요.'));
+    } finally {
+        manualRefresh = false;
+        markRefreshing(false);
+    }
+}
 async function loadData(force = false) {
     if (!accessValid() || dataLoading) return;
     dataLoading = true;
     const btn = document.getElementById('hardRefreshBtn');
-    if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
+    if (btn) markRefreshing(true);
     try {
         let cached = null;
         if (!force && !dataReady) {
@@ -1114,15 +1144,7 @@ async function loadData(force = false) {
             }
         }
         if (!dataReady || force) {
-            let incoming;
-            if (force && remoteCandidate) {
-                // Verify the pre-downloaded revision is still latest before applying it.
-                try {
-                    const head = await fetchCsv('HEAD');
-                    if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
-                } catch (_) {}
-            }
-            if (!incoming) incoming = await fetchCsv();
+            const incoming = await fetchCsv('GET',force);
             if (!accessValid()) return;
             if (!dataReady || loadedContentId !== incoming.contentId) {
                 await parseAndRender(decodeCsv(incoming.buf));
@@ -1140,19 +1162,20 @@ async function loadData(force = false) {
             hideSplash();
             // A first visit after publication gets exactly one notice; already-viewed versions do not.
             void announceCsvOnce(incoming.contentId);
+            return true;
         }
     } catch (err) {
         if (!accessValid()) return;
         if (dataReady) {
             setDataStatus('최신 확인 실패 · 저장된 시세');
-            showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
+            if (!force) showToast('최신 시세를 확인하지 못했습니다. 다시 시도해 주세요.');
         } else {
             showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주세요.');
         }
     } finally {
         dataLoading = false;
         initialLoadFinished = true;
-        if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
+        if (btn && !manualRefresh) markRefreshing(false);
         if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
     }
 }
@@ -1199,7 +1222,7 @@ function parseCSVLine(line) {
       curr · prev 변동 없음
       diff = curr vs prev  ← 다음 업로드 전까지 영구 유지
 
-   ※ 강제 새로고침(hardRefreshBtn)은 서비스워커·브라우저캐시만 초기화.
+   ※ 강제 새로고침(hardRefreshBtn)은 시세와 금리 조회 시 브라우저 캐시를 우회.
       가격 캐시 두 슬롯은 건드리지 않으므로 diff가 사라지지 않음.
 ════════════════════════════════════════════ */
 const CACHE_CURR = 'apt_map_curr';
@@ -2671,7 +2694,7 @@ function showCsvUpdateBanner(contentId) {
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
     document.body.prepend(banner);
     requestAnimationFrame(() => banner.classList.add('visible'));
-    document.getElementById('cubRefreshBtn')?.addEventListener('click', () => loadData(true));
+    document.getElementById('cubRefreshBtn')?.addEventListener('click', refreshAllData);
     document.getElementById('cubCloseBtn')?.addEventListener('click', () => banner.remove());
     return true;
 }
@@ -2890,6 +2913,7 @@ async function showPushAdminPanel() {
 function showToast(msg) {
     const t = document.createElement('div');
     t.className = 'apt-toast';
+    t.setAttribute('role','status');
     t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(() => t.classList.add('visible'), 50);
