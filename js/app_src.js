@@ -1,10 +1,10 @@
-/* 아파트 시세표 v13.2
+/* 아파트 시세표 v13.3
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.2';
+const APP_VERSION = 'v13.3';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
