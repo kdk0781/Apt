@@ -372,6 +372,12 @@ return { amtStr, ltvPct, isLtvLimit, cls };
 document.addEventListener('DOMContentLoaded', () => {
 if (!accessValid()) return;
 if (window._isShareRecipient) {
+const scopeBadge = document.getElementById('shareScopeBadge');
+if (scopeBadge) {
+const showBadge = getScope() !== 'capital';
+scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
+scopeBadge.hidden = !showBadge;
+}
 setInterval(accessValid, 1000);
 window.addEventListener('focus', accessValid);
 }
@@ -416,7 +422,7 @@ sessionStorage.setItem('_shr_pwa_prompt_shown', '1');
 }
 } catch (_) {}
 }
-document.getElementById('hardRefreshBtn').addEventListener('click', requestHardRefresh);
+document.getElementById('hardRefreshBtn').addEventListener('click', () => loadData(true));
 document.getElementById('listBody').addEventListener('click', (e) => {
 const starBtn = e.target.closest('.fav-star-btn');
 if (starBtn) {
@@ -666,8 +672,6 @@ const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
 let dbPromise;
 let loadedSignature = null, loadedContentId = null, latestObservedContentId = null;
 let dataLoading = false, revisionChecking = false, remoteCandidate = null;
-let loadGeneration = 0, refreshRequested = false;
-const REFRESH_KEY = DB_NAME + ':manual-refresh';
 const noticedThisPage = new Set();
 const noticeInFlight = new Map();
 let dataReady = false, initialLoadFinished = false;
@@ -721,12 +725,11 @@ for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
 return 'fnv:' + bytes.length + ':' + h.toString(16);
 }
 }
-async function fetchCsv(method = 'GET', forceNetwork = false) {
+async function fetchCsv(method = 'GET') {
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 30000);
 try {
-const url = forceNetwork ? CSV_PATH + '?refresh=' + Date.now() : CSV_PATH;
-const res = await fetch(url, {method, cache:'no-store', signal:ctrl.signal});
+const res = await fetch(CSV_PATH, {method, cache:'no-store', signal:ctrl.signal});
 if (!res.ok) throw new Error('HTTP ' + res.status);
 const signature = headerSignature(res);
 if (method === 'HEAD') return {signature};
@@ -743,50 +746,14 @@ function setDataStatus(text) {
 const el = document.getElementById('dataStatus');
 if (el) el.textContent = text;
 }
-function setRefreshBusy(busy) {
-const btn = document.getElementById('hardRefreshBtn');
-if (!btn) return;
-btn.disabled = busy;
-btn.setAttribute('aria-busy', String(busy));
-btn.classList.toggle('is-refreshing', busy);
-const label = btn.querySelector('span');
-if (label) label.textContent = busy ? '업데이트 중...' : '새로고침';
-}
-function consumeHardRefresh() {
-try {
-const stamp = Number(sessionStorage.getItem(REFRESH_KEY));
-sessionStorage.removeItem(REFRESH_KEY);
-return stamp > 0 && Date.now() - stamp >= 0 && Date.now() - stamp < 300000;
-} catch (_) { return false; }
-}
-function requestHardRefresh() {
-if (!accessValid() || refreshRequested) return;
-try {
-sessionStorage.setItem(REFRESH_KEY, String(Date.now()));
-} catch (_) {
-void loadData(true);
-return;
-}
-refreshRequested = true;
-setRefreshBusy(true);
-setDataStatus('새로고침 중 · 최신 시세 불러오는 중');
-try { window.location.reload(); }
-catch (_) {
-consumeHardRefresh();
-refreshRequested = false;
-setRefreshBusy(false);
-void loadData(true);
-}
-}
 async function loadData(force = false) {
-if (!accessValid() || dataLoading || refreshRequested) return;
-if (!force && !initialLoadFinished) force = consumeHardRefresh();
+if (!accessValid() || dataLoading) return;
 dataLoading = true;
-loadGeneration++;
-setRefreshBusy(true);
+const btn = document.getElementById('hardRefreshBtn');
+if (btn) { btn.disabled = true; btn.querySelector('span').textContent = '확인 중...'; }
 try {
 let cached = null;
-if (!dataReady) {
+if (!force && !dataReady) {
 cached = await Promise.race([dbGet('csv'), new Promise(r => setTimeout(() => r(null), 1200))]);
 if (cached?.buf && cached.signature && accessValid()) {
 try {
@@ -803,8 +770,14 @@ hideSplash();
 }
 }
 if (!dataReady || force) {
-if (force) setDataStatus('최신 시세 불러오는 중...');
-const incoming = await fetchCsv('GET', force);
+let incoming;
+if (force && remoteCandidate) {
+try {
+const head = await fetchCsv('HEAD');
+if (head.signature && head.signature === remoteCandidate.signature) incoming = remoteCandidate;
+} catch (_) {}
+}
+if (!incoming) incoming = await fetchCsv();
 if (!accessValid()) return;
 if (!dataReady || loadedContentId !== incoming.contentId) {
 await parseAndRender(decodeCsv(incoming.buf));
@@ -832,7 +805,7 @@ showSplashError('CSV 파일을 불러올 수 없습니다. 다시 시도해 주�
 } finally {
 dataLoading = false;
 initialLoadFinished = true;
-if (!refreshRequested) setRefreshBusy(false);
+if (btn) { btn.disabled = false; btn.querySelector('span').textContent = '새로고침'; }
 if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
 }
 }
@@ -1878,7 +1851,7 @@ elT.innerHTML = `<span class="tp-num-sm tp-total-num">${total.toLocaleString('ko
 }
 function noticeEligible(contentId) {
 return Boolean(contentId && latestObservedContentId === contentId && dataReady
-&& !document.hidden && !refreshRequested && accessValid());
+&& !document.hidden && accessValid());
 }
 function noticeLocalKey(contentId) {
 return DB_NAME + ':notice:v1:' + contentId;
@@ -2267,15 +2240,14 @@ let entryRevisionPending = false;
 let lastFullRevisionCheck = 0;
 async function checkCsvRevision(onEntry = false) {
 if (onEntry === true) entryRevisionPending = true;
-if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking || refreshRequested) return;
+if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
 if (Date.now() - lastRevisionCheck < 1500) return;
 revisionChecking = true;
-const generationAtStart = loadGeneration;
 const shownAtStart = loadedContentId;
 const loadedHeaderAtStart = loadedSignature;
 lastRevisionCheck = Date.now();
-const stillValid = () => accessValid() && !document.hidden && !dataLoading && !refreshRequested
-&& loadGeneration === generationAtStart && loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
+const stillValid = () => accessValid() && !document.hidden && !dataLoading
+&& loadedContentId === shownAtStart && loadedSignature === loadedHeaderAtStart;
 try {
 let remote;
 try { remote = await fetchCsv('HEAD'); } catch (_) {}
@@ -2329,7 +2301,7 @@ const banner = document.getElementById('csvUpdateBanner');
 if (banner && banner.dataset.contentId !== candidate.contentId) banner.remove();
 await announceCsvOnce(candidate.contentId);
 } catch (_) {
-if (stillValid()) setDataStatus('연결 확인 실패 · 현재 시세 유지');
+if (accessValid() && !document.hidden) setDataStatus('연결 확인 실패 · 현재 시세 유지');
 } finally { revisionChecking = false; }
 }
 function setupCsvPollingForRecipient() {
