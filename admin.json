@@ -4,5 +4,9 @@
   "devices": {
     "65de80e5791e65c1bfc4df7a26507c8485708bfe008cadcbcec0d8fd2d6b1001": true,
     "61ef0e4faa7bfea0b3eb048e286251b960813036408212a180596ec2d356d4c5": true
+  },
+  "deviceNames": {
+    "65de80e5791e65c1bfc4df7a26507c8485708bfe008cadcbcec0d8fd2d6b1001": "노트20",
+    "61ef0e4faa7bfea0b3eb048e286251b960813036408212a180596ec2d356d4c5": "kyung pc"
   }
 }
