@@ -1,10 +1,10 @@
-/* 아파트 시세표 v13.8
+/* 아파트 시세표 v14.0
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v13.8';
+const APP_VERSION = 'v14.0';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -12,107 +12,107 @@ const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
 
-/* ════════════════════════════════════════════
-   관리자 모드 설정
-   ────────────────────────────────────────────
-   ADMIN_PASSPHRASE        : 검색창에 입력하면 관리자 활성화
-   ADMIN_PASSPHRASE_OFF    : 검색창에 입력하면 관리자 해제
-   ADMIN_LS_KEY            : localStorage 저장 키
-   ADMIN_SECRET            : 무결성 서명용 (단순 변조 방지)
-
-   동작:
-   - 관리자 모드 ON  → 공유 버튼 클릭 시 풀 모달 (기간/즐겨찾기/PWA/부관리자 토글)
-   - 관리자 모드 OFF → 공유 버튼 클릭 시 현재 URL만 클립보드 복사
-   - 공유 수신자(?k=토큰)는 위 둘과 무관하게 다음 두 동작 중 하나:
-       ▸ 부관리자 권한 토큰 → 풀 모달 (기간 최대 90일, 원본 만료 이내)
-       ▸ 일반 수신자 토큰   → 받은 링크 그대로 복사
-════════════════════════════════════════════ */
-const ADMIN_PASSPHRASE     = '관리자';
-const ADMIN_PASSPHRASE_OFF = '관리자해제';
-const ADMIN_LS_KEY         = '_apt_admin_v1';
-const ADMIN_SECRET         = 'kdk_apt_admin_2026';
-
-/* ── 관리자 비밀번호 시스템 ──
-   - 초기 비밀번호: 운영 빌드와 동일 (숫자만 허용)
-   - localStorage에 FNV 해시로 저장 (평문 저장 안 함)
-   - 검색창 "관리자" 입력 → 비밀번호 모달 → 인증 성공 시 관리자 모드 활성화
-   - 검색창 "비밀번호변경" 입력 → 관리자 상태에서만 변경 모달 표시 */
-const ADMIN_PW_KEY     = '_apt_admin_pw';
-const ADMIN_PW_DEFAULT_HASH = '125z2qg';
-const ADMIN_PW_CHANGE  = '비밀번호변경';
-
-/* FNV-1a 해시 (비밀번호용 — 평문 저장 방지) */
-function _hashPin(pin) {
-    let h = 0x811c9dc5;
-    const s = 'pin:' + pin + ':' + ADMIN_SECRET;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 0x01000193) >>> 0;
+// Admin mode is limited to this tab.
+const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
+const DEPUTY_MAX_MS = 90*24*60*60*1000;
+let grant=null;
+const deviceSlot='apt-device:'+new URL('./',location.href).pathname;
+const adminHex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
+function deviceKey(){
+    let key=localStorage.getItem(deviceSlot);
+    if(!key||!/^[a-f0-9]{64}$/.test(key)){
+        key=adminHex(crypto.getRandomValues(new Uint8Array(32)));
+        localStorage.setItem(deviceSlot,key);
     }
-    return h.toString(36);
+    return key;
 }
-
-/* 저장된 비밀번호 해시 가져오기 (미설정 시 초기값 해시 자동 생성) */
-function _getStoredPwHash() {
+async function deviceId(){
+    return adminHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(deviceKey())));
+}
+function isAdmin(){ return !!grant && Date.now()<grant.until; }
+// GitHub Pages UI permissions. No PIN, private key or device ID is sent to GitHub.
+const pinSlot=deviceSlot+':pin-v1';
+const attemptSlot=deviceSlot+':attempts';
+async function pinDigest(pin,salt){
+    const enc=new TextEncoder();
+    const key=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveBits']);
+    return adminHex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',
+        salt:enc.encode(salt),iterations:600000},key,256));
+}
+function denied(message){return Object.assign(Error(message),{status:403});}
+async function readPolicy(id){
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+    let config;
     try {
-        const h = localStorage.getItem(ADMIN_PW_KEY);
-        if (h) return h;
-    } catch {}
-    /* 초기 비밀번호 해시 설정 */
-    const defaultHash = ADMIN_PW_DEFAULT_HASH;
-    try { localStorage.setItem(ADMIN_PW_KEY, defaultHash); } catch {}
-    return defaultHash;
+        const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'omit',
+            signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
+        if(!res.ok)throw Error();
+        config=await res.json();
+    }catch{throw denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.');}
+    finally{clearTimeout(timer);}
+    if(config?.adminEnabled!==true)throw denied('관리자 접속이 중지되었습니다.');
+    if(!Number.isSafeInteger(config.adminVersion)||config.adminVersion<1)throw denied('adminVersion 값을 확인하세요.');
+    if(config.devices?.[id]!==true)throw denied('미승인 또는 차단된 기기입니다. 기기 ID를 확인하세요.');
+    return config.adminVersion;
 }
-
-/* 비밀번호 검증 */
-function verifyAdminPin(pin) {
-    return _hashPin(pin) === _getStoredPwHash();
-}
-
-/* 비밀번호 변경 (새 해시 저장) */
-function changeAdminPin(newPin) {
-    try {
-        localStorage.setItem(ADMIN_PW_KEY, _hashPin(newPin));
-        return true;
-    } catch { return false; }
-}
-
-/* 부관리자가 재공유 시 적용할 기간 상한 (밀리초) */
-const DEPUTY_MAX_MS = 90 * 24 * 60 * 60 * 1000; /* 90일 */
-
-/* 단순 무결성 서명 — 사용자가 localStorage 값을 임의로 추측해 위조하기 어렵게 함
-   진짜 보안 목적은 아니며, 우발적 켜짐 방지용 */
-function _adminSig(payload) {
-    let h = 0x811c9dc5;
-    const s = payload + '|' + ADMIN_SECRET;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 0x01000193) >>> 0;
+async function adminRequest(op,{pin,next}={}){
+    const active=grant;
+    const id=await deviceId();
+    const version=await readPolicy(id);
+    const raw=localStorage.getItem(pinSlot);
+    if(op!=='login'&&(!isAdmin()||active!==grant||active.id!==id||active.version!==version||active.record!==raw))
+        throw denied('인증이 변경되었습니다. 다시 로그인하세요.');
+    if(op==='check')return;
+    const tries=JSON.parse(localStorage.getItem(attemptSlot)||'{}');
+    if(tries.until>Date.now())throw Error('잠시 후 다시 시도하세요.');
+    const record=raw?JSON.parse(raw):{salt:'apt-start-14',hash:'233747b289509c8e0ff244627988e4dcf2c63d6091409e8855468cf59dd533d0'};
+    if(await pinDigest(pin,record.salt)!==record.hash){
+        const count=(tries.count||0)+1;
+        localStorage.setItem(attemptSlot,JSON.stringify(count>=3?{count:0,until:Date.now()+30000}:{count}));
+        throw Error(count>=3?'3회 오류로 30초간 대기합니다.':'비밀번호가 일치하지 않습니다.');
     }
-    return h.toString(36);
+    let stored=raw;
+    if(op==='change'||!raw){
+        const salt=adminHex(crypto.getRandomValues(new Uint8Array(16)));
+        stored=JSON.stringify({salt,hash:await pinDigest(op==='change'?next:pin,salt)});
+    }
+    if(active!==grant||raw!==localStorage.getItem(pinSlot)||!accessValid()||id!==await deviceId())
+        throw denied('상태가 변경되었습니다. 다시 로그인하세요.');
+    localStorage.removeItem(attemptSlot);
+    if(stored!==raw)localStorage.setItem(pinSlot,stored);
+    return {id,version,record:stored,until:Date.now()+1800000};
 }
-
-function isAdmin() {
-    try {
-        const raw = localStorage.getItem(ADMIN_LS_KEY);
-        if (!raw) return false;
-        const obj = JSON.parse(raw);
-        if (!obj || obj.v !== 1 || !obj.t) return false;
-        return _adminSig(String(obj.t)) === obj.s;
-    } catch { return false; }
+window.addEventListener('storage',e=>{
+    if(grant&&(!e.key||e.key===pinSlot||e.key===deviceSlot))revokeAdmin();
+});
+function setAdmin(){
+    grant=null;
+    document.getElementById('changePinModal')?.remove();
+    document.getElementById('pushAdminPanel')?.remove();
+    document.getElementById('todayPopup')?.remove();
 }
-
-function setAdmin(on) {
-    try {
-        if (on) {
-            const t = Date.now();
-            localStorage.setItem(ADMIN_LS_KEY,
-                JSON.stringify({ v: 1, t, s: _adminSig(String(t)) }));
-        } else {
-            localStorage.removeItem(ADMIN_LS_KEY);
-        }
-    } catch {}
+function revokeAdmin(){
+    if(!grant)return;
+    setAdmin();hideAdminBadge();rebindShareBtn();
+    showToast('관리자 인증이 종료되었습니다. 다시 인증해 주세요.');
 }
+async function checkAdmin(){
+    const current=grant;
+    if(!current)return false;
+    try{
+        if(!accessValid()||!isAdmin())throw Error();
+        await adminRequest('check');
+        if(!isAdmin()||!accessValid())throw Error();
+        return current===grant;
+    }catch{
+        if(current===grant)revokeAdmin();
+        return false;
+    }
+}
+setInterval(()=>{if(grant&&!document.hidden)void checkAdmin();},30000);
+document.addEventListener('visibilitychange',()=>{if(grant&&!document.hidden)void checkAdmin();});
+window.addEventListener('offline',revokeAdmin);
+window.addEventListener('pageshow',e=>{if(e.persisted&&grant)void checkAdmin();});
 
 /* ════════════════════════════════════════════
    임시 공유 링크 만료 메시지 설정
@@ -753,8 +753,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 _si.value = '';
                 _si.blur();
                 renderRecentSearchUI();
-                if (window._isShareRecipient) {
-                    showToast('⛔ 공유 링크 환경에서는 활성화할 수 없습니다');
+                if (window._isDeputy) {
+                    showToast('부관리자 링크에서는 전환할 수 없습니다.');
                     return;
                 }
                 if (isAdmin()) {
@@ -770,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 _si.value = '';
                 _si.blur();
                 renderRecentSearchUI();
-                setAdmin(false);
+                setAdmin();
                 hideAdminBadge();
                 rebindShareBtn();
                 showToast('관리자 모드를 해제했습니다');
@@ -795,7 +795,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 _si.value = '';
                 _si.blur(); // 키보드 닫기
                 renderRecentSearchUI();
-                showTodayVisitorPopup();
+                if(isAdmin())void checkAdmin().then(ok=>{if(ok)showTodayVisitorPopup();});
+                else showToast('관리자 인증이 필요합니다.');
                 return;
             }
             if (v === '알림전송') {
@@ -803,7 +804,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 _si.value = '';
                 _si.blur();
                 renderRecentSearchUI();
-                showPushAdminPanel();
+                if(isAdmin())void checkAdmin().then(ok=>{if(ok)showPushAdminPanel();});
+                else showToast('관리자 인증이 필요합니다.');
                 return;
             }
             if (v === '알림구독') {
@@ -1975,7 +1977,7 @@ function setupShareBtn() {
     }
 
     // General visitors can share the public address. Recipients keep the original terms.
-    if (window._isShareRecipient || !isAdmin()) {
+    if (!isAdmin()) {
         openBtn.title = '링크 공유 또는 복사';
         openBtn.setAttribute('aria-label',openBtn.title);
         openBtn.addEventListener('click', () => {
@@ -2024,24 +2026,16 @@ function setupShareBtn() {
     scopeSelect.value = 'nationwide';
     scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
 
-    // The modal controls survive share button rebinding; avoid stacking event listeners.
-    if (modal.dataset.adminBound === '1') {
-        openBtn.addEventListener('click', () => {
-            modal.classList.add('open');
-            resultBox.style.display = 'none'; copyMsg.style.display = 'none';
-        });
-        return;
-    }
-    modal.dataset.adminBound = '1';
-    /* 관리자 모달: 부관리자 토글 표시, Deputy 전용 힌트 숨김 */
-    document.getElementById('shareDeputyWrap')?.style.setProperty('display', 'flex');
-    document.getElementById('shareDeputyHint')?.style.setProperty('display', 'none');
-
-    openBtn.addEventListener('click', () => {
+    openBtn.addEventListener('click', async () => {
+        if (!await checkAdmin()) return;
         modal.classList.add('open');
         resultBox.style.display = 'none';
-        copyMsg.style.display   = 'none';
+        copyMsg.style.display = 'none';
     });
+    if (modal.dataset.adminBound === '1') return;
+    modal.dataset.adminBound='1';
+    document.getElementById('shareDeputyWrap')?.style.setProperty('display','flex');
+    document.getElementById('shareDeputyHint')?.style.setProperty('display','none');
 
     closeBtn.addEventListener('click', () => modal.classList.remove('open'));
     modal.addEventListener('click', e => {
@@ -2054,8 +2048,8 @@ function setupShareBtn() {
        부관리자 토글 OFF → 1~3번 유효성 검사 실행, 설정 기간대로 exp 적용
        URL 단축 없음 → 직접 암호화 링크 사용 (안정성 최우선)
        ───────────────────────────────────────── */
-    genBtn.addEventListener('click', () => {
-        if (!isAdmin() || window._isShareRecipient || !accessValid()) return;
+    genBtn.addEventListener('click', async () => {
+        if (!await checkAdmin() || !modal.classList.contains('open')) return;
         const _deputy   = document.getElementById('shareDeputyToggle')?.checked || false;
         const _inclFav  = document.getElementById('shareFavToggle')?.checked    || false;
         const _allowPwa = document.getElementById('sharePwaToggle')?.checked    || false;
@@ -2113,7 +2107,6 @@ function setupShareBtn() {
         copyBtn.disabled = false;
         const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
         if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
-        window._shareOrigUrl = finalUrl;
     });
 
     /* 메시지 전체 복사 */
@@ -2129,7 +2122,7 @@ function setupShareBtn() {
     /* URL만 복사 */
     document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
         const urlBtn = document.getElementById('shareUrlOnlyBtn');
-        const url = urlBtn?.dataset.url || window._shareOrigUrl || '';
+        const url = urlBtn?.dataset.url || '';
         if (!url) return;
         const ok = await safeCopy(url);
         const orig = urlBtn.textContent;
@@ -3009,7 +3002,7 @@ function showAdminBadge() {
     bar.querySelector('.ab-off').addEventListener('click', (e) => {
         e.stopPropagation();
         if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
-        setAdmin(false);
+        setAdmin();
         hideAdminBadge();
         rebindShareBtn();
         showToast('관리자 모드를 해제했습니다');
@@ -3252,7 +3245,10 @@ function showAdminPinModal() {
                 <strong class="apm-title">관리자 인증</strong>
                 <button class="apm-close" id="apmClose" aria-label="닫기">✕</button>
             </div>
-            <p class="apm-desc">관리자 비밀번호를 입력하세요</p>
+            <p class="apm-desc">첫 사용 시 기기 ID를 admin.json에 등록하세요.</p>
+            <details class="device-info"><summary>기기 ID 확인</summary>
+            <input readonly aria-label="기기 승인 ID" id="approvalId">
+            <button type="button" id="copyApproval">ID 복사</button></details>
             <input type="password" id="apmInput" class="apm-input"
                    inputmode="numeric" pattern="[0-9]*" maxlength="20"
                    placeholder="숫자 비밀번호" autocomplete="off">
@@ -3265,55 +3261,35 @@ function showAdminPinModal() {
     const input   = document.getElementById('apmInput');
     const errEl   = document.getElementById('apmError');
     const submitBtn = document.getElementById('apmSubmit');
-    let failCount = 0;
-    let locked    = false;
-
-    /* 숫자만 허용 */
-    input.addEventListener('input', () => {
-        input.value = input.value.replace(/[^0-9]/g, '');
-    });
-
-    /* 포커스 */
-    setTimeout(() => input.focus(), 200);
-
-    const close = () => {
-        overlay.classList.remove('open');
-        setTimeout(() => overlay.remove(), 250);
+    const idField=overlay.querySelector('#approvalId');
+    deviceId().then(id=>idField.value=id).catch(()=>errEl.textContent='이 기기에서 저장소를 사용할 수 없습니다.');
+    overlay.querySelector('#copyApproval').onclick=async e=>{
+        if(!idField.value)return;
+        const btn=e.currentTarget;
+        try{await navigator.clipboard.writeText(idField.value);btn.textContent='복사 완료';}
+        catch{idField.focus();idField.select();btn.textContent='선택된 ID를 복사하세요';}
     };
-
-    const tryLogin = () => {
-        if (locked) return;
-        const pin = input.value.trim();
-        if (!pin) { errEl.textContent = '비밀번호를 입력해 주세요'; return; }
-        if (!/^\d+$/.test(pin)) { errEl.textContent = '숫자만 입력 가능합니다'; input.value = ''; return; }
-
-        if (verifyAdminPin(pin)) {
-            close();
-            setAdmin(true);
-            showAdminBadge();
-            rebindShareBtn();
-            reclassifyToDirectVisit();
-            showToast('👑 관리자 모드 활성화');
-        } else {
-            failCount++;
-            input.value = '';
-            if (failCount >= 3) {
-                locked = true;
-                errEl.textContent = '3회 실패 — 30초 후 다시 시도해 주세요';
-                submitBtn.disabled = true;
-                input.disabled = true;
-                setTimeout(() => {
-                    locked = false;
-                    failCount = 0;
-                    errEl.textContent = '';
-                    submitBtn.disabled = false;
-                    input.disabled = false;
-                    input.focus();
-                }, 30000);
-            } else {
-                errEl.textContent = `비밀번호가 틀렸습니다 (${failCount}/3)`;
+    let closed=false;
+    const close=()=>{closed=true;input.value='';overlay.remove();};
+    setTimeout(()=>{if(!closed)input.focus();},180);
+    const tryLogin=async()=>{
+        if(closed||submitBtn.disabled||!accessValid())return;
+        const pin=input.value;
+        if(!/^[0-9]{4,20}$/.test(pin)){errEl.textContent='숫자 4~20자리를 입력하세요.';return;}
+        submitBtn.disabled=true;errEl.textContent='승인 상태 확인 중…';
+        try{
+            const result=await adminRequest('login',{pin});
+            if(closed||!accessValid()){
+                return;
             }
-        }
+            grant=result;close();
+            document.querySelector('.link-options')?.close();
+            showAdminBadge();rebindShareBtn();
+            if(!window._isShareRecipient)reclassifyToDirectVisit();
+            showToast('관리자 모드가 활성화되었습니다.');
+        }catch(e){errEl.textContent=e.message;input.value='';
+            if(e.status===403)overlay.querySelector('details').open=true;}
+        finally{submitBtn.disabled=false;}
     };
 
     submitBtn.addEventListener('click', tryLogin);
@@ -3379,7 +3355,9 @@ function showChangePinModal() {
         setTimeout(() => overlay.remove(), 250);
     };
 
-    const tryChange = () => {
+    const tryChange = async () => {
+        const btn=overlay.querySelector('#cpSubmit');
+        if(btn.disabled || !isAdmin())return;
         const cur = curInput.value.trim();
         const nw  = newInput.value.trim();
         const cfm = cfmInput.value.trim();
@@ -3387,12 +3365,6 @@ function showChangePinModal() {
         if (!cur) { errEl.textContent = '현재 비밀번호를 입력해 주세요'; curInput.focus(); return; }
         if (!/^\d+$/.test(cur)) { errEl.textContent = '숫자만 입력 가능합니다'; return; }
 
-        if (!verifyAdminPin(cur)) {
-            errEl.textContent = '현재 비밀번호가 틀렸습니다';
-            curInput.value = '';
-            curInput.focus();
-            return;
-        }
         if (!nw || nw.length < 4) {
             errEl.textContent = '새 비밀번호는 4자리 이상이어야 합니다';
             newInput.focus();
@@ -3413,12 +3385,14 @@ function showChangePinModal() {
             return;
         }
 
-        if (changeAdminPin(nw)) {
-            close();
-            showToast('✅ 비밀번호가 변경되었습니다');
-        } else {
-            errEl.textContent = '변경에 실패했습니다. 다시 시도해 주세요.';
-        }
+        const old=grant;
+        btn.disabled=true;
+        try{
+            const result=await adminRequest('change',{pin:cur,next:nw});
+            if(old!==grant){return;}
+            grant=result;close();showToast('이 기기의 비밀번호를 변경했습니다.');
+        }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
+        finally{btn.disabled=false;}
     };
 
     document.getElementById('cpSubmit').addEventListener('click', tryChange);

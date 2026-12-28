@@ -1,74 +1,109 @@
-const APP_VERSION = 'v13.8';
+const APP_VERSION = 'v14.0';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
-const ADMIN_PASSPHRASE = '관리자';
-const ADMIN_PASSPHRASE_OFF = '관리자해제';
-const ADMIN_LS_KEY = '_apt_admin_v1';
-const ADMIN_SECRET = 'kdk_apt_admin_2026';
-const ADMIN_PW_KEY = '_apt_admin_pw';
-const ADMIN_PW_DEFAULT_HASH = '125z2qg';
-const ADMIN_PW_CHANGE = '비밀번호변경';
-function _hashPin(pin) {
-let h = 0x811c9dc5;
-const s = 'pin:' + pin + ':' + ADMIN_SECRET;
-for (let i = 0; i < s.length; i++) {
-h ^= s.charCodeAt(i);
-h = Math.imul(h, 0x01000193) >>> 0;
+const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
+const DEPUTY_MAX_MS = 90*24*60*60*1000;
+let grant=null;
+const deviceSlot='apt-device:'+new URL('./',location.href).pathname;
+const adminHex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
+function deviceKey(){
+let key=localStorage.getItem(deviceSlot);
+if(!key||!/^[a-f0-9]{64}$/.test(key)){
+key=adminHex(crypto.getRandomValues(new Uint8Array(32)));
+localStorage.setItem(deviceSlot,key);
 }
-return h.toString(36);
+return key;
 }
-function _getStoredPwHash() {
+async function deviceId(){
+return adminHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(deviceKey())));
+}
+function isAdmin(){ return !!grant && Date.now()<grant.until; }
+const pinSlot=deviceSlot+':pin-v1';
+const attemptSlot=deviceSlot+':attempts';
+async function pinDigest(pin,salt){
+const enc=new TextEncoder();
+const key=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveBits']);
+return adminHex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',
+salt:enc.encode(salt),iterations:600000},key,256));
+}
+function denied(message){return Object.assign(Error(message),{status:403});}
+async function readPolicy(id){
+const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+let config;
 try {
-const h = localStorage.getItem(ADMIN_PW_KEY);
-if (h) return h;
-} catch {}
-const defaultHash = ADMIN_PW_DEFAULT_HASH;
-try { localStorage.setItem(ADMIN_PW_KEY, defaultHash); } catch {}
-return defaultHash;
+const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'omit',
+signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
+if(!res.ok)throw Error();
+config=await res.json();
+}catch{throw denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.');}
+finally{clearTimeout(timer);}
+if(config?.adminEnabled!==true)throw denied('관리자 접속이 중지되었습니다.');
+if(!Number.isSafeInteger(config.adminVersion)||config.adminVersion<1)throw denied('adminVersion 값을 확인하세요.');
+if(config.devices?.[id]!==true)throw denied('미승인 또는 차단된 기기입니다. 기기 ID를 확인하세요.');
+return config.adminVersion;
 }
-function verifyAdminPin(pin) {
-return _hashPin(pin) === _getStoredPwHash();
+async function adminRequest(op,{pin,next}={}){
+const active=grant;
+const id=await deviceId();
+const version=await readPolicy(id);
+const raw=localStorage.getItem(pinSlot);
+if(op!=='login'&&(!isAdmin()||active!==grant||active.id!==id||active.version!==version||active.record!==raw))
+throw denied('인증이 변경되었습니다. 다시 로그인하세요.');
+if(op==='check')return;
+const tries=JSON.parse(localStorage.getItem(attemptSlot)||'{}');
+if(tries.until>Date.now())throw Error('잠시 후 다시 시도하세요.');
+const record=raw?JSON.parse(raw):{salt:'apt-start-14',hash:'233747b289509c8e0ff244627988e4dcf2c63d6091409e8855468cf59dd533d0'};
+if(await pinDigest(pin,record.salt)!==record.hash){
+const count=(tries.count||0)+1;
+localStorage.setItem(attemptSlot,JSON.stringify(count>=3?{count:0,until:Date.now()+30000}:{count}));
+throw Error(count>=3?'3회 오류로 30초간 대기합니다.':'비밀번호가 일치하지 않습니다.');
 }
-function changeAdminPin(newPin) {
-try {
-localStorage.setItem(ADMIN_PW_KEY, _hashPin(newPin));
-return true;
-} catch { return false; }
+let stored=raw;
+if(op==='change'||!raw){
+const salt=adminHex(crypto.getRandomValues(new Uint8Array(16)));
+stored=JSON.stringify({salt,hash:await pinDigest(op==='change'?next:pin,salt)});
 }
-const DEPUTY_MAX_MS = 90 * 24 * 60 * 60 * 1000;
-function _adminSig(payload) {
-let h = 0x811c9dc5;
-const s = payload + '|' + ADMIN_SECRET;
-for (let i = 0; i < s.length; i++) {
-h ^= s.charCodeAt(i);
-h = Math.imul(h, 0x01000193) >>> 0;
+if(active!==grant||raw!==localStorage.getItem(pinSlot)||!accessValid()||id!==await deviceId())
+throw denied('상태가 변경되었습니다. 다시 로그인하세요.');
+localStorage.removeItem(attemptSlot);
+if(stored!==raw)localStorage.setItem(pinSlot,stored);
+return {id,version,record:stored,until:Date.now()+1800000};
 }
-return h.toString(36);
+window.addEventListener('storage',e=>{
+if(grant&&(!e.key||e.key===pinSlot||e.key===deviceSlot))revokeAdmin();
+});
+function setAdmin(){
+grant=null;
+document.getElementById('changePinModal')?.remove();
+document.getElementById('pushAdminPanel')?.remove();
+document.getElementById('todayPopup')?.remove();
 }
-function isAdmin() {
-try {
-const raw = localStorage.getItem(ADMIN_LS_KEY);
-if (!raw) return false;
-const obj = JSON.parse(raw);
-if (!obj || obj.v !== 1 || !obj.t) return false;
-return _adminSig(String(obj.t)) === obj.s;
-} catch { return false; }
+function revokeAdmin(){
+if(!grant)return;
+setAdmin();hideAdminBadge();rebindShareBtn();
+showToast('관리자 인증이 종료되었습니다. 다시 인증해 주세요.');
 }
-function setAdmin(on) {
-try {
-if (on) {
-const t = Date.now();
-localStorage.setItem(ADMIN_LS_KEY,
-JSON.stringify({ v: 1, t, s: _adminSig(String(t)) }));
-} else {
-localStorage.removeItem(ADMIN_LS_KEY);
+async function checkAdmin(){
+const current=grant;
+if(!current)return false;
+try{
+if(!accessValid()||!isAdmin())throw Error();
+await adminRequest('check');
+if(!isAdmin()||!accessValid())throw Error();
+return current===grant;
+}catch{
+if(current===grant)revokeAdmin();
+return false;
 }
-} catch {}
 }
+setInterval(()=>{if(grant&&!document.hidden)void checkAdmin();},30000);
+document.addEventListener('visibilitychange',()=>{if(grant&&!document.hidden)void checkAdmin();});
+window.addEventListener('offline',revokeAdmin);
+window.addEventListener('pageshow',e=>{if(e.persisted&&grant)void checkAdmin();});
 const SHARE_EXPIRED_MSG = {
 icon: '🔒',
 title: '링크가 만료되었습니다',
@@ -486,8 +521,8 @@ e.preventDefault();
 _si.value = '';
 _si.blur();
 renderRecentSearchUI();
-if (window._isShareRecipient) {
-showToast('⛔ 공유 링크 환경에서는 활성화할 수 없습니다');
+if (window._isDeputy) {
+showToast('부관리자 링크에서는 전환할 수 없습니다.');
 return;
 }
 if (isAdmin()) {
@@ -502,7 +537,7 @@ e.preventDefault();
 _si.value = '';
 _si.blur();
 renderRecentSearchUI();
-setAdmin(false);
+setAdmin();
 hideAdminBadge();
 rebindShareBtn();
 showToast('관리자 모드를 해제했습니다');
@@ -525,7 +560,8 @@ e.preventDefault();
 _si.value = '';
 _si.blur();
 renderRecentSearchUI();
-showTodayVisitorPopup();
+if(isAdmin())void checkAdmin().then(ok=>{if(ok)showTodayVisitorPopup();});
+else showToast('관리자 인증이 필요합니다.');
 return;
 }
 if (v === '알림전송') {
@@ -533,7 +569,8 @@ e.preventDefault();
 _si.value = '';
 _si.blur();
 renderRecentSearchUI();
-showPushAdminPanel();
+if(isAdmin())void checkAdmin().then(ok=>{if(ok)showPushAdminPanel();});
+else showToast('관리자 인증이 필요합니다.');
 return;
 }
 if (v === '알림구독') {
@@ -1433,7 +1470,7 @@ safeCopy,
 });
 return;
 }
-if (window._isShareRecipient || !isAdmin()) {
+if (!isAdmin()) {
 openBtn.title = '링크 공유 또는 복사';
 openBtn.setAttribute('aria-label',openBtn.title);
 openBtn.addEventListener('click', () => {
@@ -1478,27 +1515,22 @@ const scopeSelect = document.getElementById('shareScope');
 scopeSelect.disabled = false;
 scopeSelect.value = 'nationwide';
 scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
-if (modal.dataset.adminBound === '1') {
-openBtn.addEventListener('click', () => {
-modal.classList.add('open');
-resultBox.style.display = 'none'; copyMsg.style.display = 'none';
-});
-return;
-}
-modal.dataset.adminBound = '1';
-document.getElementById('shareDeputyWrap')?.style.setProperty('display', 'flex');
-document.getElementById('shareDeputyHint')?.style.setProperty('display', 'none');
-openBtn.addEventListener('click', () => {
+openBtn.addEventListener('click', async () => {
+if (!await checkAdmin()) return;
 modal.classList.add('open');
 resultBox.style.display = 'none';
 copyMsg.style.display = 'none';
 });
+if (modal.dataset.adminBound === '1') return;
+modal.dataset.adminBound='1';
+document.getElementById('shareDeputyWrap')?.style.setProperty('display','flex');
+document.getElementById('shareDeputyHint')?.style.setProperty('display','none');
 closeBtn.addEventListener('click', () => modal.classList.remove('open'));
 modal.addEventListener('click', e => {
 if (e.target === modal) modal.classList.remove('open');
 });
-genBtn.addEventListener('click', () => {
-if (!isAdmin() || window._isShareRecipient || !accessValid()) return;
+genBtn.addEventListener('click', async () => {
+if (!await checkAdmin() || !modal.classList.contains('open')) return;
 const _deputy = document.getElementById('shareDeputyToggle')?.checked || false;
 const _inclFav = document.getElementById('shareFavToggle')?.checked || false;
 const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
@@ -1545,7 +1577,6 @@ linkInput.value = SHARE_COPY_TEMPLATE(finalUrl, scope);
 copyBtn.disabled = false;
 const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
 if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
-window._shareOrigUrl = finalUrl;
 });
 copyBtn.addEventListener('click', async () => {
 const ok = await safeCopy(linkInput.value);
@@ -1557,7 +1588,7 @@ setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
 });
 document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
 const urlBtn = document.getElementById('shareUrlOnlyBtn');
-const url = urlBtn?.dataset.url || window._shareOrigUrl || '';
+const url = urlBtn?.dataset.url || '';
 if (!url) return;
 const ok = await safeCopy(url);
 const orig = urlBtn.textContent;
@@ -2223,7 +2254,7 @@ showChangePinModal();
 bar.querySelector('.ab-off').addEventListener('click', (e) => {
 e.stopPropagation();
 if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
-setAdmin(false);
+setAdmin();
 hideAdminBadge();
 rebindShareBtn();
 showToast('관리자 모드를 해제했습니다');
@@ -2413,7 +2444,10 @@ overlay.innerHTML = `
                 <strong class="apm-title">관리자 인증</strong>
                 <button class="apm-close" id="apmClose" aria-label="닫기">✕</button>
             </div>
-            <p class="apm-desc">관리자 비밀번호를 입력하세요</p>
+            <p class="apm-desc">첫 사용 시 기기 ID를 admin.json에 등록하세요.</p>
+            <details class="device-info"><summary>기기 ID 확인</summary>
+            <input readonly aria-label="기기 승인 ID" id="approvalId">
+            <button type="button" id="copyApproval">ID 복사</button></details>
             <input type="password" id="apmInput" class="apm-input"
                    inputmode="numeric" pattern="[0-9]*" maxlength="20"
                    placeholder="숫자 비밀번호" autocomplete="off">
@@ -2425,48 +2459,35 @@ requestAnimationFrame(() => overlay.classList.add('open'));
 const input = document.getElementById('apmInput');
 const errEl = document.getElementById('apmError');
 const submitBtn = document.getElementById('apmSubmit');
-let failCount = 0;
-let locked = false;
-input.addEventListener('input', () => {
-input.value = input.value.replace(/[^0-9]/g, '');
-});
-setTimeout(() => input.focus(), 200);
-const close = () => {
-overlay.classList.remove('open');
-setTimeout(() => overlay.remove(), 250);
+const idField=overlay.querySelector('#approvalId');
+deviceId().then(id=>idField.value=id).catch(()=>errEl.textContent='이 기기에서 저장소를 사용할 수 없습니다.');
+overlay.querySelector('#copyApproval').onclick=async e=>{
+if(!idField.value)return;
+const btn=e.currentTarget;
+try{await navigator.clipboard.writeText(idField.value);btn.textContent='복사 완료';}
+catch{idField.focus();idField.select();btn.textContent='선택된 ID를 복사하세요';}
 };
-const tryLogin = () => {
-if (locked) return;
-const pin = input.value.trim();
-if (!pin) { errEl.textContent = '비밀번호를 입력해 주세요'; return; }
-if (!/^\d+$/.test(pin)) { errEl.textContent = '숫자만 입력 가능합니다'; input.value = ''; return; }
-if (verifyAdminPin(pin)) {
-close();
-setAdmin(true);
-showAdminBadge();
-rebindShareBtn();
-reclassifyToDirectVisit();
-showToast('👑 관리자 모드 활성화');
-} else {
-failCount++;
-input.value = '';
-if (failCount >= 3) {
-locked = true;
-errEl.textContent = '3회 실패 — 30초 후 다시 시도해 주세요';
-submitBtn.disabled = true;
-input.disabled = true;
-setTimeout(() => {
-locked = false;
-failCount = 0;
-errEl.textContent = '';
-submitBtn.disabled = false;
-input.disabled = false;
-input.focus();
-}, 30000);
-} else {
-errEl.textContent = `비밀번호가 틀렸습니다 (${failCount}/3)`;
+let closed=false;
+const close=()=>{closed=true;input.value='';overlay.remove();};
+setTimeout(()=>{if(!closed)input.focus();},180);
+const tryLogin=async()=>{
+if(closed||submitBtn.disabled||!accessValid())return;
+const pin=input.value;
+if(!/^[0-9]{4,20}$/.test(pin)){errEl.textContent='숫자 4~20자리를 입력하세요.';return;}
+submitBtn.disabled=true;errEl.textContent='승인 상태 확인 중…';
+try{
+const result=await adminRequest('login',{pin});
+if(closed||!accessValid()){
+return;
 }
-}
+grant=result;close();
+document.querySelector('.link-options')?.close();
+showAdminBadge();rebindShareBtn();
+if(!window._isShareRecipient)reclassifyToDirectVisit();
+showToast('관리자 모드가 활성화되었습니다.');
+}catch(e){errEl.textContent=e.message;input.value='';
+if(e.status===403)overlay.querySelector('details').open=true;}
+finally{submitBtn.disabled=false;}
 };
 submitBtn.addEventListener('click', tryLogin);
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryLogin(); });
@@ -2516,18 +2537,14 @@ const close = () => {
 overlay.classList.remove('open');
 setTimeout(() => overlay.remove(), 250);
 };
-const tryChange = () => {
+const tryChange = async () => {
+const btn=overlay.querySelector('#cpSubmit');
+if(btn.disabled || !isAdmin())return;
 const cur = curInput.value.trim();
 const nw = newInput.value.trim();
 const cfm = cfmInput.value.trim();
 if (!cur) { errEl.textContent = '현재 비밀번호를 입력해 주세요'; curInput.focus(); return; }
 if (!/^\d+$/.test(cur)) { errEl.textContent = '숫자만 입력 가능합니다'; return; }
-if (!verifyAdminPin(cur)) {
-errEl.textContent = '현재 비밀번호가 틀렸습니다';
-curInput.value = '';
-curInput.focus();
-return;
-}
 if (!nw || nw.length < 4) {
 errEl.textContent = '새 비밀번호는 4자리 이상이어야 합니다';
 newInput.focus();
@@ -2547,12 +2564,14 @@ cfmInput.value = '';
 newInput.focus();
 return;
 }
-if (changeAdminPin(nw)) {
-close();
-showToast('✅ 비밀번호가 변경되었습니다');
-} else {
-errEl.textContent = '변경에 실패했습니다. 다시 시도해 주세요.';
-}
+const old=grant;
+btn.disabled=true;
+try{
+const result=await adminRequest('change',{pin:cur,next:nw});
+if(old!==grant){return;}
+grant=result;close();showToast('이 기기의 비밀번호를 변경했습니다.');
+}catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
+finally{btn.disabled=false;}
 };
 document.getElementById('cpSubmit').addEventListener('click', tryChange);
 cfmInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryChange(); });
