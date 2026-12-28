@@ -3,7 +3,7 @@
   const view = strip.querySelector('.kb-window');
   const track = view.firstElementChild;
   const button = strip.querySelector('button');
-  const url = new URL('script.js', strip.querySelector('a').href);
+  const url = new URL('https://kdk0781.github.io/kb/interest/script.js');
   const interval = 15 * 60 * 1000;
   let last = 0, pending = null, previous = '';
 
@@ -124,8 +124,8 @@
     copy.setAttribute('aria-hidden','true');
     track.replaceChildren(list,copy);
     button.hidden = false;
+    track.classList.add("running");
     track.style.animationDuration = list.getBoundingClientRect().width/speed+'s';
-    track.classList.add('running');
     previous = signature;
   }
 
@@ -153,7 +153,7 @@
       previous = '';
       track.classList.remove('running');
       button.hidden = true;
-      track.textContent = '← 금리표에서 확인하세요';
+      track.textContent = '금리를 불러오지 못했습니다. 잠시 후 다시 시도합니다.';
       return false;
     } finally {
       clearTimeout(timer);
