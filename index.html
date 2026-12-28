@@ -71,7 +71,7 @@
         }, {once: true});
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=140">
+    <link rel="stylesheet" href="css/common.css?v=141">
 </head>
 <body>
 
@@ -147,16 +147,17 @@
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="text" id="searchInput"
+            <input type="text" id="searchInput" aria-label="지역 또는 아파트명 검색" enterkeyhint="search"
                    placeholder="지역, 아파트명 검색 (예: 중산동 호반)"
                    autocomplete="off" autocorrect="off" spellcheck="false">
+            <button id="clearSearch" type="button" aria-label="검색어 지우기">×</button>
         </div>
 
         <!-- 최근 검색어 -->
         <div id="recentSearchWrap" class="recent-search-wrap" style="display:none"></div>
 
         <!-- 지역 칩 필터 (파싱 후 동적 생성) -->
-        <div id="regionFilter" class="region-filter"></div>
+        <div id="regionFilter" role="group" aria-label="지역 필터" class="region-filter"></div>
 
         <!-- 결과 수 + 단위 토글 + 생애최초 -->
         <div class="meta-row">
@@ -176,7 +177,7 @@
         <!-- 정렬 셀렉트 + 기준일 -->
         <div class="date-action-row">
             <div><div id="baseDateLabel" class="base-date-label"></div><div id="dataStatus" class="data-status" aria-live="polite"></div></div>
-            <select id="sortSelect" class="sort-select">
+            <select id="sortSelect" aria-label="시세 정렬" class="sort-select">
                 <option value="default">기본순</option>
                 <option value="name">가나다순</option>
                 <option value="price_asc">가격 낮은순</option>
@@ -322,7 +323,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=140" defer></script>
-<script src="js/ticker.js?v=140" defer></script>
+<script src="js/app.js?v=141" defer></script>
+<script src="js/ticker.js?v=141" defer></script>
 </body>
 </html>
