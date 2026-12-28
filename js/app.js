@@ -1,4 +1,4 @@
-const APP_VERSION = 'v13.6';
+const APP_VERSION = 'v13.7';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -422,7 +422,7 @@ sessionStorage.setItem('_shr_pwa_prompt_shown', '1');
 }
 } catch (_) {}
 }
-document.getElementById('hardRefreshBtn').addEventListener('click', refreshAllData);
+document.getElementById('hardRefreshBtn').addEventListener('click', reloadAppCache);
 document.getElementById('listBody').addEventListener('click', (e) => {
 const starBtn = e.target.closest('.fav-star-btn');
 if (starBtn) {
@@ -640,7 +640,7 @@ return;
 const _visitType = isAdmin() ? 'admin'
 : window._isDeputy ? 'deputy'
 : 'share';
-loadData();
+initialData();
 setTimeout(() => trackTodayVisit(_visitType), 800);
 });
 function syncScrollPadding() {
@@ -756,7 +756,56 @@ btn.setAttribute('aria-busy',String(busy));
 if (id === 'hardRefreshBtn') btn.querySelector('span').textContent = busy ? '확인 중…' : '새로고침';
 }
 }
-async function refreshAllData() {
+const refreshKey = DB_NAME + ':reloadOnce';
+async function reloadAppCache() {
+if (manualRefresh || dataLoading || !accessValid()) return;
+manualRefresh = true;
+markRefreshing(true);
+setDataStatus('화면 캐시 갱신 중…');
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), 15000);
+try {
+const root = new URL('./',location.href);
+const reg = await navigator.serviceWorker?.getRegistration(root.href);
+if (reg?.scope === root.href) void reg.update().catch(()=>{});
+const get = async url => {
+const res = await fetch(url,{cache:'reload',signal:ctrl.signal});
+if (!res.ok) throw Error('HTTP '+res.status);
+return res;
+};
+const html = await get(new URL('index.html',root));
+const page = new DOMParser().parseFromString(await html.clone().text(),'text/html');
+const urls = [...page.querySelectorAll('script[src],link[rel=stylesheet],link[rel=manifest]')]
+.map(el=>new URL(el.getAttribute('src') || el.getAttribute('href'),root))
+.filter(u=>u.href.startsWith(root.href));
+if (!urls.some(u=>u.pathname.endsWith('/js/app.js'))) throw Error('Missing app');
+await Promise.all(urls.map(async u=> (await get(u)).arrayBuffer()));
+if (reg?.scope === root.href && window.caches) {
+const key = 'apt-price:'+root.href+':'+APP_VERSION;
+if (await caches.has(key)) await (await caches.open(key)).put(new URL('index.html',root),html);
+}
+if (!accessValid()) return;
+sessionStorage.setItem(refreshKey,String(Date.now()));
+location.reload();
+} catch (_) {
+manualRefresh = false;
+markRefreshing(false);
+try { sessionStorage.removeItem(refreshKey); } catch (_) {}
+setDataStatus('캐시 갱신 실패 · 기존 화면 유지');
+showToast('캐시를 갱신하지 못했습니다. 네트워크와 저장소 설정을 확인해 주세요.');
+} finally { clearTimeout(timer); }
+}
+function initialData() {
+let stamp = 0;
+try {
+stamp = Number(sessionStorage.getItem(refreshKey));
+sessionStorage.removeItem(refreshKey);
+} catch (_) {}
+if (stamp && Date.now() >= stamp && Date.now()-stamp < 120000) {
+void refreshAllData(true);
+} else void loadData();
+}
+async function refreshAllData(afterReload = false) {
 if (manualRefresh || dataLoading || !accessValid()) return;
 manualRefresh = true;
 markRefreshing(true);
@@ -764,7 +813,7 @@ setDataStatus('시세와 금리 확인 중…');
 try {
 navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(()=>{});
 const [prices,rates] = await Promise.allSettled([
-loadData(true), Promise.resolve().then(() => window.refreshAptRates())
+loadData(true), Promise.resolve().then(() => afterReload === true ? window.initialRates : window.refreshAptRates())
 ]);
 if (!accessValid()) return;
 const ok = prices.value === true;
@@ -783,7 +832,7 @@ const btn = document.getElementById('hardRefreshBtn');
 if (btn) markRefreshing(true);
 try {
 let cached = null;
-if (!force && !dataReady) {
+if (!dataReady) {
 cached = await Promise.race([dbGet('csv'), new Promise(r => setTimeout(() => r(null), 1200))]);
 if (cached?.buf && cached.signature && accessValid()) {
 try {
@@ -1361,7 +1410,7 @@ const linkInput = document.getElementById('shareLinkInput');
 const resultBox = document.getElementById('shareResultBox');
 const copyMsg = document.getElementById('shareCopyMsg');
 if (!openBtn) return;
-const safeCopy = async (text) => {
+const safeCopy = async (text,host = document.body) => {
 try {
 if (navigator.clipboard && window.isSecureContext) {
 await navigator.clipboard.writeText(text);
@@ -1372,22 +1421,10 @@ try {
 const tmp = document.createElement('textarea');
 tmp.value = text;
 tmp.style.cssText = 'position:fixed;top:-9999px;opacity:0';
-document.body.appendChild(tmp);
-tmp.select();
-document.execCommand('copy');
-tmp.remove();
-return true;
+host.appendChild(tmp);
+try { tmp.select(); return document.execCommand('copy'); }
+finally { tmp.remove(); }
 } catch (_) { return false; }
-};
-const flashBtnFeedback = (label) => {
-const span = openBtn.querySelector('span');
-const orig = span ? span.textContent : '';
-if (span) span.textContent = label;
-openBtn.classList.add('flash-ok');
-setTimeout(() => {
-if (span) span.textContent = orig;
-openBtn.classList.remove('flash-ok');
-}, 1800);
 };
 if (window._isShareRecipient && window._isDeputy) {
 bindDeputyModal({
@@ -1396,21 +1433,44 @@ safeCopy,
 });
 return;
 }
-if (window._isShareRecipient) {
-openBtn.addEventListener('click', async () => {
-const url = window._shareOrigUrl || location.href;
-const ok = await safeCopy(url);
-flashBtnFeedback(ok ? '복사됨!' : '복사 실패');
-});
-return;
+if (window._isShareRecipient || !isAdmin()) {
+openBtn.title = '링크 공유 또는 복사';
+openBtn.setAttribute('aria-label',openBtn.title);
+openBtn.addEventListener('click', () => {
+if (!accessValid()) return;
+const recipient = !!window._isShareRecipient;
+const url = recipient ? window._shareOrigUrl : new URL('./',location.href).href;
+if (!url || url === 'null') return showToast('받은 링크를 다시 열어 주세요.');
+const dlg = document.createElement('dialog');
+dlg.className = 'link-options';
+dlg.setAttribute('aria-label','아파트 시세표 공유');
+dlg.innerHTML = '<h3>아파트 시세표 공유</h3><p></p><input readonly aria-label="공유 주소"><div role="status"></div><button class="send">기기로 공유</button><button class="copy">링크 복사</button><button class="close">닫기</button>';
+dlg.querySelector('p').textContent = recipient ? '받은 링크의 열람 지역과 사용 기간이 유지됩니다.' : '아파트 시세표 주소를 공유합니다.';
+const field = dlg.querySelector('input');
+const feedback = dlg.querySelector('[role=status]');
+const send = dlg.querySelector('.send');
+field.value = url;
+field.onclick = () => field.select();
+send.hidden = typeof navigator.share !== 'function';
+send.onclick = async () => {
+if (!accessValid()) return dlg.close();
+try {
+await navigator.share({title:'아파트 시세표',url});
+dlg.close();
+} catch (err) {
+if (err.name !== 'AbortError') feedback.textContent = '링크 복사를 이용해 주세요.';
 }
-if (!isAdmin()) {
-openBtn.addEventListener('click', async () => {
-const u = new URL(location.href);
-u.search = ''; u.hash = '';
-u.pathname = u.pathname.replace(/\/index\.html$/, '/');
-const ok = await safeCopy(u.toString());
-flashBtnFeedback(ok ? '복사됨!' : '복사 실패');
+};
+dlg.querySelector('.copy').onclick = async () => {
+if (!accessValid()) return dlg.close();
+const ok = await safeCopy(url,dlg);
+feedback.textContent = ok ? '링크를 복사했습니다.' : '주소를 길게 눌러 직접 복사해 주세요.';
+if (!ok) { field.focus(); field.select(); }
+};
+dlg.querySelector('.close').onclick = () => dlg.close();
+dlg.onclose = () => dlg.remove();
+document.body.append(dlg);
+dlg.showModal();
 });
 return;
 }
@@ -1640,7 +1700,7 @@ document.getElementById('sharePreviewBtn')
 }
 function startApp() {
 hideSplash();
-loadData();
+initialData();
 }
 function favKey(g) { return `${g.지역}|${g.아파트}`; }
 function loadFavorites() {
@@ -1963,7 +2023,7 @@ banner.innerHTML = `
         <button class="cub-close" id="cubCloseBtn" aria-label="닫기">✕</button>`;
 document.body.prepend(banner);
 requestAnimationFrame(() => banner.classList.add('visible'));
-document.getElementById('cubRefreshBtn')?.addEventListener('click', refreshAllData);
+document.getElementById('cubRefreshBtn')?.addEventListener('click', () => refreshAllData());
 document.getElementById('cubCloseBtn')?.addEventListener('click', () => banner.remove());
 return true;
 }
@@ -2189,6 +2249,8 @@ if (!btn || !btn.parentNode) return;
 const clone = btn.cloneNode(true);
 clone.classList.remove('flash-ok');
 clone.style.cssText = '';
+clone.title = '임시 공유 링크 생성';
+clone.setAttribute('aria-label','공유');
 btn.parentNode.replaceChild(clone, btn);
 setupShareBtn();
 }

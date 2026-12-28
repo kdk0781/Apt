@@ -163,5 +163,5 @@
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('online',refresh);
   setInterval(refresh,60000);
-  refresh();
+  window.initialRates = refresh(true);
 })();
