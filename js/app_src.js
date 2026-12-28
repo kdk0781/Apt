@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.0
+/* 아파트 시세표 v14.1
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.0';
+const APP_VERSION = 'v14.1';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -730,12 +730,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /* 검색 */
     const _si = document.getElementById('searchInput');
+    const clearSearch = () => {
+        clearTimeout(searchDebounceTimer);
+        _si.value = '';
+        applyFilters();
+        renderRecentSearchUI();
+        _si.focus();
+    };
+    document.getElementById('clearSearch').addEventListener('click',clearSearch);
+    _si.addEventListener('keydown',e=>{
+        if(e.key==='Escape' && !e.isComposing && _si.value) clearSearch();
+    });
     _si.addEventListener('input', () => {
         clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(() => {
             applyFilters();
             renderRecentSearchUI();
-        }, 250);
+        }, 160);
     });
 
     /* 최근 검색어 저장 시점: Enter 확정 또는 포커스 아웃 */
@@ -1435,12 +1446,14 @@ async function parseAndRender(csv) {
             map.set(key, {
                 시도: row.시도, 시군구: row.시군구, 동: row.동,
                 지역: row.지역, 아파트: row.아파트,
-                rows: [], minPrice: Infinity, maxPrice: 0,
+                rows: [], minPrice: Infinity, maxPrice: 0, maxUp: 0, maxDown: 0,
                 regZone: reg.zone, regLabel: reg.label,
             });
         }
         const g = map.get(key);
         g.rows.push(row);
+        if (row.diffMid > g.maxUp) g.maxUp = row.diffMid;
+        if (row.diffMid < g.maxDown) g.maxDown = row.diffMid;
         if (row.일반가Raw > 0) {
             g.minPrice = Math.min(g.minPrice, row.일반가Raw);
             g.maxPrice = Math.max(g.maxPrice, row.일반가Raw);
@@ -1636,28 +1649,10 @@ function applyFilters() {
         case 'price_asc': result = [...result].sort((a,b) => (a.minPrice||Infinity)-(b.minPrice||Infinity)); break;
         case 'price_desc':result = [...result].sort((a,b) => b.maxPrice-a.maxPrice); break;
         case 'diff_up':
-            /* 지난주 대비 상승순: 변동없음 제외 + 최대 상승폭 내림차순 */
-            result = result
-                .map(g => {
-                    const diffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== undefined);
-                    const maxUp = diffs.length ? Math.max(...diffs) : 0;
-                    return { g, maxUp };
-                })
-                .filter(({ maxUp }) => maxUp > 0)   /* 상승 있는 단지만 */
-                .sort((a, b) => b.maxUp - a.maxUp)
-                .map(({ g }) => g);
+            result = result.filter(g => g.maxUp > 0).sort((a,b) => b.maxUp-a.maxUp);
             break;
         case 'diff_down':
-            /* 지난주 대비 하락순: 변동없음 제외 + 최대 하락폭 내림차순 */
-            result = result
-                .map(g => {
-                    const diffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== undefined);
-                    const maxDown = diffs.length ? Math.min(...diffs) : 0;
-                    return { g, maxDown };
-                })
-                .filter(({ maxDown }) => maxDown < 0)  /* 하락 있는 단지만 */
-                .sort((a, b) => a.maxDown - b.maxDown) /* 하락 많은 순 */
-                .map(({ g }) => g);
+            result = result.filter(g => g.maxDown < 0).sort((a,b) => a.maxDown-b.maxDown);
             break;
     }
 
@@ -1703,11 +1698,9 @@ function createGroupHTML(g, index) {
         : `<div class="reg-badges">${ltvChip}</div>`;
 
     // 그룹 내 변동 요약 (일반가 기준, 헤더에 표시)
-    const midDiffs = g.rows.map(r => r.diffMid).filter(d => d !== null && d !== 0);
+    const {maxUp,maxDown} = g;
     let groupDiffBadge = '';
-    if (midDiffs.length > 0) {
-        const maxUp   = Math.max(...midDiffs.filter(d => d > 0), 0);
-        const maxDown = Math.min(...midDiffs.filter(d => d < 0), 0);
+    if (maxUp || maxDown) {
         if (maxUp > 0 && maxDown < 0) {
             groupDiffBadge = `<span class="group-diff-badge mixed">🔺🔽 등락</span>`;
         } else if (maxUp > 0) {
@@ -1937,6 +1930,40 @@ function setupScrollTopBtn() {
 
    ▶ 만료 문구: app_src.js 상단 SHARE_EXPIRED_MSG 수정
 ════════════════════════════════════════════ */
+function makeShareUrl(token) {
+    const baseUrl = new URL(location.href);
+    baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
+    baseUrl.search = '?' + SHARE_PARAM + '=' + token;
+    baseUrl.hash   = '';
+    return baseUrl.toString();
+}
+
+function bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy) {
+    let messageTimer, labelTimer;
+    /* 메시지 전체 복사 */
+    copyBtn.addEventListener('click', async () => {
+        const ok = await safeCopy(linkInput.value);
+        copyMsg.textContent = ok
+            ? '✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!'
+            : '❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.';
+        copyMsg.style.display = 'block';
+        clearTimeout(messageTimer);
+        messageTimer=setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
+    });
+
+    /* URL만 복사 */
+    const urlBtn = document.getElementById('shareUrlOnlyBtn');
+    const orig = urlBtn?.textContent;
+    urlBtn?.addEventListener('click', async () => {
+        const url = urlBtn?.dataset.url || '';
+        if (!url) return;
+        const ok = await safeCopy(url);
+        clearTimeout(labelTimer);
+        urlBtn.textContent = ok ? '✅ 복사됨!' : '❌ 복사 실패';
+        labelTimer=setTimeout(() => { urlBtn.textContent = orig; }, 2000);
+    });
+}
+
 function setupShareBtn() {
     const openBtn   = document.getElementById('shareBtnOpen');
     const modal     = document.getElementById('shareModal');
@@ -2077,11 +2104,7 @@ function setupShareBtn() {
         };
         const token = shareEncrypt(tokenPayload);
 
-        const baseUrl = new URL(location.href);
-        baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
-        baseUrl.search = '?' + SHARE_PARAM + '=' + token;
-        baseUrl.hash   = '';
-        const finalUrl = baseUrl.toString();
+        const finalUrl = makeShareUrl(token);
 
         /* UI 표시 */
         resultBox.style.display = 'flex';
@@ -2109,26 +2132,7 @@ function setupShareBtn() {
         if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
     });
 
-    /* 메시지 전체 복사 */
-    copyBtn.addEventListener('click', async () => {
-        const ok = await safeCopy(linkInput.value);
-        copyMsg.textContent = ok
-            ? '✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!'
-            : '❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.';
-        copyMsg.style.display = 'block';
-        setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
-    });
-
-    /* URL만 복사 */
-    document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
-        const urlBtn = document.getElementById('shareUrlOnlyBtn');
-        const url = urlBtn?.dataset.url || '';
-        if (!url) return;
-        const ok = await safeCopy(url);
-        const orig = urlBtn.textContent;
-        urlBtn.textContent = ok ? '✅ 복사됨!' : '❌ 복사 실패';
-        setTimeout(() => { urlBtn.textContent = orig; }, 2000);
-    });
+    bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
 }
 
 /* ════════════════════════════════════════════
@@ -2224,11 +2228,7 @@ function bindDeputyModal(ctx) {
             destroyOnInstall: false,
         });
 
-        const baseUrl = new URL(location.href);
-        baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
-        baseUrl.search = '?' + SHARE_PARAM + '=' + token;
-        baseUrl.hash   = '';
-        const finalUrl = baseUrl.toString();
+        const finalUrl = makeShareUrl(token);
 
         resultBox.style.display = 'flex';
         copyMsg.style.display   = 'none';
@@ -2250,26 +2250,7 @@ function bindDeputyModal(ctx) {
         if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
     });
 
-    /* 메시지 전체 복사 */
-    copyBtn.addEventListener('click', async () => {
-        const ok = await safeCopy(linkInput.value);
-        copyMsg.textContent = ok
-            ? '✅ 클립보드에 복사됐습니다. 카카오톡 · 문자에 붙여넣기 하세요!'
-            : '❌ 복사 실패. 텍스트를 길게 눌러 직접 복사해 주세요.';
-        copyMsg.style.display = 'block';
-        setTimeout(() => { copyMsg.style.display = 'none'; }, 2500);
-    });
-
-    /* URL만 복사 */
-    document.getElementById('shareUrlOnlyBtn')?.addEventListener('click', async () => {
-        const urlBtn = document.getElementById('shareUrlOnlyBtn');
-        const url = urlBtn?.dataset.url || '';
-        if (!url) return;
-        const ok = await safeCopy(url);
-        const orig = urlBtn.textContent;
-        urlBtn.textContent = ok ? '✅ 복사됨!' : '❌ 복사 실패';
-        setTimeout(() => { urlBtn.textContent = orig; }, 2000);
-    });
+    bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
 }
 
 /* ════════════════════════════════════════════
@@ -3039,7 +3020,6 @@ function rebindShareBtn() {
     if (!btn || !btn.parentNode) return;
     const clone = btn.cloneNode(true);
     /* 현재 커스텀 속성/클래스 초기화 */
-    clone.classList.remove('flash-ok');
     clone.style.cssText = '';
     clone.title = '임시 공유 링크 생성';
     clone.setAttribute('aria-label','공유');
