@@ -1637,7 +1637,7 @@ body.pyeong-mode .u-sqm    { display: none !important; }
    CSV 업데이트 인앱 배너
 ══════════════════════════════════════════════ */
 .csv-update-banner {
-    position: fixed;
+    position: relative;
     top: 0; left: 0; right: 0;
     z-index: 10000;
     display: flex;
@@ -2243,3 +2243,12 @@ body.pyeong-mode .u-sqm    { display: none !important; }
   #hardRefreshBtn[aria-busy="true"] svg { animation:apt-check 1s linear infinite }
   @keyframes apt-check { to { transform:rotate(360deg) } }
 }
+.link-options { width:min(380px,90vw); padding:22px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main); border-radius:20px; margin:auto; box-sizing:border-box }
+.link-options::backdrop { background:rgba(15,23,42,.5) }
+.link-options p,.link-options div { margin:10px 0; font-size:14px; line-height:1.55 }
+.link-options div { color:var(--badge-text) }
+.link-options input,.link-options button { box-sizing:border-box; width:100%; background:var(--hover-bg); border:1px solid var(--border-color); color:inherit; border-radius:10px; padding:12px; font-size:16px }
+.link-options button { cursor:pointer; margin-top:6px; font-weight:700 }
+.link-options .copy { color:#17202a; background:#facc15 }
+.link-options .close { background:transparent; border:none }
+.link-options [hidden] { display:none }
