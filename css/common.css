@@ -2255,3 +2255,6 @@ body.pyeong-mode .u-sqm    { display: none !important; }
   position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; padding:0;
 }
 .kb-track:not(.running) { max-width:100%; white-space:normal; padding-inline:10px; box-sizing:border-box; font-size:12px }
+.device-info { font-size:13px; margin:12px 0; color:var(--text-main); cursor:pointer }
+.device-info input,.device-info button { display:block; width:100%; box-sizing:border-box; margin:6px 0; padding:8px; border-radius:8px; background:var(--hover-bg); color:inherit; border:1px solid var(--border-color) }
+.apm-card { max-height:90dvh; overflow:auto }
