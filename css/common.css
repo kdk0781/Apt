@@ -2371,3 +2371,23 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
     .saved-tab { padding:7px 11px }
     .region-navigation:has(.saved-view) ~ .meta-row { padding-block:6px }
 }
+
+/* 즐겨찾기 백업 */
+#backupBar:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--card-bg); border:1px solid var(--border-color); border-radius:14px; padding:9px 12px; margin:0 0 12px; font-size:13px; line-height:1.5 }
+#backupStatus { white-space:pre-line }
+#backupBar.due #backupStatus { color:var(--badge-text); font-weight:650 }
+.fav-chip.backup-due:not(.active)::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--primary-dark); flex:none }
+#favBackup { box-sizing:border-box; width:min(410px,94vw); max-height:90vh; max-height:90dvh; overflow:auto; overscroll-behavior:contain; background:var(--card-bg); color:var(--text-main); border:1px solid var(--border-color); padding:18px; margin:auto; border-radius:20px; box-shadow:0 18px 70px #0003; font-size:14px; line-height:1.55; word-break:keep-all; overflow-wrap:anywhere }
+#favBackup::backdrop { background:rgba(5,12,24,.58) }
+#favBackup header { display:flex; justify-content:space-between; align-items:center }
+#favBackup h2 { margin:0; font-size:18px }
+#favBackup p { margin:12px 0; font-size:13px }
+#favBackup hr { border:0; border-top:1px solid var(--border-color); margin:18px 0 }
+#favBackup button,#backupOpen { font:inherit; font-weight:700; border:1px solid var(--border-color); background:var(--hover-bg); color:var(--text-main); border-radius:11px; min-height:44px; cursor:pointer; width:100% }
+#backupOpen { background:var(--badge-bg); color:var(--badge-text); padding:0 12px; width:auto; flex:none }
+#favBackup #backupClose { width:44px; font-size:24px; background:none; border:0 }
+#favBackup .backup-primary { background:var(--primary-color); color:#171c24; border:none }
+#favBackup label { display:flex; gap:8px; align-items:center; min-height:44px; cursor:pointer; flex-wrap:wrap }
+#favBackup input { width:18px; height:18px; accent-color:var(--badge-text) }
+#backupPreview span,#backupMessage { color:var(--badge-text); white-space:pre-line }
+#backupApply { margin-top:10px }
