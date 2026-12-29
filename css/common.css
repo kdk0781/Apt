@@ -2309,3 +2309,10 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 #sharedScopeRow .scope-switch[aria-checked=false] span:first-child,
 #sharedScopeRow .scope-switch[aria-checked=true] span:last-child { background:#facc15; color:#172132 }
 .scope-fixed { padding:6px 12px; border-radius:20px }
+
+.kb-strip[hidden], .kb-strip [hidden], #shareRatesWrap[hidden] { display:none }
+.kb-link { display:inline-flex; align-items:center; align-self:stretch; flex:none; padding:0 12px;
+  background:#facc15; color:#172132; font-weight:800; text-decoration:none; font-size:13px }
+.kb-link:focus-visible { outline:2px solid currentColor; outline-offset:-4px }
+.kb-link:hover { background:#ffda48 }
+@media(max-width:390px){.kb-link{padding:0 9px;font-size:12px}}
