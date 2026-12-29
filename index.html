@@ -71,7 +71,7 @@
         }, {once: true});
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1413">
+    <link rel="stylesheet" href="css/common.css?v=1414">
 </head>
 <body>
 
@@ -202,19 +202,48 @@
     </div>
     <dialog id="favBackup" aria-labelledby="backupTitle">
         <header><h2 id="backupTitle">즐겨찾기 백업 · 복원</h2><button type="button" id="backupClose" aria-label="닫기">×</button></header>
-        <p id="backupInfo"></p>
-        <button type="button" id="backupSave" class="backup-primary">백업 파일 저장</button>
-        <p>전국·수도권 탭, 테마, 면적 단위를 함께 저장합니다. 기기를 바꾸거나 앱을 지우기 전에 파일을 다른 기기나 개인 드라이브에 보관하세요.</p>
-        <hr>
-        <input type="file" id="backupFile" accept=".json,application/json" hidden>
-        <button type="button" id="backupChoose">복원할 파일 선택 (.json)</button>
+        <section id="backupExport">
+            <p id="backupInfo"></p>
+            <label><input type="checkbox" id="backupLock"> 비밀번호로 암호화</label>
+            <div id="backupSecret" hidden>
+                <input type="password" id="backupPass" placeholder="백업 비밀번호 10자 이상" aria-label="백업 비밀번호" maxlength="128" autocomplete="new-password">
+                <input type="password" id="backupRepeat" placeholder="비밀번호 다시 입력" aria-label="백업 비밀번호 확인" maxlength="128" autocomplete="new-password">
+                <p>잊어버리면 복구할 수 없습니다. 비밀번호는 링크와 따로 보관하세요.</p>
+            </div>
+            <p id="backupPrivacy">링크를 가진 사람은 누구나 전체 관심 단지를 볼 수 있습니다. 개인용 백업은 암호화를 권장합니다.</p>
+            <button type="button" id="backupShare" class="backup-primary">카카오톡으로 백업 공유</button>
+            <p>공유창에서 카카오톡 → 나와의 채팅을 선택하세요. 링크가 길면 파일로 전환합니다.</p>
+            <div class="backup-pair">
+                <button type="button" id="backupCopy">복원 링크 복사</button>
+                <button type="button" id="backupSave">백업 파일 저장</button>
+            </div>
+            <hr>
+        </section>
+        <section id="backupImport">
+            <strong>이전 기기에서 가져오기</strong>
+            <input type="file" id="backupFile" accept=".json,.txt,application/json,text/plain" hidden>
+            <div class="backup-pair">
+                <button type="button" id="backupRead">복사한 링크 인식</button>
+                <button type="button" id="backupChoose">파일 선택</button>
+            </div>
+            <input type="text" inputmode="url" id="backupPaste" placeholder="또는 복원 링크 붙여넣기" aria-label="복원 링크 붙여넣기" autocomplete="off" spellcheck="false">
+            <label id="backupAutoRow"><input id="backupAuto" type="checkbox"> 앱 실행·복귀 시 복사한 링크 자동 인식</label>
+            <p id="backupAutoNote">허용하면 설치 앱이 클립보드를 읽어 이 앱의 복원 링크만 확인합니다. 권한이 없으면 직접 붙여넣으세요.</p>
+        </section>
         <p role="status" id="backupMessage"></p>
+        <button type="button" id="backupRetry" hidden>다시 공유하기</button>
+        <textarea id="backupManual" aria-label="직접 복사할 링크" readonly hidden></textarea>
+        <div id="backupUnlock" hidden>
+            <input id="backupKey" type="password" autocomplete="off" placeholder="백업 비밀번호 입력" aria-label="복원 비밀번호" maxlength="128">
+            <button type="button" id="backupDecrypt" class="backup-primary">잠금 풀기</button>
+        </div>
         <div id="backupPreview" hidden>
             <label><input type="radio" name="backupMode" value="merge" checked> 병합 <span id="backupMerge"></span></label>
             <label><input type="radio" name="backupMode" value="replace"> 교체 <span id="backupReplace"></span></label>
             <label><input id="backupPrefs" type="checkbox" checked> 지역별 탭과 화면 설정도 복원</label>
             <button type="button" class="backup-primary" id="backupApply">복원하기</button>
         </div>
+        <button id="backupBack" type="button" hidden>다른 백업 선택</button>
     </dialog>
     <div class="list-wrapper" id="listBody"></div>
     <div id="scrollSentinel"></div>
@@ -360,7 +389,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1413" defer></script>
-<script src="js/ticker.js?v=1413" defer></script>
+<script src="js/app.js?v=1414" defer></script>
+<script src="js/ticker.js?v=1414" defer></script>
 </body>
 </html>
