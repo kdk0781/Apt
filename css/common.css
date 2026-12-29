@@ -2298,3 +2298,14 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 .invite-renew p:empty { margin:0 }
 .invite-renew label { display:block; margin-top:18px }
 .invite-renew button[type=submit] { background:var(--card-bg); color:var(--text-main); border:1px solid currentColor }
+
+/* 전국 공유 화면의 지역 전환 */
+#sharedScopeRow { display:flex; justify-content:flex-end; margin:0 0 8px; font-size:.82rem; font-weight:700 }
+#sharedScopeRow .scope-switch, .scope-fixed {
+    background:var(--card-bg); color:var(--text-muted); border:1px solid var(--border-color);
+    font-family:inherit; font-weight:700;
+}
+#sharedScopeRow .scope-switch span { padding:9px 13px }
+#sharedScopeRow .scope-switch[aria-checked=false] span:first-child,
+#sharedScopeRow .scope-switch[aria-checked=true] span:last-child { background:#facc15; color:#172132 }
+.scope-fixed { padding:6px 12px; border-radius:20px }
