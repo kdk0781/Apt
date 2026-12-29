@@ -1,9 +1,11 @@
-const APP_VERSION = 'v14.7';
+const APP_VERSION = 'v14.8';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const originalScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
+let directInstall=false;
+const hasScopeControl=()=>directInstall || !!window._isShareRecipient;
 let sharedView='nationwide';
 const recipientScope=()=>originalScope()==='capital'?'capital':sharedView;
 const getScope=()=>grant?.viewScope || recipientScope();
@@ -381,6 +383,10 @@ const fromUrl=!profile && !!incoming;
 const token=profile?.t || (fromUrl?incoming:null);
 if(incoming&&!fromUrl)history.replaceState(null,'',location.pathname);
 if(!token){
+directInstall=standalone;
+if(directInstall){
+try{if(localStorage.getItem('apt-direct-view:'+appDir)==='capital')sharedView='capital';}catch{}
+}
 rememberProfile({direct:true},true);
 return true;
 }
@@ -2392,7 +2398,7 @@ return `<button type="button" class="scope-switch" role="switch" aria-label="수
 }
 function showSharedScope(){
 const header=document.querySelector('.sticky-header');
-if(!header || !window._isShareRecipient || isAdmin() || !accessValid() ||
+if(!header || !hasScopeControl() || isAdmin() || !accessValid() ||
 document.getElementById('sharedScopeRow'))return;
 const fixed=originalScope()==='capital';
 if(fixed && !window._isDeputy)return;
@@ -2404,12 +2410,13 @@ row.innerHTML='<span class="scope-fixed">수도권 전용</span>';
 row.innerHTML=scopeButton();
 const button=row.querySelector('button');
 button.onclick=()=>{
-if(button.disabled || !accessValid() || isAdmin() || !window._isShareRecipient ||
+if(button.disabled || !accessValid() || isAdmin() || !hasScopeControl() ||
 originalScope()!=='nationwide')return;
 button.disabled=true;
 const view=getScope()==='capital'?'nationwide':'capital';
 try{
-if(window._isDeputy)localStorage.setItem(window._deputyViewKey,view);
+if(directInstall)localStorage.setItem('apt-direct-view:'+appDir,view);
+else if(window._isDeputy)localStorage.setItem(window._deputyViewKey,view);
 else generalViewStorage().setItem('apt-general-view:'+appDir,JSON.stringify({exp:window._shareExp,view}));
 location.reload();
 }catch{
