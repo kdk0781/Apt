@@ -1,9 +1,9 @@
-/* v14.6: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v14.7: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v14.6';
-const STATIC = ['./index.html','./css/common.css?v=146','./js/app.js?v=146','./js/ticker.js?v=146','./manifest.json'];
+const CACHE = CACHE_PREFIX + 'v14.7';
+const STATIC = ['./index.html','./css/common.css?v=147','./js/app.js?v=147','./js/ticker.js?v=147','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
