@@ -14,7 +14,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "./ico/map192.png",
+      "src": "./ico/map512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
