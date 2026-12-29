@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.10';
+const APP_VERSION = 'v14.11';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -826,6 +826,7 @@ behavior: 'instant'
 setupScrollObserver();
 setupScrollTopBtn();
 setupShareBtn();
+bindFavoriteTabs();
 loadFavorites();
 const _isShareRecv = !!window._isShareRecipient;
 if (_isShareRecv) {
@@ -1284,16 +1285,6 @@ const t1 = Date.now();
 console.log(`[parseAndRender] 완료: ${allGroups.length}단지, ${t1-t0}ms`);
 applyFilters();
 }
-function currentRegions(){
-if(getScope()==='capital')return ['전체',...CAPITAL_CHIPS];
-return ['전체',...Array.from(new Set(allGroups.map(g=>g.시도))).sort()];
-}
-function buildRegionChips(regions) {
-const wrap = document.getElementById('regionFilter');
-if (!wrap) return;
-const capitalOnly = getScope() === 'capital';
-const _showFavChip = canFavorite();
-if (!_showFavChip) activeFavOnly = false;
 const REGION_ORDER = [
 '전체',
 '서울특별시','경기도','인천광역시',
@@ -1305,11 +1296,6 @@ const REGION_ORDER = [
 '경상북도','경상남도',
 '제주특별자치도',
 ];
-const regionSet = new Set(regions);
-const ordered = capitalOnly
-? CAPITAL_CHIPS
-: REGION_ORDER.filter(r => regionSet.has(r));
-if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 const SHORT = {
 '서울특별시':'서울','경기도':'경기','인천광역시':'인천',
 '부산광역시':'부산','대구광역시':'대구','광주광역시':'광주',
@@ -1321,6 +1307,128 @@ const SHORT = {
 '경상북도':'경북','경상남도':'경남',
 '제주특별자치도':'제주',
 };
+const DONG_MIN=3;
+let favoriteCity='',favoriteDong='';
+const sectionTitles=new Map();
+const cityOf=g=>capitalRegionKey(g.시도);
+const dongOf=g=>g.지역;
+function bucketBy(items,key){
+const map=new Map();
+for(const item of items){
+const id=key(item);
+if(!map.has(id))map.set(id,[]);
+map.get(id).push(item);
+}
+return map;
+}
+function cityOrder(a,b){
+const rank=r=>{const i=REGION_ORDER.indexOf(r);return i<0?REGION_ORDER.length:i;};
+return rank(a)-rank(b)||a.localeCompare(b,'ko');
+}
+function dongName(g){return [g.시군구,g.동].filter(Boolean).join(' ');}
+function renderFavoriteTabs(id,options,active){
+const nav=document.getElementById(id);
+if(!options.length){
+nav.hidden=true;
+nav.replaceChildren();
+return;
+}
+const focused=nav.contains(document.activeElement);
+const markup=options.map(([key,label,n])=>
+`<button type="button" class="saved-tab" data-key="${htmlSafe(key)}" aria-pressed="${active===key}">${htmlSafe(label)}<span>${n.toLocaleString('ko-KR')}</span></button>`
+).join('');
+nav.hidden=false;
+if(nav.innerHTML===markup)return;
+nav.innerHTML=markup;
+const target=nav.querySelector('[aria-pressed=true]');
+if(focused)target?.focus({preventScroll:true});
+if(target){
+const box=target.getBoundingClientRect(), bounds=nav.getBoundingClientRect();
+if(box.left<bounds.left||box.right>bounds.right)nav.scrollLeft+=box.left-bounds.left-(bounds.width-box.width)/2;
+}
+}
+function favoriteSelection(){
+const saved=allGroups.filter(g=>favSet.has(favKey(g)));
+const cities=bucketBy(saved,cityOf);
+if(!cities.has(favoriteCity))favoriteCity='';
+const keys=[...cities.keys()].sort(cityOrder);
+const tabs=keys.map(k=>[k,SHORT[k]||k,cities.get(k).length]);
+if(keys.length>1)tabs.unshift(['','전체',saved.length]);
+if(keys.length===1)favoriteCity=keys[0];
+renderFavoriteTabs('favoriteCities',tabs,favoriteCity);
+const selected=cities.get(favoriteCity)||saved;
+const districts=bucketBy(selected,dongOf);
+const sub=[];
+if(favoriteCity && districts.size>1){
+for(const [k,items] of districts){
+if(items[0].동 && items.length>=DONG_MIN)sub.push([k,dongName(items[0]),items.length]);
+}
+}
+if(!sub.some(([key])=>key===favoriteDong))favoriteDong='';
+if(sub.length)sub.unshift(['','전체',selected.length]);
+renderFavoriteTabs('favoriteDongs',sub,favoriteDong);
+return districts.get(favoriteDong)||selected;
+}
+function arrangeFavorites(result){
+const ordered=[];
+const cities=bucketBy(result,cityOf);
+for(const key of [...cities.keys()].sort(cityOrder)){
+const rows=cities.get(key);
+const city=htmlSafe(SHORT[key]||key);
+const title=`<h2 class="saved-section"><i aria-hidden="true"></i>${city}<span>${rows.length.toLocaleString('ko-KR')}개 단지</span></h2>`;
+sectionTitles.set(ordered.length,title);
+const groups=bucketBy(rows,dongOf);
+const clustered=new Set();
+for(const [area,items] of groups){
+if(!items[0].동 || (items.length<DONG_MIN && area!==favoriteDong))continue;
+clustered.add(area);
+const idx=ordered.length;
+sectionTitles.set(idx,(sectionTitles.get(idx)||'')+
+`<h3 class="saved-area">${htmlSafe(dongName(items[0]))}<span>${items.length}</span></h3>`);
+ordered.push(...items);
+}
+const rest=rows.filter(g=>!clustered.has(dongOf(g)));
+if(rest.length && rest.length<rows.length)sectionTitles.set(ordered.length,
+`<h3 class="saved-area">그 외 지역<span>${rest.length}</span></h3>`);
+ordered.push(...rest);
+}
+return ordered;
+}
+function bindFavoriteTabs(){
+for(const id of ['favoriteCities','favoriteDongs']){
+const nav=document.getElementById(id);
+nav.addEventListener('click',e=>{
+const btn=e.target.closest('.saved-tab');
+if(!btn || !activeFavOnly || !canFavorite() || !accessValid())return;
+if(id==='favoriteCities'){
+favoriteCity=btn.dataset.key;
+favoriteDong='';
+}else favoriteDong=btn.dataset.key;
+applyFilters();
+});
+nav.addEventListener('wheel',e=>{
+if(nav.scrollWidth<=nav.clientWidth || Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+const before=nav.scrollLeft;
+nav.scrollLeft+=e.deltaY;
+if(before!==nav.scrollLeft)e.preventDefault();
+},{passive:false});
+}
+}
+function currentRegions(){
+if(getScope()==='capital')return ['전체',...CAPITAL_CHIPS];
+return ['전체',...Array.from(new Set(allGroups.map(g=>g.시도))).sort()];
+}
+function buildRegionChips(regions) {
+const wrap = document.getElementById('regionFilter');
+if (!wrap) return;
+const capitalOnly = getScope() === 'capital';
+const _showFavChip = canFavorite();
+if (!_showFavChip) activeFavOnly = false;
+const regionSet = new Set(regions);
+const ordered = capitalOnly
+? CAPITAL_CHIPS
+: REGION_ORDER.filter(r => regionSet.has(r));
+if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 wrap.innerHTML = [
 _showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" type="button" data-fav="1" aria-pressed="${activeFavOnly}" title="즐겨찾기한 단지만 보기">
             <span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
@@ -1340,6 +1448,7 @@ if (!chip || !accessValid()) return;
 if (chip.dataset.fav) {
 if (!canFavorite()) return;
 activeFavOnly = !activeFavOnly;
+wrap.scrollLeft=0;
 activeRegion = '전체';
 } else {
 const region = chip.dataset.region;
@@ -1396,9 +1505,19 @@ function applyFilters() {
 const raw = document.getElementById('searchInput').value.trim().toLowerCase();
 const terms = raw ? raw.split(/\s+/) : [];
 let result = allGroups;
-if (activeFavOnly) {
-result = result.filter(g => favSet.has(favKey(g)));
-} else if (activeRegion !== '전체') {
+sectionTitles.clear();
+const regionBar=document.getElementById('regionFilter');
+regionBar.classList.toggle('saved-view',activeFavOnly);
+const favChip=regionBar.querySelector('.fav-chip');
+if(favChip)favChip.title=activeFavOnly?'즐겨찾기 닫기':'즐겨찾기한 단지만 보기';
+if(activeFavOnly){
+result=favoriteSelection();
+}else{
+favoriteCity=favoriteDong='';
+renderFavoriteTabs('favoriteCities',[],'');
+renderFavoriteTabs('favoriteDongs',[],'');
+}
+if (!activeFavOnly && activeRegion !== '전체') {
 result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
 }
 if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
@@ -1413,7 +1532,8 @@ case 'diff_down':
 result = result.filter(g => g.maxDown < 0).sort((a,b) => a.maxDown-b.maxDown);
 break;
 }
-filteredGroups = result;
+filteredGroups = activeFavOnly ? arrangeFavorites(result) : result;
+requestAnimationFrame(syncScrollPadding);
 renderInitial();
 }
 function getPriceRange(g) {
@@ -1552,6 +1672,7 @@ function renderInitial(keepScroll) {
 const listBody = document.getElementById('listBody');
 const sentinel = document.getElementById('scrollSentinel');
 const countEl = document.getElementById('resultCount');
+const previousCount=loadedCount;
 listBody.innerHTML = '';
 loadedCount = 0;
 const total = filteredGroups.length;
@@ -1564,13 +1685,15 @@ countEl.textContent = isFiltered
 if (total === 0) {
 if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
 listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>즐겨찾기 필터를 끄고 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
+} else if(activeFavOnly){
+listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
 } else listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어, 지역 또는 정렬 조건을 변경해 보세요.</small></div>`;
 sentinel.style.display = 'none';
 return;
 }
 if (keepScroll) {
 const _estCount = Math.ceil((window.scrollY + window.innerHeight * 2) / 100) + LOAD_STEP;
-const _need = Math.min(_estCount, filteredGroups.length);
+const _need = Math.min(Math.max(_estCount,previousCount), filteredGroups.length);
 while (loadedCount < _need) loadMore();
 } else {
 loadMore();
@@ -1582,7 +1705,10 @@ const listBody = document.getElementById('listBody');
 const sentinel = document.getElementById('scrollSentinel');
 const next = Math.min(loadedCount + LOAD_STEP, filteredGroups.length);
 const slice = filteredGroups.slice(loadedCount, next);
-if (slice.length > 0) listBody.insertAdjacentHTML('beforeend', slice.map((g, i) => createGroupHTML(g, loadedCount + i)).join(''));
+if (slice.length > 0) listBody.insertAdjacentHTML('beforeend', slice.map((g,i)=>{
+const idx=loadedCount+i;
+return (sectionTitles.get(idx)||'')+createGroupHTML(g,idx);
+}).join(''));
 loadedCount = next;
 sentinel.style.display = loadedCount >= filteredGroups.length ? 'none' : 'block';
 }
