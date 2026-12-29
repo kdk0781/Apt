@@ -2275,3 +2275,22 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 @media (max-height:520px) and (orientation:landscape) {
     .sticky-header { position:relative; top:auto }
 }
+
+/* 관리자 전용 조회 지역 */
+.admin-bar { flex-wrap:wrap; gap:6px }
+.admin-bar.visible { max-height:140px }
+.admin-bar .ab-text { white-space:nowrap }
+.scope-switch {
+    display:inline-flex; align-items:center; padding:3px; border:0; border-radius:22px;
+    color:#332808; background:rgba(255,255,255,.62); cursor:pointer; font:inherit;
+}
+.scope-switch span { padding:7px 10px; border-radius:18px; line-height:1.2; white-space:nowrap }
+.scope-switch[aria-checked=false] span:first-child,
+.scope-switch[aria-checked=true] span:last-child { background:#172132; color:#ffda48 }
+.scope-switch:disabled { opacity:.7; cursor:wait }
+.admin-bar .ab-reset { order:2; flex-basis:100% }
+@media(max-width:390px) {
+    .admin-bar.visible { padding:6px 8px }
+    .admin-bar .ab-crown { display:none }
+    .scope-switch span { padding-inline:8px }
+}
