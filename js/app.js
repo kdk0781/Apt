@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.5';
+const APP_VERSION = 'v14.6';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -102,6 +102,7 @@ function setAdmin(){
 const resetScope = getScope()!==originalScope();
 try{sessionStorage.removeItem(adminTab);}catch{}
 grant=null;
+if(!resetScope)syncFavoriteAccess();
 if(resetScope){
 document.getElementById('listBody')?.replaceChildren();
 location.reload();
@@ -610,7 +611,7 @@ document.getElementById('listBody').addEventListener('click', (e) => {
 const starBtn = e.target.closest('.fav-star-btn');
 if (starBtn) {
 const key = starBtn.getAttribute('data-fav-key');
-if (!key) return;
+if (!key || !canFavorite() || !accessValid()) return;
 const wasFav = favSet.has(key);
 wasFav ? favSet.delete(key) : favSet.add(key);
 saveFavorites();
@@ -618,6 +619,9 @@ const isNowFav = favSet.has(key);
 starBtn.classList.toggle('active', isNowFav);
 starBtn.textContent = isNowFav ? '⭐' : '☆';
 starBtn.title = isNowFav ? '즐겨찾기 해제' : '즐겨찾기 추가';
+starBtn.setAttribute('aria-pressed',String(isNowFav));
+starBtn.setAttribute('aria-label',starBtn.title);
+updateFavoriteCount();
 if (activeFavOnly && !isNowFav) applyFilters();
 return;
 }
@@ -821,9 +825,6 @@ try {
 const raw = sessionStorage.getItem('_shr_recent');
 recentSearches = raw ? JSON.parse(raw) : [];
 } catch { recentSearches = []; }
-}
-if (!window._shareIncludeFavs) {
-favSet = new Set();
 }
 renderRecentSearchUI();
 } else {
@@ -1258,8 +1259,8 @@ function buildRegionChips(regions) {
 const wrap = document.getElementById('regionFilter');
 if (!wrap) return;
 const capitalOnly = getScope() === 'capital';
-const _showFavChip = !capitalOnly && (!window._isShareRecipient || window._shareIncludeFavs);
-if (capitalOnly) activeFavOnly = false;
+const _showFavChip = canFavorite();
+if (!_showFavChip) activeFavOnly = false;
 const REGION_ORDER = [
 '전체',
 '서울특별시','경기도','인천광역시',
@@ -1288,8 +1289,8 @@ const SHORT = {
 '제주특별자치도':'제주',
 };
 wrap.innerHTML = [
-_showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" data-fav="1" title="즐겨찾기한 단지만 보기">
-            <span class="fav-chip-star">⭐</span><span class="fav-chip-text"> 즐겨찾기</span>
+_showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" type="button" data-fav="1" aria-pressed="${activeFavOnly}" title="즐겨찾기한 단지만 보기">
+            <span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
          </button>` : '',
 ...ordered.map(r => {
 const label = r === '전체' ? '전체' : (SHORT[r] || r);
@@ -1297,34 +1298,27 @@ const selected = r === activeRegion && !activeFavOnly;
 return `<button class="region-chip${selected?' active':''}" data-region="${htmlSafe(r)}" aria-pressed="${selected}"${capitalOnly?' title="선택한 지역을 다시 누르면 수도권 전체 보기"':''}>${htmlSafe(label)}</button>`;
 })
 ].join('');
+updateFavoriteCount();
 if (wrap.dataset.bound) return;
 wrap.dataset.bound = '1';
 wrap.addEventListener('click', (e) => {
 const chip = e.target.closest('.region-chip');
-if (!chip || (capitalOnly && !CAPITAL_REGIONS.has(chip.dataset.region))) return;
+if (!chip || !accessValid()) return;
 if (chip.dataset.fav) {
+if (!canFavorite()) return;
 activeFavOnly = !activeFavOnly;
-chip.classList.toggle('active', activeFavOnly);
-wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
-c.classList.remove('active');
-c.setAttribute('aria-pressed', 'false');
-});
-if (!activeFavOnly) {
-const allChip = wrap.querySelector('[data-region="전체"]');
-allChip?.classList.add('active');
-allChip?.setAttribute('aria-pressed', 'true');
 activeRegion = '전체';
-}
 } else {
+const region = chip.dataset.region;
+if (!region || !allowedRegion(region)) return;
 activeFavOnly = false;
-wrap.querySelector('[data-fav]')?.classList.remove('active');
-activeRegion = capitalOnly && activeRegion === chip.dataset.region ? '전체' : chip.dataset.region;
-wrap.querySelectorAll('.region-chip:not([data-fav])').forEach(c => {
-const selected = c.dataset.region === activeRegion;
-c.classList.toggle('active', selected);
-c.setAttribute('aria-pressed', String(selected));
-});
+activeRegion = getScope()==='capital' && activeRegion===region ? '전체' : region;
 }
+wrap.querySelectorAll('.region-chip').forEach(c => {
+const selected = c.dataset.fav ? activeFavOnly : !activeFavOnly && c.dataset.region===activeRegion;
+c.classList.toggle('active',selected);
+c.setAttribute('aria-pressed',String(selected));
+});
 applyFilters();
 });
 let isDragging = false;
@@ -1429,10 +1423,10 @@ groupDiffBadge = `<span class="group-diff-badge down">🔽${Math.abs(maxDown).to
 }
 const isFav = favSet.has(favKey(g));
 const fKey = favKey(g);
-const _showStar = !window._isShareRecipient || window._shareIncludeFavs;
+const _showStar = canFavorite();
 const _starHTML = _showStar
 ? `<button class="fav-star-btn${isFav?' active':''}"
-                data-fav-key="${htmlSafe(fKey)}"
+                data-fav-key="${htmlSafe(fKey)}" aria-pressed="${isFav}" aria-label="${isFav?'즐겨찾기 해제':'즐겨찾기 추가'}"
                 title="${isFav?'즐겨찾기 해제':'즐겨찾기 추가'}"
                 type="button">${isFav?'⭐':'☆'}</button>`
 : '';
@@ -1528,14 +1522,16 @@ const countEl = document.getElementById('resultCount');
 listBody.innerHTML = '';
 loadedCount = 0;
 const total = filteredGroups.length;
-const isFiltered = activeRegion !== '전체' || activeFavOnly || document.getElementById('searchInput').value.trim() !== '';
+const isFiltered = ['diff_up','diff_down'].includes(activeSort) || activeRegion !== '전체' || activeFavOnly || document.getElementById('searchInput').value.trim() !== '';
 if (countEl) {
 countEl.textContent = isFiltered
-? `${total.toLocaleString()}개 단지`
+? `${activeFavOnly?'즐겨찾기 ':''}${total.toLocaleString()}개 단지`
 : `전체 ${allGroups.length.toLocaleString()}개 단지`;
 }
 if (total === 0) {
-listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어 또는 지역 필터를 변경해보세요.</small></div>`;
+if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
+listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>즐겨찾기 필터를 끄고 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
+} else listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어, 지역 또는 정렬 조건을 변경해 보세요.</small></div>`;
 sentinel.style.display = 'none';
 return;
 }
@@ -1866,14 +1862,34 @@ hideSplash();
 initialData();
 }
 function favKey(g) { return `${g.지역}|${g.아파트}`; }
+function canFavorite(){
+return isAdmin() || !!window._isDeputy || !window._isShareRecipient || !!window._shareIncludeFavs;
+}
+function updateFavoriteCount(){
+const el=document.querySelector('#regionFilter .fav-count');
+if(!el)return;
+let count=0;
+if(favSet.size)for(const g of allGroups)if(favSet.has(favKey(g)))count++;
+el.textContent=count.toLocaleString('ko-KR');
+}
+function syncFavoriteAccess(){
+if(!allGroups.length || window._accessExpired)return;
+if(!!document.querySelector('#regionFilter .fav-chip')===canFavorite())return;
+loadFavorites();
+const regions=['전체',...new Set(allGroups.map(g=>g.시도).sort())];
+buildRegionChips(regions);
+applyFilters();
+}
 function loadFavorites() {
+if(!canFavorite()){favSet=new Set();return;}
 try {
 const raw = localStorage.getItem(FAV_KEY);
 favSet = new Set(raw ? JSON.parse(raw) : []);
 } catch { favSet = new Set(); }
 }
 function saveFavorites() {
-try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); } catch {}
+if(!canFavorite())return;
+try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
 }
 function loadRecentSearches() {
 try {
@@ -2662,7 +2678,7 @@ const result=await adminRequest('login',{pin});
 if(closed||!accessValid()){
 return;
 }
-grant=result;saveTabGrant();close();
+grant=result;saveTabGrant();close();syncFavoriteAccess();
 document.querySelector('.link-options')?.close();
 showAdminBadge();rebindShareBtn();
 if(!window._isShareRecipient)reclassifyToDirectVisit();
