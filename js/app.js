@@ -1,13 +1,24 @@
-const APP_VERSION = 'v14.6';
+const APP_VERSION = 'v14.7';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const originalScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
-let deputyView=null;
-const getScope = () => window._isDeputy
-? (originalScope()==='capital'?'capital':deputyView||'nationwide')
-: grant?.viewScope || originalScope();
+let sharedView='nationwide';
+const recipientScope=()=>originalScope()==='capital'?'capital':sharedView;
+const getScope=()=>grant?.viewScope || recipientScope();
+function generalViewStorage(){return isPWAInstalled()?localStorage:sessionStorage;}
+function restoreSharedView(){
+if(originalScope()!=='nationwide')return;
+try{
+if(window._isDeputy){
+if(localStorage.getItem(window._deputyViewKey)==='capital')sharedView='capital';
+}else{
+const pref=readSlot(generalViewStorage(),'apt-general-view:'+appDir);
+if(pref?.exp===window._shareExp && pref.view==='capital')sharedView='capital';
+}
+}catch{}
+}
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
 const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
@@ -99,7 +110,7 @@ grant=prior;
 }catch{if(!grant)try{sessionStorage.removeItem(adminTab);}catch{}}
 }
 function setAdmin(){
-const resetScope = getScope()!==originalScope();
+const resetScope = getScope()!==recipientScope();
 try{sessionStorage.removeItem(adminTab);}catch{}
 grant=null;
 if(!resetScope)syncFavoriteAccess();
@@ -414,8 +425,8 @@ window._shareExp = decoded.exp;
 window._isDeputy = isDeputy;
 if(isDeputy){
 window._deputyViewKey='apt-deputy-view:'+appDir+':'+decoded.exp+':'+originalScope();
-try{if(localStorage.getItem(window._deputyViewKey)==='capital')deputyView='capital';}catch{}
 }
+restoreSharedView();
 return true;
 }
 try {
@@ -561,20 +572,13 @@ if (!accessValid()) return;
 await restoreTabGrant();
 if (!accessValid()) return;
 if (window._isShareRecipient) {
-const scopeBadge = document.getElementById('shareScopeBadge');
-if (scopeBadge) {
-const showBadge = !window._isDeputy && !isAdmin() && getScope() !== 'capital';
-scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
-scopeBadge.hidden = !showBadge;
-}
 setInterval(accessValid, 1000);
 window.addEventListener('focus', accessValid);
 }
 const vEl = document.getElementById('splashVersion');
 if (vEl) vEl.textContent = APP_VERSION;
-if (isAdmin() || window._isDeputy) {
-requestAnimationFrame(showAdminBadge);
-}
+if(isAdmin())showAdminBadge();
+else showSharedScope();
 if (window._blockPWA) {
 document.querySelectorAll(
 'link[rel="manifest"], link[rel="apple-touch-icon"], ' +
@@ -2381,7 +2385,45 @@ const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
 const raw = atob(b64.padEnd(b64.length + (4 - b64.length % 4) % 4, '='));
 return Uint8Array.from(raw, c => c.charCodeAt(0));
 }
+function scopeButton(){
+return `<button type="button" class="scope-switch" role="switch" aria-label="수도권만 조회" aria-checked="${getScope()==='capital'}">
+        <span>전국</span><span>수도권</span>
+    </button>`;
+}
+function showSharedScope(){
+const header=document.querySelector('.sticky-header');
+if(!header || !window._isShareRecipient || isAdmin() || !accessValid() ||
+document.getElementById('sharedScopeRow'))return;
+const fixed=originalScope()==='capital';
+if(fixed && !window._isDeputy)return;
+const row=document.createElement('div');
+row.id='sharedScopeRow';
+if(fixed){
+row.innerHTML='<span class="scope-fixed">수도권 전용</span>';
+}else{
+row.innerHTML=scopeButton();
+const button=row.querySelector('button');
+button.onclick=()=>{
+if(button.disabled || !accessValid() || isAdmin() || !window._isShareRecipient ||
+originalScope()!=='nationwide')return;
+button.disabled=true;
+const view=getScope()==='capital'?'nationwide':'capital';
+try{
+if(window._isDeputy)localStorage.setItem(window._deputyViewKey,view);
+else generalViewStorage().setItem('apt-general-view:'+appDir,JSON.stringify({exp:window._shareExp,view}));
+location.reload();
+}catch{
+button.disabled=false;
+showToast('지역 설정을 저장하지 못했습니다.');
+}
+};
+}
+header.prepend(row);
+requestAnimationFrame(syncScrollPadding);
+}
 function showAdminBadge() {
+if(!isAdmin())return;
+document.getElementById('sharedScopeRow')?.remove();
 if (document.getElementById('adminBadge')) return;
 const stickyHeader = document.querySelector('.sticky-header');
 if (!stickyHeader) return;
@@ -2391,35 +2433,12 @@ bar.className = 'admin-bar';
 bar.innerHTML = `
         <span class="ab-crown">👑</span>
         <span class="ab-text">관리자 모드</span>
-        <button type="button" class="scope-switch" role="switch" aria-label="수도권만 조회" aria-checked="${getScope()==='capital'}">
-            <span>전국</span><span>수도권</span>
-        </button>
+        ${scopeButton()}
         <button type="button" class="ab-pw" aria-label="비밀번호 변경" title="비밀번호 변경">🔑</button>
         <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
     `;
 stickyHeader.prepend(bar);
 const toggle=bar.querySelector('.scope-switch');
-if(window._isDeputy){
-bar.id='deputyBadge';
-bar.querySelector('.ab-text').textContent='부관리자 모드';
-bar.querySelector('.ab-pw').remove();
-bar.querySelector('.ab-off').remove();
-if(originalScope()==='capital'){
-const label=document.createElement('span');
-label.textContent='수도권 전용';
-toggle.replaceWith(label);
-}else{
-toggle.onclick=()=>{
-if(!accessValid()||!window._isDeputy||originalScope()!=='nationwide')return;
-try{
-localStorage.setItem(window._deputyViewKey,getScope()==='capital'?'nationwide':'capital');
-location.reload();
-}catch{showToast('지역 설정을 저장하지 못했습니다.');}
-};
-}
-requestAnimationFrame(()=>{bar.classList.add('visible');syncScrollPadding();});
-return;
-}
 toggle.onclick=async()=>{
 toggle.disabled=true;
 if(!await checkAdmin())return;
@@ -2466,11 +2485,9 @@ syncScrollPadding();
 function hideAdminBadge() {
 const b = document.getElementById('adminBadge');
 if (!b) return;
-b.classList.remove('visible');
-setTimeout(() => {
 b.remove();
+showSharedScope();
 syncScrollPadding();
-}, 260);
 }
 function rebindShareBtn() {
 document.getElementById('shareModal')?.classList.remove('open');
