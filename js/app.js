@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.4';
+const APP_VERSION = 'v14.5';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -228,7 +228,7 @@ if(!data?.allowPwa||data.exp<=Date.now())return;
 const url=appLink(token);
 const banner=document.createElement('aside');
 banner.className='invite-help';
-banner.innerHTML='<strong>설치한 앱에서 이용하기</strong><p>앱이 열리지 않으면 링크를 복사해 홈 화면 앱의 만료 화면에 붙여넣으세요.</p><div><button type="button">링크 복사</button><button type="button">닫기</button></div>';
+banner.innerHTML='<strong>설치한 앱에서 이용하기</strong><p>앱이 열리지 않으면 링크를 복사해 홈 화면 앱을 다시 열어 주세요. 자동 갱신이 안 되면 ‘복사한 링크로 자동 갱신’을 누르세요.</p><div><button type="button">링크 복사</button><button type="button">닫기</button></div>';
 const row=banner.querySelector('div');
 const [copy,close]=row.querySelectorAll('button');
 if(/Android/i.test(navigator.userAgent)&&location.protocol==='https:'){
@@ -252,27 +252,74 @@ field.focus();field.select();copy.textContent='직접 복사';
 close.onclick=()=>banner.remove();
 document.body.prepend(banner);
 }
+function renewalEligible(){
+try{
+return isPWAInstalled() && window._accessExpired && !window._isDeputy && !isAdmin()
+&& !(readSlot(sessionStorage,adminTab)?.until>Date.now())
+&& expiredOrdinary(readSlot(localStorage,installSlot));
+}catch{return false;}
+}
 function addRenewalForm(container){
-if(!isPWAInstalled())return;
-try{if(!expiredOrdinary(readSlot(localStorage,installSlot)))return;}catch{return;}
+if(!renewalEligible())return;
+container.querySelector('.sep-desc').textContent='새 일반 공유 링크를 복사한 뒤 앱을 다시 열어 주세요.';
+container.querySelector('.sep-sub').textContent='클립보드 읽기가 허용되면 자동으로 갱신합니다.';
 const form=document.createElement('form');
 form.className='invite-renew';
-form.innerHTML='<label>새 일반 공유 링크<input type="text" inputmode="url" autocomplete="off" placeholder="카카오톡에서 복사한 링크 붙여넣기"></label><button type="submit">이용 기간과 권한 갱신</button><p role="status"></p>';
-form.onsubmit=e=>{
-e.preventDefault();
-const message=form.querySelector('p');
+form.innerHTML=`
+        <button type="button">복사한 링크로 자동 갱신</button>
+        <p role="status" aria-live="polite"></p>
+        <label>또는 직접 입력<input type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="새 일반 공유 링크 붙여넣기"></label>
+        <button type="submit">이용 기간과 권한 갱신</button>`;
+const button=form.querySelector('button'),field=form.querySelector('input'),message=form.querySelector('p');
+let reading=false,leaving=false;
+const active=()=>form.isConnected && !leaving && renewalEligible();
+function apply(value){
+if(!active())return;
 try{
-const input=form.querySelector('input').value.trim();
-const u=new URL(input);
-if(u.origin!==location.origin || ![appDir,appDir+'index.html'].includes(u.pathname))throw Error();
+const raw=value.trim();
+if(raw.length>8192 || /\s/.test(raw))throw Error();
+const u=new URL(raw);
+if(u.origin!==location.origin || u.username || u.password ||
+![appDir,appDir+'index.html'].includes(u.pathname) ||
+u.searchParams.getAll(SHARE_PARAM).length!==1)throw Error();
 const token=u.searchParams.get(SHARE_PARAM);
 const data=ordinaryProfile({t:token});
-if(!data||data.exp<=Date.now())throw Error();
+if(!data || data.exp<=Date.now())throw Error();
 if(!data.allowPwa){message.textContent='앱 설치가 허용된 링크를 받아 주세요.';return;}
 location.replace(appLink(token));
-}catch{message.textContent='사용 가능한 새 일반 공유 링크를 붙여넣어 주세요.';}
-};
+leaving=true;
+}catch{message.textContent='유효한 새 일반 공유 링크를 복사하거나 직접 입력해 주세요.';}
+}
+async function readLink(auto){
+if(reading || !active() || document.hidden || !document.hasFocus() || (auto && field.value))return;
+reading=true;
+try{
+if(auto){
+const permission=await navigator.permissions.query({name:'clipboard-read'});
+if(permission.state!=='granted' || !active() || document.hidden || !document.hasFocus() || field.value)return;
+}
+button.disabled=true;
+const text=await navigator.clipboard.readText();
+if(!document.hidden && (!auto || !field.value))apply(text);
+}catch{
+if(!auto)message.textContent='클립보드를 읽을 수 없습니다. 아래에 링크를 직접 붙여넣어 주세요.';
+}finally{reading=false;button.disabled=false;}
+}
+button.onclick=()=>readLink(false);
+form.onsubmit=e=>{e.preventDefault();apply(field.value);};
 container.append(form);
+let attempted=false;
+function resume(){
+if(document.hidden){attempted=false;return;}
+if(!attempted && document.hasFocus()){
+attempted=true;
+void readLink(true);
+}
+}
+document.addEventListener('visibilitychange',resume);
+window.addEventListener('focus',resume);
+window.addEventListener('pageshow',resume);
+resume();
 }
 function checkShareLink() {
 const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
@@ -407,6 +454,11 @@ render();
 }
 }
 const _shareValid = checkShareLink();
+function checkExpiredOnReturn(){
+if(!document.hidden && isPWAInstalled() && !window._accessExpired && !isAdmin())accessValid();
+}
+document.addEventListener('visibilitychange',checkExpiredOnReturn);
+window.addEventListener('pageshow',checkExpiredOnReturn);
 function accessValid() {
 if (!_shareValid || window._accessExpired) return false;
 if (window._isShareRecipient && !window._isDeputy && Date.now() >= window._shareExp) {
