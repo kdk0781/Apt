@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.1';
+const APP_VERSION = 'v14.2';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -76,7 +76,25 @@ return {id,version,record:stored,until:Date.now()+1800000};
 window.addEventListener('storage',e=>{
 if(grant&&(!e.key||e.key===pinSlot||e.key===deviceSlot))revokeAdmin();
 });
+function saveTabGrant(){
+try{
+sessionStorage.setItem(adminTab,JSON.stringify(grant));
+}catch{}
+}
+async function restoreTabGrant(){
+let prior;
+try{
+prior=readSlot(sessionStorage,adminTab);
+if(!prior||grant||window._isDeputy||!accessValid())return;
+if(prior.until<=Date.now() || !Number.isFinite(prior.until) || prior.until>Date.now()+1800000 ||
+prior.record!==localStorage.getItem(pinSlot)||!prior.record||
+prior.id!==await deviceId()||prior.version!==await readPolicy(prior.id))throw Error();
+if(grant||!accessValid()||prior.until<=Date.now()||readSlot(sessionStorage,adminTab)?.until!==prior.until)return;
+grant=prior;showAdminBadge();rebindShareBtn();
+}catch{if(!grant)try{sessionStorage.removeItem(adminTab);}catch{}}
+}
 function setAdmin(){
+try{sessionStorage.removeItem(adminTab);}catch{}
 grant=null;
 document.getElementById('changePinModal')?.remove();
 document.getElementById('pushAdminPanel')?.remove();
@@ -135,67 +153,56 @@ const bytes = Array.from(atob(b64), c => c.charCodeAt(0));
 const dec = bytes.map((b, i) => b ^ key.charCodeAt(i % key.length));
 return JSON.parse(new TextDecoder().decode(new Uint8Array(dec)));
 }
+const appDir=new URL('./',location.href).pathname;
+const installSlot='_shr_install:'+appDir;
+const pendingSlot='_apt_candidate:'+appDir;
+const adminTab=deviceSlot+':active';
+const tabSlot='_apt_profile:'+appDir;
+const readSlot=(store,key)=>JSON.parse(store.getItem(key)||'null');
+function pinInstallation(profile){
+if(localStorage.getItem(installSlot)===null)
+localStorage.setItem(installSlot,JSON.stringify(profile));
+localStorage.removeItem(pendingSlot);
+}
+function rememberProfile(profile,installable){
+try{
+sessionStorage.setItem(tabSlot,JSON.stringify(profile));
+if(isPWAInstalled())pinInstallation(profile);
+else if(installable){
+if(!localStorage.getItem(installSlot))localStorage.setItem(pendingSlot,JSON.stringify(profile));
+window.addEventListener('appinstalled',()=>{try{pinInstallation(profile);}catch{}},{once:true});
+}
+}catch{}
+}
 function checkShareLink() {
-const SS_TOKEN = '_shr_t';
-const SS_URL = '_shr_u';
-const SS_BLOCKED = '_shr_blocked';
-const LS_BACKUP = '_shr_ls';
-const LS_EXP_FLAG = '_shr_exp';
-try {
-if (localStorage.getItem(LS_EXP_FLAG)) {
-const freshToken = new URLSearchParams(location.search).get(SHARE_PARAM);
-const isSharSess = !!sessionStorage.getItem('_shr_sess_alive')
-|| !!sessionStorage.getItem(SS_BLOCKED)
-|| !!sessionStorage.getItem(SS_TOKEN);
-if (!freshToken && isSharSess) {
-showExpiredAndBlock();
-return false;
+const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
+const standalone=isPWAInstalled();
+let saved,tab,candidate,adminActive=false;
+try{
+saved=readSlot(localStorage,installSlot);
+tab=readSlot(sessionStorage,tabSlot);
+adminActive=readSlot(sessionStorage,adminTab)?.until>Date.now();
+if(!tab && sessionStorage.getItem('_shr_t'))
+tab={t:sessionStorage.getItem('_shr_t'),u:sessionStorage.getItem('_shr_u')};
+if(standalone&&!saved)candidate=readSlot(localStorage,pendingSlot);
+if(!standalone&&!incoming&&!tab&&sessionStorage.getItem('_shr_blocked')){
+showExpiredAndBlock();return false;
 }
+}catch{
+if(standalone){showExpiredAndBlock();return false;}
 }
-} catch (_) {}
-try {
-if (sessionStorage.getItem(SS_BLOCKED) && !new URLSearchParams(location.search).has(SHARE_PARAM)) {
-showExpiredAndBlock();
-return false;
+let profile=standalone ? saved||candidate||tab : (tab?.t||adminActive?tab:null);
+if(profile?.blocked || (profile&&!profile.direct&&!profile.t)){
+showExpiredAndBlock();return false;
 }
-} catch (_) {}
-if (isPWAInstalled() && !isAdmin()) {
-try {
-const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
-if (saved?.blocked) { showExpiredAndBlock(); return false; }
-} catch (_) {}
+const fromUrl=!profile && !!incoming;
+const token=profile?.t || (fromUrl?incoming:null);
+if(incoming&&!fromUrl)history.replaceState(null,'',location.pathname);
+if(!token){
+rememberProfile({direct:true},true);
+return true;
 }
-let token = null;
-let origUrl = null;
-let fromUrl = false;
-const urlToken = new URLSearchParams(location.search).get(SHARE_PARAM);
-if (urlToken) {
-token = urlToken;
-origUrl = location.href;
-fromUrl = true;
-} else {
-try {
-token = sessionStorage.getItem(SS_TOKEN);
-origUrl = sessionStorage.getItem(SS_URL);
-} catch (_) {}
-if (!token) {
-try {
-const isSameSess = !!sessionStorage.getItem('_shr_sess_alive');
-if (isSameSess) {
-const ls = JSON.parse(localStorage.getItem(LS_BACKUP) || 'null');
-if (ls && ls.t) { token = ls.t; origUrl = ls.u; }
-}
-} catch (_) {}
-}
-}
-if (!token && isPWAInstalled() && !isAdmin()) {
-try {
-const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
-if (saved?.blocked) { showExpiredAndBlock(); return false; }
-if (saved?.t) { token = saved.t; origUrl = saved.u; }
-} catch (_) {}
-}
-if (!token) return true;
+const origUrl=fromUrl?location.href:profile.u;
 let isValid = false;
 let decoded = null;
 try {
@@ -207,28 +214,13 @@ if (isValid) {
 if (fromUrl && !decoded.allowPwa) {
 try { history.replaceState(null, '', location.pathname); } catch (_) {}
 }
-try {
-sessionStorage.removeItem(SS_BLOCKED);
-sessionStorage.setItem(SS_TOKEN, token);
-sessionStorage.setItem(SS_URL, origUrl);
-sessionStorage.setItem('_shr_sess_alive', '1');
-} catch (_) {}
-try {
-localStorage.removeItem(LS_EXP_FLAG);
-localStorage.setItem(LS_BACKUP, JSON.stringify({ t: token, u: origUrl }));
-} catch (_) {}
+try{sessionStorage.removeItem('_shr_blocked');}catch{}
 const allowPwa = !!decoded.allowPwa;
 const isDeputy = !!decoded.deputy;
-const installKey = '_shr_install:' + new URL('./', location.href).pathname;
-if (allowPwa) {
-try { localStorage.setItem(installKey, JSON.stringify({t:token,u:origUrl})); } catch (_) {}
+if(standalone && (!allowPwa || (decoded.destroyOnInstall && !isDeputy))){
+showExpiredAndBlock();return false;
 }
-const destroyOnInstall = !!decoded.destroyOnInstall;
-if (destroyOnInstall && isPWAInstalled()) {
-try { localStorage.setItem(installKey, JSON.stringify({blocked:true})); } catch (_) {}
-showExpiredAndBlock();
-return false;
-}
+rememberProfile({t:token,u:origUrl},allowPwa);
 if (!allowPwa) {
 window.addEventListener('beforeinstallprompt', e => {
 e.preventDefault();
@@ -241,24 +233,6 @@ e.preventDefault();
 window._deferredInstallPrompt = e;
 });
 }
-if (destroyOnInstall) {
-window.addEventListener('appinstalled', () => {
-try {
-sessionStorage.removeItem('_shr_t');
-sessionStorage.removeItem('_shr_u');
-sessionStorage.setItem('_shr_blocked', '1');
-localStorage.removeItem('_shr_ls');
-localStorage.setItem('_shr_exp', '1');
-localStorage.setItem(installKey, JSON.stringify({blocked:true}));
-} catch (_) {}
-if ('serviceWorker' in navigator) {
-navigator.serviceWorker.getRegistrations()
-.then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
-.catch(() => {});
-}
-showExpiredAndBlock();
-});
-}
 window._shareScope = decoded.scope === 'capital' ? 'capital' : 'nationwide';
 window._shareOrigUrl = origUrl;
 window._isShareRecipient = true;
@@ -266,7 +240,6 @@ window._shareIncludeFavs = !!decoded.includeFavs;
 window._shareAllowPwa = allowPwa;
 window._shareExp = decoded.exp;
 window._isDeputy = isDeputy;
-window._destroyOnInstall = destroyOnInstall;
 return true;
 }
 try {
@@ -276,11 +249,7 @@ const _rnd = Math.random().toString(36).slice(2, 10)
 history.replaceState(null, '', _dir + '#' + _rnd);
 } catch (_) {}
 try {
-sessionStorage.removeItem(SS_TOKEN);
-sessionStorage.removeItem(SS_URL);
-sessionStorage.setItem(SS_BLOCKED, '1');
-localStorage.removeItem(LS_BACKUP);
-localStorage.setItem(LS_EXP_FLAG, '1');
+sessionStorage.setItem('_shr_blocked','1');
 } catch (_) {}
 showExpiredAndBlock();
 return false;
@@ -427,11 +396,6 @@ document.querySelectorAll(
 'meta[name="apple-mobile-web-app-capable"], ' +
 'meta[name="mobile-web-app-capable"]'
 ).forEach(el => el.remove());
-if ('serviceWorker' in navigator) {
-navigator.serviceWorker.getRegistrations()
-.then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
-.catch(() => {});
-}
 }
 const _isShared = !!window._isShareRecipient;
 const _allowPwaRcv = !!window._shareAllowPwa;
@@ -660,6 +624,7 @@ behavior: 'instant'
 setupScrollObserver();
 setupScrollTopBtn();
 setupShareBtn();
+void restoreTabGrant();
 loadFavorites();
 const _isShareRecv = !!window._isShareRecipient;
 if (_isShareRecv) {
@@ -1572,7 +1537,7 @@ scope, exp,
 includeFavs: _deputy ? true : _inclFav,
 allowPwa: _deputy ? true : _allowPwa,
 deputy: _deputy,
-destroyOnInstall: _deputy,
+destroyOnInstall: false,
 };
 const token = shareEncrypt(tokenPayload);
 const finalUrl = makeShareUrl(token);
@@ -2231,11 +2196,23 @@ bar.innerHTML = `
         <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
     `;
 stickyHeader.prepend(bar);
+if(isPWAInstalled() && window._isShareRecipient){
+const reset=document.createElement('button');
+reset.className='ab-off';reset.textContent='기본 설치 복원';
+reset.onclick=async()=>{
+if(!confirm('이 기기의 공유 설정을 제거하고 기본 주소 설치 상태로 복원할까요?')||!await checkAdmin())return;
+localStorage.setItem(installSlot,JSON.stringify({direct:true}));
+localStorage.removeItem(pendingSlot);
+for(const k of [tabSlot,'_shr_t','_shr_u','_shr_blocked','_shr_sess_alive'])sessionStorage.removeItem(k);
+location.replace(appDir);
+};
+bar.insertBefore(reset,bar.querySelector('.ab-off'));
+}
 bar.querySelector('.ab-pw').addEventListener('click', (e) => {
 e.stopPropagation();
 showChangePinModal();
 });
-bar.querySelector('.ab-off').addEventListener('click', (e) => {
+bar.querySelector('[aria-label="관리자 모드 해제"]').addEventListener('click', (e) => {
 e.stopPropagation();
 if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
 setAdmin();
@@ -2463,7 +2440,7 @@ const result=await adminRequest('login',{pin});
 if(closed||!accessValid()){
 return;
 }
-grant=result;close();
+grant=result;saveTabGrant();close();
 document.querySelector('.link-options')?.close();
 showAdminBadge();rebindShareBtn();
 if(!window._isShareRecipient)reclassifyToDirectVisit();
@@ -2552,7 +2529,7 @@ btn.disabled=true;
 try{
 const result=await adminRequest('change',{pin:cur,next:nw});
 if(old!==grant){return;}
-grant=result;close();showToast('이 기기의 비밀번호를 변경했습니다.');
+grant=result;saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
 }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
 finally{btn.disabled=false;}
 };

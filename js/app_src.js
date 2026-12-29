@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.1
+/* 아파트 시세표 v14.2
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.1';
+const APP_VERSION = 'v14.2';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -85,7 +85,25 @@ async function adminRequest(op,{pin,next}={}){
 window.addEventListener('storage',e=>{
     if(grant&&(!e.key||e.key===pinSlot||e.key===deviceSlot))revokeAdmin();
 });
+function saveTabGrant(){
+    try{
+        sessionStorage.setItem(adminTab,JSON.stringify(grant));
+    }catch{}
+}
+async function restoreTabGrant(){
+    let prior;
+    try{
+        prior=readSlot(sessionStorage,adminTab);
+        if(!prior||grant||window._isDeputy||!accessValid())return;
+        if(prior.until<=Date.now() || !Number.isFinite(prior.until) || prior.until>Date.now()+1800000 ||
+           prior.record!==localStorage.getItem(pinSlot)||!prior.record||
+           prior.id!==await deviceId()||prior.version!==await readPolicy(prior.id))throw Error();
+        if(grant||!accessValid()||prior.until<=Date.now()||readSlot(sessionStorage,adminTab)?.until!==prior.until)return;
+        grant=prior;showAdminBadge();rebindShareBtn();
+    }catch{if(!grant)try{sessionStorage.removeItem(adminTab);}catch{}}
+}
 function setAdmin(){
+    try{sessionStorage.removeItem(adminTab);}catch{}
     grant=null;
     document.getElementById('changePinModal')?.remove();
     document.getElementById('pushAdminPanel')?.remove();
@@ -195,110 +213,59 @@ function shareDecrypt(token) {
     return JSON.parse(new TextDecoder().decode(new Uint8Array(dec)));
 }
 
-/* ════════════════════════════════════════════
-   임시 공유 링크 검증 (DOMContentLoaded 이전 실행)
-   ────────────────────────────────────────────
-   URL ?share=TOKEN 파라미터를 확인하고
-   만료된 경우 만료 페이지를 즉시 표시합니다.
-   유효한 경우 앱을 정상 실행합니다.
-   TOKEN = btoa(JSON.stringify({ exp: 만료_ms }))
-════════════════════════════════════════════ */
-/* ════════════════════════════════════════════
-   임시 공유 링크 검증 (DOMContentLoaded 이전 실행)
-   ────────────────────────────────────────────
-   sessionStorage 키
-     _shr_t       : 암호화 토큰
-     _shr_u       : 원본 URL (공유 버튼 패스스루용)
-     _shr_blocked : 만료 차단 플래그
-                    (탭이 열려있는 동안 새로고침해도 만료 페이지 유지)
-
-   ① 차단 플래그 있음   → 즉시 만료 페이지
-   ② URL에 유효 토큰   → URL 정리 + sessionStorage 저장 → 앱 실행
-   ③ URL에 만료 토큰   → URL 정리 하지 않음 (새로고침해도 동일 URL)
-                          + 차단 플래그 설정 → 만료 페이지
-   ④ sessionStorage 토큰 만료 → 차단 플래그 설정 → 만료 페이지
-   ⑤ 토큰 없음         → 정상 앱 실행
-════════════════════════════════════════════ */
+// Separate the installed app's original profile from link previews in browser tabs.
+const appDir=new URL('./',location.href).pathname;
+const installSlot='_shr_install:'+appDir;
+const pendingSlot='_apt_candidate:'+appDir;
+const adminTab=deviceSlot+':active';
+const tabSlot='_apt_profile:'+appDir;
+const readSlot=(store,key)=>JSON.parse(store.getItem(key)||'null');
+function pinInstallation(profile){
+    if(localStorage.getItem(installSlot)===null)
+        localStorage.setItem(installSlot,JSON.stringify(profile));
+    localStorage.removeItem(pendingSlot);
+}
+function rememberProfile(profile,installable){
+    try{
+        sessionStorage.setItem(tabSlot,JSON.stringify(profile));
+        if(isPWAInstalled())pinInstallation(profile);
+        else if(installable){
+            // Fallback for browsers without an appinstalled event.
+            if(!localStorage.getItem(installSlot))localStorage.setItem(pendingSlot,JSON.stringify(profile));
+            window.addEventListener('appinstalled',()=>{try{pinInstallation(profile);}catch{}},{once:true});
+        }
+    }catch{}
+}
 function checkShareLink() {
-    const SS_TOKEN   = '_shr_t';
-    const SS_URL     = '_shr_u';
-    const SS_BLOCKED = '_shr_blocked';
-    const LS_BACKUP  = '_shr_ls';      // localStorage 이중 백업 키
-    const LS_EXP_FLAG = '_shr_exp';    // 만료 확정 플래그 (localStorage)
-
-    /* ── ① 만료 확정 플래그 확인 (localStorage 기반) ──
-       단, 현재 탭이 공유 세션(_shr_sess_alive)일 때만 적용.
-       오너가 같은 브라우저에서 일반 접속 시 영향받지 않음 */
-    try {
-        if (localStorage.getItem(LS_EXP_FLAG)) {
-            const freshToken  = new URLSearchParams(location.search).get(SHARE_PARAM);
-            const isSharSess  = !!sessionStorage.getItem('_shr_sess_alive')
-                             || !!sessionStorage.getItem(SS_BLOCKED)
-                             || !!sessionStorage.getItem(SS_TOKEN);
-            if (!freshToken && isSharSess) {
-                showExpiredAndBlock();
-                return false;
-            }
-            /* 공유 세션 아니면 만료 플래그 무시 (오너 일반 접속) */
+    const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
+    const standalone=isPWAInstalled();
+    let saved,tab,candidate,adminActive=false;
+    try{
+        saved=readSlot(localStorage,installSlot);
+        tab=readSlot(sessionStorage,tabSlot);
+        adminActive=readSlot(sessionStorage,adminTab)?.until>Date.now();
+        if(!tab && sessionStorage.getItem('_shr_t'))
+            tab={t:sessionStorage.getItem('_shr_t'),u:sessionStorage.getItem('_shr_u')};
+        if(standalone&&!saved)candidate=readSlot(localStorage,pendingSlot);
+        if(!standalone&&!incoming&&!tab&&sessionStorage.getItem('_shr_blocked')){
+            showExpiredAndBlock();return false;
         }
-    } catch (_) {}
-
-    /* ── ② sessionStorage 차단 플래그 ── */
-    try {
-        if (sessionStorage.getItem(SS_BLOCKED) && !new URLSearchParams(location.search).has(SHARE_PARAM)) {
-            showExpiredAndBlock();
-            return false;
-        }
-    } catch (_) {}
-
-    if (isPWAInstalled() && !isAdmin()) {
-        try {
-            const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
-            if (saved?.blocked) { showExpiredAndBlock(); return false; }
-        } catch (_) {}
+    }catch{
+        if(standalone){showExpiredAndBlock();return false;}
     }
-    let token   = null;
-    let origUrl = null;
-    let fromUrl = false;
-
-    /* ── ③ URL 파라미터 확인 ── */
-    const urlToken = new URLSearchParams(location.search).get(SHARE_PARAM);
-    if (urlToken) {
-        token   = urlToken;
-        origUrl = location.href;
-        fromUrl = true;
-    } else {
-        /* ── ④ sessionStorage 복원 → 없으면 localStorage 백업 ── */
-        try {
-            token   = sessionStorage.getItem(SS_TOKEN);
-            origUrl = sessionStorage.getItem(SS_URL);
-        } catch (_) {}
-
-        /* sessionStorage 소실 시에만 localStorage 백업 복원
-           (단, 같은 탭의 hard-refresh인 경우만 신뢰
-            탭 닫고 재접속 시 sessionStorage 없음 → LS 백업도 무시 → 오너 모드) */
-        if (!token) {
-            try {
-                /* 탭이 새로 열린 경우인지 판단: sessionStorage에 플래그 없으면 새 세션 */
-                const isSameSess = !!sessionStorage.getItem('_shr_sess_alive');
-                if (isSameSess) {
-                    const ls = JSON.parse(localStorage.getItem(LS_BACKUP) || 'null');
-                    if (ls && ls.t) { token = ls.t; origUrl = ls.u; }
-                }
-            } catch (_) {}
-        }
+    // Never adopt a different invitation while a pinned profile exists.
+    let profile=standalone ? saved||candidate||tab : (tab?.t||adminActive?tab:null);
+    if(profile?.blocked || (profile&&!profile.direct&&!profile.t)){
+        showExpiredAndBlock();return false;
     }
-
-    // Installed shared PWA restores the grant, including its region and expiry.
-    if (!token && isPWAInstalled() && !isAdmin()) {
-        try {
-            const saved = JSON.parse(localStorage.getItem('_shr_install:' + new URL('./', location.href).pathname) || 'null');
-            if (saved?.blocked) { showExpiredAndBlock(); return false; }
-            if (saved?.t) { token = saved.t; origUrl = saved.u; }
-        } catch (_) {}
+    const fromUrl=!profile && !!incoming;
+    const token=profile?.t || (fromUrl?incoming:null);
+    if(incoming&&!fromUrl)history.replaceState(null,'',location.pathname);
+    if(!token){
+        rememberProfile({direct:true},true);
+        return true;
     }
-    if (!token) return true; // 공유 링크 아님 → 정상 실행
-
+    const origUrl=fromUrl?location.href:profile.u;
     /* ── ⑤ XOR 복호화 + 만료 검증 ── */
     let isValid = false;
     let decoded = null;
@@ -315,35 +282,13 @@ function checkShareLink() {
         if (fromUrl && !decoded.allowPwa) {
             try { history.replaceState(null, '', location.pathname); } catch (_) {}
         }
-        /* sessionStorage + localStorage 이중 저장 */
-        try {
-            sessionStorage.removeItem(SS_BLOCKED);
-            sessionStorage.setItem(SS_TOKEN, token);
-            sessionStorage.setItem(SS_URL,   origUrl);
-            sessionStorage.setItem('_shr_sess_alive', '1'); /* 탭 생존 확인 플래그 */
-        } catch (_) {}
-        try {
-            localStorage.removeItem(LS_EXP_FLAG);
-            localStorage.setItem(LS_BACKUP, JSON.stringify({ t: token, u: origUrl }));
-        } catch (_) {}
-
-        /* PWA 설치 권한: 토큰의 allowPwa 플래그 (관리자가 생성 시 결정)
-           true  → 수신자가 홈화면 설치 가능 + 최초 접속 시 안내 카드 표시
-           false → 기존 동작 (manifest/apple 메타 제거 + 설치 프롬프트 차단) */
+        try{sessionStorage.removeItem('_shr_blocked');}catch{}
         const allowPwa         = !!decoded.allowPwa;
         const isDeputy         = !!decoded.deputy;           /* 부관리자 권한 부여된 링크 */
-        const installKey = '_shr_install:' + new URL('./', location.href).pathname;
-        if (allowPwa) {
-            // Safari has no appinstalled event; remember the grant before installation.
-            try { localStorage.setItem(installKey, JSON.stringify({t:token,u:origUrl})); } catch (_) {}
+        if(standalone && (!allowPwa || (decoded.destroyOnInstall && !isDeputy))){
+            showExpiredAndBlock();return false;
         }
-        const destroyOnInstall = !!decoded.destroyOnInstall; /* PWA 설치 시 즉시 파기 */
-        if (destroyOnInstall && isPWAInstalled()) {
-            try { localStorage.setItem(installKey, JSON.stringify({blocked:true})); } catch (_) {}
-            showExpiredAndBlock();
-            return false;
-        }
-
+        rememberProfile({t:token,u:origUrl},allowPwa);
         if (!allowPwa) {
             window.addEventListener('beforeinstallprompt', e => {
                 e.preventDefault();
@@ -358,33 +303,6 @@ function checkShareLink() {
             });
         }
 
-        /* PWA 설치 완료 시 즉시 파기 (부관리자 링크에서 destroyOnInstall=true인 경우)
-           appinstalled 이벤트는 사용자가 "홈 화면에 추가"를 최종 수락했을 때 발생.
-           이 순간 해당 공유 세션을 즉시 만료 처리.
-           standalone 창과 탭이 별도로 뜨므로, 탭의 만료 확정 플래그만 세우면
-           다음 접속부터 자동 차단됨 (PWA에서 새로 열 때도 동일 만료 페이지) */
-        if (destroyOnInstall) {
-            window.addEventListener('appinstalled', () => {
-                try {
-                    sessionStorage.removeItem('_shr_t');
-                    sessionStorage.removeItem('_shr_u');
-                    sessionStorage.setItem('_shr_blocked', '1');
-                    localStorage.removeItem('_shr_ls');
-                    localStorage.setItem('_shr_exp', '1'); /* 만료 확정 플래그 */
-                    localStorage.setItem(installKey, JSON.stringify({blocked:true}));
-                } catch (_) {}
-                /* SW 해제: 설치된 PWA가 향후 CSV를 계속 받는 것을 차단
-                   (부관리자 링크의 목적은 임시 열람이므로 영구 설치 방지) */
-                if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.getRegistrations()
-                        .then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
-                        .catch(() => {});
-                }
-                /* 현재 탭도 만료 페이지로 전환 */
-                showExpiredAndBlock();
-            });
-        }
-
         window._shareScope        = decoded.scope === 'capital' ? 'capital' : 'nationwide';
         window._shareOrigUrl      = origUrl;
         window._isShareRecipient  = true;
@@ -392,7 +310,7 @@ function checkShareLink() {
         window._shareAllowPwa     = allowPwa;
         window._shareExp          = decoded.exp;
         window._isDeputy          = isDeputy;
-        window._destroyOnInstall  = destroyOnInstall;
+
         return true;
     }
 
@@ -405,13 +323,7 @@ function checkShareLink() {
         history.replaceState(null, '', _dir + '#' + _rnd);
     } catch (_) {}
     try {
-        /* sessionStorage 차단 */
-        sessionStorage.removeItem(SS_TOKEN);
-        sessionStorage.removeItem(SS_URL);
-        sessionStorage.setItem(SS_BLOCKED, '1');
-        /* localStorage 백업 삭제 + 만료 확정 플래그 */
-        localStorage.removeItem(LS_BACKUP);
-        localStorage.setItem(LS_EXP_FLAG, '1');
+        sessionStorage.setItem('_shr_blocked','1');
     } catch (_) {}
 
     showExpiredAndBlock();
@@ -623,18 +535,13 @@ document.addEventListener('DOMContentLoaded', () => {
             'meta[name="apple-mobile-web-app-capable"], ' +
             'meta[name="mobile-web-app-capable"]'
         ).forEach(el => el.remove());
-        /* 이미 등록된 SW도 해제 */
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations()
-                .then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
-                .catch(() => {});
-        }
+        // This tab cannot install. Keep the installed app's service worker intact.
     }
 
     /* ── SW 등록 정책 ──
        오너                     → 등록 (CSV 업데이트 푸시/배너)
        공유 수신자 + PWA 허용  → 등록 (설치 가능 + CSV 업데이트 배너)
-       공유 수신자 + PWA 차단  → 등록 하지 않음 (위에서 이미 unregister) */
+       공유 수신자 + PWA 차단  → 등록 하지 않음 */
     const _isShared    = !!window._isShareRecipient;
     const _allowPwaRcv = !!window._shareAllowPwa;
     const _shouldRegSW = !_isShared || _allowPwaRcv;
@@ -913,7 +820,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setupScrollObserver();
     setupScrollTopBtn(); /* 맨위로 버튼 초기화 */
-    setupShareBtn();     /* 공유 버튼 초기화 */
+    setupShareBtn();
+    void restoreTabGrant();
 
     /* ── 즐겨찾기 초기화 ── */
     loadFavorites();
@@ -2100,7 +2008,7 @@ function setupShareBtn() {
             includeFavs:      _deputy ? true : _inclFav,   /* 부관리자는 모든 기능 기본 활성 */
             allowPwa:          _deputy ? true : _allowPwa,
             deputy:            _deputy,
-            destroyOnInstall:  _deputy,                     /* 부관리자 링크: PWA 설치 시 즉시 파기 */
+            destroyOnInstall: false,
         };
         const token = shareEncrypt(tokenPayload);
 
@@ -2972,6 +2880,18 @@ function showAdminBadge() {
         <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
     `;
     stickyHeader.prepend(bar);
+    if(isPWAInstalled() && window._isShareRecipient){
+        const reset=document.createElement('button');
+        reset.className='ab-off';reset.textContent='기본 설치 복원';
+        reset.onclick=async()=>{
+            if(!confirm('이 기기의 공유 설정을 제거하고 기본 주소 설치 상태로 복원할까요?')||!await checkAdmin())return;
+            localStorage.setItem(installSlot,JSON.stringify({direct:true}));
+            localStorage.removeItem(pendingSlot);
+            for(const k of [tabSlot,'_shr_t','_shr_u','_shr_blocked','_shr_sess_alive'])sessionStorage.removeItem(k);
+            location.replace(appDir);
+        };
+        bar.insertBefore(reset,bar.querySelector('.ab-off'));
+    }
 
     /* 비밀번호 변경 버튼 */
     bar.querySelector('.ab-pw').addEventListener('click', (e) => {
@@ -2980,7 +2900,7 @@ function showAdminBadge() {
     });
 
     /* 해제 버튼: 즉시 해제 + 공유 버튼 재바인딩 (새로고침 불필요) */
-    bar.querySelector('.ab-off').addEventListener('click', (e) => {
+    bar.querySelector('[aria-label="관리자 모드 해제"]').addEventListener('click', (e) => {
         e.stopPropagation();
         if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
         setAdmin();
@@ -3262,7 +3182,7 @@ function showAdminPinModal() {
             if(closed||!accessValid()){
                 return;
             }
-            grant=result;close();
+            grant=result;saveTabGrant();close();
             document.querySelector('.link-options')?.close();
             showAdminBadge();rebindShareBtn();
             if(!window._isShareRecipient)reclassifyToDirectVisit();
@@ -3370,7 +3290,7 @@ function showChangePinModal() {
         try{
             const result=await adminRequest('change',{pin:cur,next:nw});
             if(old!==grant){return;}
-            grant=result;close();showToast('이 기기의 비밀번호를 변경했습니다.');
+            grant=result;saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
         }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
         finally{btn.disabled=false;}
     };
