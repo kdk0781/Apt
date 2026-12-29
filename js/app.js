@@ -1,9 +1,10 @@
-const APP_VERSION = 'v14.2';
+const APP_VERSION = 'v14.3';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
-const getScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
+const originalScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
+const getScope = () => grant?.viewScope || originalScope();
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
 const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
@@ -90,12 +91,18 @@ if(prior.until<=Date.now() || !Number.isFinite(prior.until) || prior.until>Date.
 prior.record!==localStorage.getItem(pinSlot)||!prior.record||
 prior.id!==await deviceId()||prior.version!==await readPolicy(prior.id))throw Error();
 if(grant||!accessValid()||prior.until<=Date.now()||readSlot(sessionStorage,adminTab)?.until!==prior.until)return;
-grant=prior;showAdminBadge();rebindShareBtn();
+if(!['capital','nationwide'].includes(prior.viewScope))delete prior.viewScope;
+grant=prior;
 }catch{if(!grant)try{sessionStorage.removeItem(adminTab);}catch{}}
 }
 function setAdmin(){
+const resetScope = getScope()!==originalScope();
 try{sessionStorage.removeItem(adminTab);}catch{}
 grant=null;
+if(resetScope){
+document.getElementById('listBody')?.replaceChildren();
+location.reload();
+}
 document.getElementById('changePinModal')?.remove();
 document.getElementById('pushAdminPanel')?.remove();
 document.getElementById('todayPopup')?.remove();
@@ -174,6 +181,38 @@ window.addEventListener('appinstalled',()=>{try{pinInstallation(profile);}catch{
 }
 }catch{}
 }
+function ordinaryProfile(profile) {
+if(!profile?.t || profile.direct || profile.blocked)return null;
+try{
+const data=shareDecrypt(profile.t);
+if(!data || data.deputy || data.destroyOnInstall || !Number.isFinite(data.exp)
+|| ![undefined,'capital','nationwide'].includes(data.scope)
+|| ['deputy','allowPwa','includeFavs','destroyOnInstall'].some(k=>data[k]!==undefined && typeof data[k]!=='boolean'))return null;
+return data;
+}catch{return null;}
+}
+function expiredOrdinary(profile){
+const data=ordinaryProfile(profile);
+return !!data && data.exp<=Date.now();
+}
+function renewedProfile(old,token){
+if(!token||!expiredOrdinary(old))return null;
+const replacement={t:token,u:location.href};
+const data=ordinaryProfile(replacement);
+return data && data.exp>Date.now()?replacement:null;
+}
+function followRenewal(){
+if(!isPWAInstalled() || window._isDeputy ||
+!(window._expiredInstallation || (window._isShareRecipient && window._shareExp<=Date.now())))return;
+try{
+const saved=readSlot(localStorage,installSlot);
+const data=ordinaryProfile(saved);
+if(data?.allowPwa && data.exp>Date.now())location.replace(appDir);
+}catch{}
+}
+window.addEventListener('storage',e=>{if(e.key===installSlot)followRenewal();});
+window.addEventListener('pageshow',followRenewal);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)followRenewal();});
 function checkShareLink() {
 const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
 const standalone=isPWAInstalled();
@@ -192,6 +231,28 @@ showExpiredAndBlock();return false;
 if(standalone){showExpiredAndBlock();return false;}
 }
 let profile=standalone ? saved||candidate||tab : (tab?.t||adminActive?tab:null);
+window._expiredInstallation=standalone && expiredOrdinary(profile);
+const next=renewedProfile(profile,incoming);
+const replacement=renewedProfile(saved,incoming);
+if(replacement && ordinaryProfile(replacement).allowPwa && (!profile||next)){
+try{
+const latest=readSlot(localStorage,installSlot);
+if(latest?.t===saved.t && expiredOrdinary(latest)){
+localStorage.setItem(installSlot,JSON.stringify(replacement));
+if(standalone)profile=replacement;
+}else if(standalone)profile=latest;
+}catch{if(standalone){showExpiredAndBlock();return false;}}
+}
+if(next && (!standalone || (!saved && ordinaryProfile(next).allowPwa)))profile=next;
+if(standalone && next && !ordinaryProfile(next).allowPwa){
+showExpiredAndBlock();
+const msg=document.querySelector('.sep-sub');
+if(msg)msg.textContent='새 링크는 브라우저 전용입니다. 브라우저에서 열거나 앱 설치가 허용된 링크를 받아 주세요.';
+return false;
+}
+if(profile && expiredOrdinary(profile) && incoming && !next){
+showExpiredAndBlock();return false;
+}
 if(profile?.blocked || (profile&&!profile.direct&&!profile.t)){
 showExpiredAndBlock();return false;
 }
@@ -233,6 +294,7 @@ e.preventDefault();
 window._deferredInstallPrompt = e;
 });
 }
+window._expiredInstallation=false;
 window._shareScope = decoded.scope === 'capital' ? 'capital' : 'nationwide';
 window._shareOrigUrl = origUrl;
 window._isShareRecipient = true;
@@ -373,12 +435,14 @@ else cls = 'loan-pol-c';
 }
 return { amtStr, ltvPct, isLtvLimit, cls };
 }
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+if (!accessValid()) return;
+await restoreTabGrant();
 if (!accessValid()) return;
 if (window._isShareRecipient) {
 const scopeBadge = document.getElementById('shareScopeBadge');
 if (scopeBadge) {
-const showBadge = getScope() !== 'capital';
+const showBadge = !isAdmin() && getScope() !== 'capital';
 scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
 scopeBadge.hidden = !showBadge;
 }
@@ -387,7 +451,7 @@ window.addEventListener('focus', accessValid);
 }
 const vEl = document.getElementById('splashVersion');
 if (vEl) vEl.textContent = APP_VERSION;
-if (!window._isShareRecipient && isAdmin()) {
+if (isAdmin()) {
 requestAnimationFrame(showAdminBadge);
 }
 if (window._blockPWA) {
@@ -624,7 +688,6 @@ behavior: 'instant'
 setupScrollObserver();
 setupScrollTopBtn();
 setupShareBtn();
-void restoreTabGrant();
 loadFavorites();
 const _isShareRecv = !!window._isShareRecipient;
 if (_isShareRecv) {
@@ -1074,7 +1137,7 @@ applyFilters();
 function buildRegionChips(regions) {
 const wrap = document.getElementById('regionFilter');
 if (!wrap) return;
-const capitalOnly = window._isShareRecipient && getScope() === 'capital';
+const capitalOnly = getScope() === 'capital';
 const _showFavChip = !capitalOnly && (!window._isShareRecipient || window._shareIncludeFavs);
 if (capitalOnly) activeFavOnly = false;
 const REGION_ORDER = [
@@ -1502,7 +1565,7 @@ return;
 }
 const scopeSelect = document.getElementById('shareScope');
 scopeSelect.disabled = false;
-scopeSelect.value = 'nationwide';
+scopeSelect.value = getScope();
 scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
 openBtn.addEventListener('click', async () => {
 if (!await checkAdmin()) return;
@@ -2192,18 +2255,36 @@ bar.className = 'admin-bar';
 bar.innerHTML = `
         <span class="ab-crown">👑</span>
         <span class="ab-text">관리자 모드</span>
+        <button type="button" class="scope-switch" role="switch" aria-label="수도권만 조회" aria-checked="${getScope()==='capital'}">
+            <span>전국</span><span>수도권</span>
+        </button>
         <button type="button" class="ab-pw" aria-label="비밀번호 변경" title="비밀번호 변경">🔑</button>
         <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
     `;
 stickyHeader.prepend(bar);
+const toggle=bar.querySelector('.scope-switch');
+toggle.onclick=async()=>{
+toggle.disabled=true;
+if(!await checkAdmin())return;
+const old=grant.viewScope;
+grant.viewScope=getScope()==='capital'?'nationwide':'capital';
+try{
+sessionStorage.setItem(adminTab,JSON.stringify(grant));
+location.reload();
+}catch{
+grant.viewScope=old;toggle.disabled=false;
+showToast('지역 설정을 저장하지 못했습니다.');
+}
+};
 if(isPWAInstalled() && window._isShareRecipient){
 const reset=document.createElement('button');
-reset.className='ab-off';reset.textContent='기본 설치 복원';
+reset.className='ab-off ab-reset';reset.textContent='기본 설치 복원';
 reset.onclick=async()=>{
 if(!confirm('이 기기의 공유 설정을 제거하고 기본 주소 설치 상태로 복원할까요?')||!await checkAdmin())return;
 localStorage.setItem(installSlot,JSON.stringify({direct:true}));
 localStorage.removeItem(pendingSlot);
 for(const k of [tabSlot,'_shr_t','_shr_u','_shr_blocked','_shr_sess_alive'])sessionStorage.removeItem(k);
+delete grant.viewScope;saveTabGrant();
 location.replace(appDir);
 };
 bar.insertBefore(reset,bar.querySelector('.ab-off'));
@@ -2529,7 +2610,7 @@ btn.disabled=true;
 try{
 const result=await adminRequest('change',{pin:cur,next:nw});
 if(old!==grant){return;}
-grant=result;saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
+grant={...result,viewScope:old.viewScope};saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
 }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
 finally{btn.disabled=false;}
 };
