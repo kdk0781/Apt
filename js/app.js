@@ -1,10 +1,13 @@
-const APP_VERSION = 'v14.3';
+const APP_VERSION = 'v14.4';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
 const scopeName = scope => scope === 'capital' ? '수도권' : '전국';
 const originalScope = () => window._shareScope === 'capital' ? 'capital' : 'nationwide';
-const getScope = () => grant?.viewScope || originalScope();
+let deputyView=null;
+const getScope = () => window._isDeputy
+? (originalScope()==='capital'?'capital':deputyView||'nationwide')
+: grant?.viewScope || originalScope();
 const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(sido);
 const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
@@ -213,8 +216,67 @@ if(data?.allowPwa && data.exp>Date.now())location.replace(appDir);
 window.addEventListener('storage',e=>{if(e.key===installSlot)followRenewal();});
 window.addEventListener('pageshow',followRenewal);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)followRenewal();});
+function appLink(token){
+const target=new URL(appDir,location.origin);
+target.searchParams.set(SHARE_PARAM,token);
+return target.href;
+}
+function offerKakaoLink(token){
+if(!token||isPWAInstalled()||!/KAKAOTALK/i.test(navigator.userAgent))return;
+const data=ordinaryProfile({t:token});
+if(!data?.allowPwa||data.exp<=Date.now())return;
+const url=appLink(token);
+const banner=document.createElement('aside');
+banner.className='invite-help';
+banner.innerHTML='<strong>설치한 앱에서 이용하기</strong><p>앱이 열리지 않으면 링크를 복사해 홈 화면 앱의 만료 화면에 붙여넣으세요.</p><div><button type="button">링크 복사</button><button type="button">닫기</button></div>';
+const row=banner.querySelector('div');
+const [copy,close]=row.querySelectorAll('button');
+if(/Android/i.test(navigator.userAgent)&&location.protocol==='https:'){
+const open=document.createElement('a');
+open.textContent='앱으로 열기';
+open.href='intent://'+url.slice(8)+'#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(url)+';end';
+row.prepend(open);
+}
+copy.onclick=async()=>{
+try{await navigator.clipboard.writeText(url);copy.textContent='복사 완료';}
+catch{
+let field=banner.querySelector('input');
+if(!field){
+field=document.createElement('input');
+field.readOnly=true;field.value=url;field.setAttribute('aria-label','새 공유 링크');
+banner.append(field);
+}
+field.focus();field.select();copy.textContent='직접 복사';
+}
+};
+close.onclick=()=>banner.remove();
+document.body.prepend(banner);
+}
+function addRenewalForm(container){
+if(!isPWAInstalled())return;
+try{if(!expiredOrdinary(readSlot(localStorage,installSlot)))return;}catch{return;}
+const form=document.createElement('form');
+form.className='invite-renew';
+form.innerHTML='<label>새 일반 공유 링크<input type="text" inputmode="url" autocomplete="off" placeholder="카카오톡에서 복사한 링크 붙여넣기"></label><button type="submit">이용 기간과 권한 갱신</button><p role="status"></p>';
+form.onsubmit=e=>{
+e.preventDefault();
+const message=form.querySelector('p');
+try{
+const input=form.querySelector('input').value.trim();
+const u=new URL(input);
+if(u.origin!==location.origin || ![appDir,appDir+'index.html'].includes(u.pathname))throw Error();
+const token=u.searchParams.get(SHARE_PARAM);
+const data=ordinaryProfile({t:token});
+if(!data||data.exp<=Date.now())throw Error();
+if(!data.allowPwa){message.textContent='앱 설치가 허용된 링크를 받아 주세요.';return;}
+location.replace(appLink(token));
+}catch{message.textContent='사용 가능한 새 일반 공유 링크를 붙여넣어 주세요.';}
+};
+container.append(form);
+}
 function checkShareLink() {
 const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
+offerKakaoLink(incoming);
 const standalone=isPWAInstalled();
 let saved,tab,candidate,adminActive=false;
 try{
@@ -302,6 +364,10 @@ window._shareIncludeFavs = !!decoded.includeFavs;
 window._shareAllowPwa = allowPwa;
 window._shareExp = decoded.exp;
 window._isDeputy = isDeputy;
+if(isDeputy){
+window._deputyViewKey='apt-deputy-view:'+appDir+':'+decoded.exp+':'+originalScope();
+try{if(localStorage.getItem(window._deputyViewKey)==='capital')deputyView='capital';}catch{}
+}
 return true;
 }
 try {
@@ -322,6 +388,7 @@ document.getElementById('csvUpdateBanner')?.remove();
 const render = () => {
 const splash = document.getElementById('splashOverlay');
 if (!splash) return;
+document.querySelector('.link-options[open]')?.close();
 splash.classList.remove('hide');
 splash.style.cssText = 'opacity:1;visibility:visible;display:flex;pointer-events:auto;z-index:20000';
 splash.innerHTML = `
@@ -331,6 +398,7 @@ splash.innerHTML = `
                 <p class="sep-desc">${SHARE_EXPIRED_MSG.desc}</p>
                 <p class="sep-sub">${SHARE_EXPIRED_MSG.sub}</p>
             </div>`;
+addRenewalForm(splash.querySelector('.share-expired-page'));
 };
 if (document.readyState === 'loading') {
 document.addEventListener('DOMContentLoaded', render, { once: true });
@@ -442,7 +510,7 @@ if (!accessValid()) return;
 if (window._isShareRecipient) {
 const scopeBadge = document.getElementById('shareScopeBadge');
 if (scopeBadge) {
-const showBadge = !isAdmin() && getScope() !== 'capital';
+const showBadge = !window._isDeputy && !isAdmin() && getScope() !== 'capital';
 scopeBadge.textContent = showBadge ? scopeName(getScope()) + ' 공유' : '';
 scopeBadge.hidden = !showBadge;
 }
@@ -451,7 +519,7 @@ window.addEventListener('focus', accessValid);
 }
 const vEl = document.getElementById('splashVersion');
 if (vEl) vEl.textContent = APP_VERSION;
-if (isAdmin()) {
+if (isAdmin() || window._isDeputy) {
 requestAnimationFrame(showAdminBadge);
 }
 if (window._blockPWA) {
@@ -2263,6 +2331,27 @@ bar.innerHTML = `
     `;
 stickyHeader.prepend(bar);
 const toggle=bar.querySelector('.scope-switch');
+if(window._isDeputy){
+bar.id='deputyBadge';
+bar.querySelector('.ab-text').textContent='부관리자 모드';
+bar.querySelector('.ab-pw').remove();
+bar.querySelector('.ab-off').remove();
+if(originalScope()==='capital'){
+const label=document.createElement('span');
+label.textContent='수도권 전용';
+toggle.replaceWith(label);
+}else{
+toggle.onclick=()=>{
+if(!accessValid()||!window._isDeputy||originalScope()!=='nationwide')return;
+try{
+localStorage.setItem(window._deputyViewKey,getScope()==='capital'?'nationwide':'capital');
+location.reload();
+}catch{showToast('지역 설정을 저장하지 못했습니다.');}
+};
+}
+requestAnimationFrame(()=>{bar.classList.add('visible');syncScrollPadding();});
+return;
+}
 toggle.onclick=async()=>{
 toggle.disabled=true;
 if(!await checkAdmin())return;
