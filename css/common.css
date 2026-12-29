@@ -295,7 +295,8 @@ body {
     padding: 0;
     font-size: 1.1rem;
     cursor: pointer;
-    opacity: 0.3;
+    color:var(--text-muted);
+    opacity: 0.9;
     transition: opacity 0.18s, background 0.15s;
     font-family: inherit;
 }
@@ -1166,20 +1167,14 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 
 
 /* 즐겨찾기 지역 칩 */
-.region-chip.fav-chip {
-    background: rgba(250,204,21,0.1);
-    border-color: rgba(234,179,8,0.3);
-    color: var(--primary-dark);
-}
-.region-chip.fav-chip.active {
-    background: var(--primary-dark);
-    border-color: var(--primary-dark);
-    color: #1a1f24;
-}
+.region-chip.fav-chip { background:rgba(250,204,21,.10); border-color:rgba(234,179,8,.45); display:inline-flex; align-items:center; gap:5px; color:var(--text-main) }
+.region-chip.fav-chip.active { background:#facc15; border-color:#facc15; color:#18202a }
+.fav-chip:not(.active) .fav-chip-star { color:#d99a00 }
+.fav-count { font-size:.92em; font-variant-numeric:tabular-nums; background:rgba(145,126,54,.15); padding:1px 5px; border-radius:9px }
 
-/* 모바일에서 주요 지역 외 칩 숨김 */
 @media screen and (max-width: 768px) {
-    /* 전국 시도 칩: 가로 스크롤로 모두 노출 (mobile-hidden 제거됨) */
+    .region-chip[data-region] { padding-inline:10px }
+    .region-chip.fav-chip { padding: 6px 9px; gap:4px }
 }
 
 
@@ -1298,13 +1293,6 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 }
 .sft-switch input:checked + .sft-slider { background: var(--primary-dark); }
 .sft-switch input:checked + .sft-slider::before { transform: translateX(20px); }
-
-/* ── 모바일 즐겨찾기 칩: 텍스트 숨김 ── */
-@media screen and (max-width: 768px) {
-    .fav-chip-text { display: none; }
-    .region-chip.fav-chip { padding: 8px 12px; }
-}
-
 
 /* ══════════════════════════════════════════════
    카카오톡 공유 버튼 (오너 모달)
