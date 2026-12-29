@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.12
+/* 아파트 시세표 v14.13
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.12';
+const APP_VERSION = 'v14.13';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -530,6 +530,7 @@ function checkShareLink() {
 
 /* 만료 페이지 표시 (DOM 준비 여부 자동 감지) */
 function showExpiredAndBlock() {
+    document.getElementById('favBackup')?.close();
     window._accessExpired = true;
     window.setRateDisplay?.(false,false);
     document.getElementById('csvUpdateBanner')?.remove();
@@ -956,11 +957,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     /* ㎡ ↔ 평 토글 */
     document.getElementById('unitToggleBtn').addEventListener('click', () => {
         areaUnit = areaUnit === 'sqm' ? 'pyeong' : 'sqm';
+        try{localStorage.setItem('apt-unit:'+appDir,areaUnit);}catch{}
         document.body.classList.toggle('pyeong-mode', areaUnit === 'pyeong');
         const btn = document.getElementById('unitToggleBtn');
         btn.querySelector('.u-label-sqm').classList.toggle('active', areaUnit === 'sqm');
         btn.querySelector('.u-label-pyeong').classList.toggle('active', areaUnit === 'pyeong');
     });
+
+    try{if(localStorage.getItem('apt-unit:'+appDir)==='pyeong')document.getElementById('unitToggleBtn').click();}catch{}
 
     /* 생애최초 LTV 토글 */
     document.getElementById('firstHomeBtn')?.addEventListener('click', () => {
@@ -1027,6 +1031,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* ── 즐겨찾기 초기화 ── */
     bindFavoriteTabs();
+    bindBackup();
     loadFavorites();
 
 
@@ -1627,15 +1632,17 @@ const SHORT = {
 const DONG_MIN=3;
 let favoriteCity='',favoriteDong='';
 let lastFavoriteState='';
-function favoriteViewKey(){
-    return 'apt-favorite-view:'+appDir+':'+getScope();
+function favoriteViewKey(scope=getScope()){
+    return 'apt-favorite-view:'+appDir+':'+scope;
 }
 function rememberFavoriteView(){
     if(!canFavorite() || window._accessExpired)return;
     const state=JSON.stringify({active:activeFavOnly,city:favoriteCity,dong:favoriteDong});
     if(lastFavoriteState===state)return;
     try{
+        const prev=readSlot(localStorage,favoriteViewKey());
         localStorage.setItem(favoriteViewKey(),state);
+        if((prev?.city||'')!==favoriteCity || (prev?.dong||'')!==favoriteDong)backupChanged();
         lastFavoriteState=state;
     }catch{}
 }
@@ -1900,6 +1907,7 @@ function applyFilters() {
         renderFavoriteTabs('favoriteCities',[],'');
         renderFavoriteTabs('favoriteDongs',[],'');
     }
+    syncBackupUI();
     if (!activeFavOnly && activeRegion !== '전체') {
         result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
     }
@@ -2580,7 +2588,7 @@ function loadFavorites() {
 
 function saveFavorites() {
     if(!canFavorite())return;
-    try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
+    try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); backupChanged(); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
 }
 
 /* ════════════════════════════════════════════
@@ -3697,4 +3705,159 @@ function showChangePinModal() {
     cfmInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryChange(); });
     document.getElementById('cpClose').addEventListener('click', close);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+}
+
+/* 기기 간 즐겨찾기 이동. 인증·공유 데이터와 분리한다. */
+const backupMetaKey='apt-backup:'+appDir;
+const backupScopes=['nationwide','capital'];
+const backupTime=t=>new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+function backupMeta(){
+    try{return readSlot(localStorage,backupMetaKey)||{};}catch{return {};}
+}
+function backupChanged(){
+    const meta=backupMeta();
+    try{if(!meta.dirty)localStorage.setItem(backupMetaKey,JSON.stringify({...meta,dirty:true}));}catch{}
+    syncBackupUI();
+}
+function syncBackupUI(){
+    const bar=document.getElementById('backupBar');
+    const visible=canFavorite()&&!window._accessExpired;
+    bar.hidden=!visible||!activeFavOnly;
+    if(!visible){document.getElementById('favBackup').close();return;}
+    const {time,dirty,restored}=backupMeta();
+    const due=dirty||!!favSet.size&&(!time||Date.now()-time>=30*86400000);
+    document.querySelector('.fav-chip')?.classList.toggle('backup-due',due);
+    bar.classList.toggle('due',due);
+    const stamp=time?(restored?'복원한 파일 · ':'백업 요청 · ')+backupTime(time):'';
+    document.getElementById('backupStatus').textContent=[
+        due?(time&&dirty?'변경됨 · 다시 백업하세요':time?'30일 경과 · 백업 권장':'첫 백업을 권장합니다'):'',
+        stamp||(!due?'이전 기기에서 가져오기':'')
+    ].filter(Boolean).join('\n');
+}
+function backupView(scope){
+    const v=readSlot(localStorage,favoriteViewKey(scope));
+    return {active:!!v?.active,city:v?.city||'',dong:v?.dong||''};
+}
+function backupSnapshot(){
+    return {type:'apt-kb-favorites',version:1,createdAt:new Date().toISOString(),
+        favorites:readSlot(localStorage,FAV_KEY)||[],
+        views:Object.fromEntries(backupScopes.map(s=>[s,backupView(s)])),
+        preferences:{scope:getScope(),theme:document.documentElement.dataset.theme||'system',unit:areaUnit}};
+}
+function validateBackup(b){
+    const string=s=>typeof s==='string'&&s.length<=512&&!/[\x00-\x1f]/.test(s);
+    const p=b?.preferences;
+    if(b?.type!=='apt-kb-favorites'||b.version!==1||!string(b.createdAt)||
+       !Number.isFinite(Date.parse(b.createdAt))||!Array.isArray(b.favorites)||b.favorites.length>50000||
+       !b.favorites.every(k=>string(k)&&/^[^|]+\|.+$/.test(k))||
+       !backupScopes.includes(p?.scope)||!['system','light','dark'].includes(p.theme)||
+       !['sqm','pyeong'].includes(p.unit))throw Error();
+    for(const s of backupScopes){
+        const v=b.views?.[s];
+        if(typeof v?.active!=='boolean'||!string(v.city)||!string(v.dong))throw Error();
+    }
+    b.favorites=[...new Set(b.favorites)];
+    return b;
+}
+function applyBackup(b,keys,prefs,dirty){
+    const undo=[];
+    function put(store,key,value){
+        const old=store.getItem(key);
+        store.setItem(key,value);
+        undo.push(()=>old===null?store.removeItem(key):store.setItem(key,old));
+    }
+    try{
+        put(localStorage,FAV_KEY,JSON.stringify(keys));
+        if(prefs){
+            for(const s of backupScopes){
+                const {active,city,dong}=b.views[s];
+                put(localStorage,favoriteViewKey(s),JSON.stringify({active,city,dong}));
+            }
+            const {scope,theme,unit}=b.preferences;
+            put(localStorage,'apt:theme:'+appDir,theme);
+            put(localStorage,'apt-unit:'+appDir,unit);
+            if(isAdmin())put(sessionStorage,adminTab,JSON.stringify({...grant,viewScope:scope}));
+            else if(originalScope()==='nationwide'&&hasScopeControl()){
+                if(directInstall)put(localStorage,'apt-direct-view:'+appDir,scope);
+                else if(window._isDeputy)put(localStorage,window._deputyViewKey,scope);
+                else put(generalViewStorage(),'apt-general-view:'+appDir,JSON.stringify({exp:window._shareExp,view:scope}));
+            }
+        }
+        put(localStorage,backupMetaKey,JSON.stringify({time:Date.parse(b.createdAt),dirty,restored:true}));
+    }catch(e){
+        for(const revert of undo.reverse())try{revert();}catch{}
+        throw e;
+    }
+}
+function bindBackup(){
+    const el=id=>document.getElementById('backup'+id);
+    const dlg=document.getElementById('favBackup'),file=el('File'),msg=el('Message');
+    let pending=null,serial=0;
+    const allowed=()=>accessValid()&&canFavorite()&&dataReady;
+    function reset(){
+        serial++;pending=null;file.value='';msg.textContent='';el('Preview').hidden=true;
+        dlg.querySelector('[value="merge"]').checked=true;el('Prefs').checked=true;
+    }
+    function info(){
+        el('Info').textContent='이 기기 전체 '+favSet.size+'개 · '+el('Status').textContent.replace('\n',' · ');
+    }
+    el('Open').onclick=()=>{
+        if(!allowed())return;
+        reset();syncBackupUI();info();dlg.showModal();dlg.scrollTop=0;
+    };
+    el('Close').onclick=()=>dlg.close();
+    dlg.addEventListener('close',reset);
+    el('Save').onclick=()=>{
+        if(!allowed())return;
+        reset();
+        try{
+            const b=validateBackup(backupSnapshot());
+            const blob=new Blob([JSON.stringify(b)],{type:'application/json'});
+            if(blob.size>8388608)throw Error();
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(blob);
+            a.download='Apt-favorites-'+b.createdAt.replace(/[:.]/g,'-')+'.json';
+            dlg.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+            localStorage.setItem(backupMetaKey,JSON.stringify({time:Date.parse(b.createdAt)}));
+            syncBackupUI();info();
+            msg.textContent='저장을 요청했습니다. 다운로드한 파일이 있는지 확인하세요.';
+        }catch{msg.textContent='백업을 만들지 못했습니다. 저장 공간과 데이터를 확인하세요.';}
+    };
+    el('Choose').onclick=()=>{if(allowed()){reset();file.click();}};
+    async function preview(){
+        const src=file.files[0],ticket=++serial;
+        pending=null;el('Preview').hidden=true;
+        if(!src||!allowed())return;
+        try{
+            if(src.size>8388608)throw Error();
+            const b=validateBackup(JSON.parse(await src.text()));
+            if(ticket!==serial||!dlg.open||!allowed())return;
+            const old=localStorage.getItem(FAV_KEY);
+            const current=new Set(JSON.parse(old||'[]'));
+            const merged=[...new Set([...current,...b.favorites])];
+            const added=merged.length-current.size;
+            msg.textContent=backupTime(b.createdAt)+' · 파일 '+b.favorites.length+'개\n기존과 중복 '+(b.favorites.length-added)+'개 · 새 단지 '+added+'개';
+            el('Merge').textContent='기존 유지 · 총 '+merged.length+'개';
+            el('Replace').textContent='기존 '+(merged.length-b.favorites.length)+'개 삭제 · 총 '+b.favorites.length+'개';
+            pending={b,old,merged};
+            el('Preview').hidden=false;
+            el('Apply').scrollIntoView({block:'nearest'});
+        }catch{if(ticket===serial)msg.textContent='올바른 아파트 시세표 백업 파일을 선택하세요. (최대 8MB)';}
+    }
+    file.onchange=preview;
+    el('Apply').onclick=()=>{
+        if(!pending||!allowed())return;
+        const {b,old,merged}=pending;
+        const replace=dlg.querySelector('[value="replace"]').checked;
+        const keys=replace?b.favorites:merged,prefs=el('Prefs').checked;
+        if(!confirm((replace?'기존 목록을 지우고 파일의 '+keys.length+'개로 교체':'중복을 제외하고 총 '+keys.length+'개로 병합')+'할까요?'+(prefs?'\n지역별 탭과 화면 설정도 바뀝니다.':'')))return;
+        if(!allowed())return;
+        try{
+            if(old!==localStorage.getItem(FAV_KEY)){void preview();return;}
+            if(keys.length>50000)throw Error();
+            applyBackup(b,keys,prefs,!prefs||keys.length!==b.favorites.length);
+        }catch{msg.textContent='복원하지 못했습니다. 저장 공간과 파일을 확인하세요.';return;}
+        dlg.close();location.reload();
+    };
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dataReady)syncBackupUI();});
 }
