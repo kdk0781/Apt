@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.9
+/* 아파트 시세표 v14.10
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.9';
+const APP_VERSION = 'v14.10';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -2041,7 +2041,8 @@ function setupScrollTopBtn() {
 
    ▶ 만료 문구: app_src.js 상단 SHARE_EXPIRED_MSG 수정
 ════════════════════════════════════════════ */
-function displayShareResult({scope,exp,deputy,allowPwa,includeFavs,showRates}){
+function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
+    const showRates=deputy || document.getElementById('shareRatesToggle').checked;
     const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,destroyOnInstall:false};
     const url=appLink(shareEncrypt(payload));
     const d=new Date(exp);
@@ -2060,7 +2061,7 @@ function displayShareResult({scope,exp,deputy,allowPwa,includeFavs,showRates}){
 function bindShareOptions(modal){
     const deputy=document.getElementById('shareDeputyToggle');
     const sync=()=>{
-        document.getElementById('shareRatesWrap').hidden=!isAdmin() || deputy.checked;
+        document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
         document.getElementById('shareResultBox').style.display='none';
         document.getElementById('shareUrlOnlyBtn').dataset.url='';
         document.getElementById('shareLinkInput').value='';
@@ -2232,7 +2233,7 @@ function setupShareBtn() {
 
         const scope = scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
         displayShareResult({scope,exp,deputy:_deputy,allowPwa:_deputy||_allowPwa,
-            includeFavs:_deputy||_inclFav,showRates:_deputy||document.getElementById('shareRatesToggle').checked});
+            includeFavs:_deputy||_inclFav});
     });
 
     bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
@@ -2248,7 +2249,7 @@ function setupShareBtn() {
      ② Deputy 힌트 박스: display:none (불필요한 안내 숨김)
      ③ 단위: '일(기본)' 만 사용 (분/시간 제거)
      ④ 기간: 최대 90일 — 초과 시 전문적 안내 문구 + 생성 차단
-     ⑤ 즐겨찾기·PWA 토글: 자유 설정 가능 (유효성 검사 없음)
+     ⑤ 금리·즐겨찾기·PWA 토글: 자유 설정 가능 (유효성 검사 없음)
      ⑥ URL 단축 없음: 직접 암호화 링크 사용
 
    발행되는 새 토큰: deputy=false → 수신자는 '일반 수신자' 동작 (복사만)
@@ -2321,7 +2322,7 @@ function bindDeputyModal(ctx) {
         const _inclFav  = document.getElementById('shareFavToggle')?.checked || false;
         const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
 
-        displayShareResult({scope,exp,deputy:false,allowPwa:_allowPwa,includeFavs:_inclFav,showRates:true});
+        displayShareResult({scope,exp,deputy:false,allowPwa:_allowPwa,includeFavs:_inclFav});
     });
 
     bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);

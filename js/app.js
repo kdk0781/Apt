@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.9';
+const APP_VERSION = 'v14.10';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -1609,7 +1609,8 @@ btn.addEventListener('click', () => {
 window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 }
-function displayShareResult({scope,exp,deputy,allowPwa,includeFavs,showRates}){
+function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
+const showRates=deputy || document.getElementById('shareRatesToggle').checked;
 const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,destroyOnInstall:false};
 const url=appLink(shareEncrypt(payload));
 const d=new Date(exp);
@@ -1628,7 +1629,7 @@ document.getElementById('shareResultBox').style.display='flex';
 function bindShareOptions(modal){
 const deputy=document.getElementById('shareDeputyToggle');
 const sync=()=>{
-document.getElementById('shareRatesWrap').hidden=!isAdmin() || deputy.checked;
+document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
 document.getElementById('shareResultBox').style.display='none';
 document.getElementById('shareUrlOnlyBtn').dataset.url='';
 document.getElementById('shareLinkInput').value='';
@@ -1770,7 +1771,7 @@ exp = Date.now() + dur * unit;
 }
 const scope = scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
 displayShareResult({scope,exp,deputy:_deputy,allowPwa:_deputy||_allowPwa,
-includeFavs:_deputy||_inclFav,showRates:_deputy||document.getElementById('shareRatesToggle').checked});
+includeFavs:_deputy||_inclFav});
 });
 bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
 }
@@ -1823,7 +1824,7 @@ const exp = Math.min(Date.now() + dur * 86400000, Number(window._shareExp) || In
 const scope = getScope() === 'capital' || scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
 const _inclFav = document.getElementById('shareFavToggle')?.checked || false;
 const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
-displayShareResult({scope,exp,deputy:false,allowPwa:_allowPwa,includeFavs:_inclFav,showRates:true});
+displayShareResult({scope,exp,deputy:false,allowPwa:_allowPwa,includeFavs:_inclFav});
 });
 bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
 }
