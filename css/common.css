@@ -2304,3 +2304,9 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 .invite-renew,.invite-renew button { width:100% }
 .invite-help input,.invite-renew input { box-sizing:border-box; width:100%; padding:12px; margin:10px 0; font-size:16px; border-radius:10px; background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-main) }
 .share-expired-page:has(.invite-renew) { max-height:100dvh; width:100%; box-sizing:border-box; overflow:auto; justify-content:safe center; padding:20px 14px }
+.invite-renew { max-width:380px; margin:14px auto 0 }
+.invite-renew button { min-height:46px }
+.invite-renew button:disabled { opacity:.65 }
+.invite-renew p:empty { margin:0 }
+.invite-renew label { display:block; margin-top:18px }
+.invite-renew button[type=submit] { background:var(--card-bg); color:var(--text-main); border:1px solid currentColor }
