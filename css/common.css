@@ -2294,3 +2294,13 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
     .admin-bar .ab-crown { display:none }
     .scope-switch span { padding-inline:8px }
 }
+
+.invite-help,.invite-renew { box-sizing:border-box; font-size:14px; color:var(--text-main); line-height:1.5 }
+.invite-help { max-width:560px; margin:10px auto; padding:14px; border:1px solid var(--border-color); background:var(--card-bg); border-radius:14px }
+.invite-help div { display:flex; gap:6px; flex-wrap:wrap }
+.invite-help p,.invite-renew p { margin:6px 0 10px; color:var(--text-muted) }
+.invite-help button,.invite-help a,.invite-renew button { display:inline-flex; justify-content:center; align-items:center; font:inherit; font-weight:700; color:var(--text-main); background:var(--hover-bg); border:1px solid var(--border-color); border-radius:10px; min-height:44px; padding:0 12px; text-decoration:none; cursor:pointer }
+.invite-help div>:first-child,.invite-renew button { background:#facc15; color:#18202a }
+.invite-renew,.invite-renew button { width:100% }
+.invite-help input,.invite-renew input { box-sizing:border-box; width:100%; padding:12px; margin:10px 0; font-size:16px; border-radius:10px; background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-main) }
+.share-expired-page:has(.invite-renew) { max-height:100dvh; width:100%; box-sizing:border-box; overflow:auto; justify-content:safe center; padding:20px 14px }
