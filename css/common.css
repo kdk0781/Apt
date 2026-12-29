@@ -2316,3 +2316,38 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 .kb-link:focus-visible { outline:2px solid currentColor; outline-offset:-4px }
 .kb-link:hover { background:#ffda48 }
 @media(max-width:390px){.kb-link{padding:0 9px;font-size:12px}}
+
+/* 기기별 즐겨찾기 탐색 */
+.saved-view [data-region], .saved-tabs[hidden] { display:none }
+.region-navigation:has(.saved-view) { display:flex; gap:8px; align-items:center; padding-top:7px }
+.region-filter.saved-view { flex:none; padding:0; overflow:visible; cursor:default }
+#favoriteCities { min-width:0; flex:1 }
+.saved-tabs { scroll-padding-inline:5px }
+#favoriteCities .saved-tab { padding:7px 10px; gap:4px }
+@media(max-width:480px) {
+ .region-navigation .saved-view .fav-chip { padding-inline:8px; gap:3px }
+ .saved-view .fav-count { display:none }
+ #favoriteCities .saved-tab { padding-inline:9px }
+}
+.saved-view .fav-chip { padding-inline:11px }
+.saved-view .fav-chip::after { content:"×"; font-size:16px; line-height:1; margin-left:2px }
+.saved-tabs { display:flex; gap:6px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:var(--border-color) transparent; padding:5px 0 }
+.saved-tab { display:inline-flex; align-items:center; flex:none; gap:6px; white-space:nowrap; color:var(--text-muted); border:1px solid var(--border-color); border-radius:20px; background:var(--card-bg); font:inherit; font-size:.84rem; font-weight:700; padding:7px 13px; cursor:pointer }
+.saved-tab span,.saved-area span { font-size:.76rem; font-variant-numeric:tabular-nums; font-weight:700 }
+.saved-tab[aria-pressed=true] { background:var(--chip-active-bg); color:var(--chip-active-text); border-color:var(--chip-active-bg) }
+.saved-tab:hover { border-color:var(--primary-dark) }
+#favoriteDongs .saved-tab { border-radius:9px; font-size:.79rem; padding:6px 10px }
+#favoriteDongs .saved-tab[aria-pressed=true] { color:var(--text-main); background:rgba(250,204,21,.15); border-color:var(--primary-dark) }
+.saved-section,.saved-area { display:flex; align-items:center; gap:8px; color:var(--text-main); margin:0; font-weight:800 }
+.saved-section { font-size:1.05rem; padding:5px 2px 1px }
+.saved-section:not(:first-child) { margin-top:12px }
+.saved-section i { width:5px; height:18px; background:var(--primary-color); border-radius:4px }
+.saved-section span { color:var(--text-muted); font-size:.8rem; font-weight:600 }
+.saved-section::after { content:""; height:1px; flex:1; background:var(--border-color); margin-left:4px }
+.saved-area { font-size:.88rem; padding:5px 2px 0 }
+.saved-area span { padding:2px 7px; border-radius:8px; color:var(--badge-text); background:var(--badge-bg) }
+@media(max-width:768px) {
+    .saved-tabs { scrollbar-width:none; padding-block:4px }
+    .saved-tab { padding:7px 11px }
+    .region-navigation:has(.saved-view) ~ .meta-row { padding-block:6px }
+}
