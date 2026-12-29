@@ -2330,7 +2330,27 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
  #favoriteCities .saved-tab { padding-inline:9px }
 }
 .saved-view .fav-chip { padding-inline:11px }
-.saved-view .fav-chip::after { content:"×"; font-size:16px; line-height:1; margin-left:2px }
+.fav-chip .fav-exit, .saved-view .fav-chip > :not(.fav-exit) { display:none }
+.saved-view .fav-chip .fav-exit { display:inline-flex; align-items:center; gap:5px; line-height:20px; white-space:nowrap }
+.fav-exit > span { font-size:1.12rem; line-height:1 }
+.title-line { display:flex; align-items:center; gap:7px }
+#headerVersion { display:inline-block; border:1px solid var(--border-color); border-radius:6px; color:var(--text-muted); background:var(--card-bg); font:600 11px/1.5 system-ui,sans-serif; padding:1px 5px; white-space:nowrap; font-variant-numeric:tabular-nums }
+@media(max-width:420px) {
+ .title-line { gap:4px }
+ .app-title { font-size:1rem }
+ #headerVersion { font-size:10px; padding:1px 3px }
+ .app-header { gap:4px }
+}
+@media(max-width:385px) {
+ .app-title > span { display:none }
+ .theme-mode-btn { width:26px }
+ .header-actions { gap:3px }
+}
+@media(max-width:345px) {
+ .app-title { font-size:.91rem }
+ .theme-mode-btn { width:24px }
+ #hardRefreshBtn,.header-actions > .share-btn { width:33px }
+}
 .saved-tabs { display:flex; gap:6px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:var(--border-color) transparent; padding:5px 0 }
 .saved-tab { display:inline-flex; align-items:center; flex:none; gap:6px; white-space:nowrap; color:var(--text-muted); border:1px solid var(--border-color); border-radius:20px; background:var(--card-bg); font:inherit; font-size:.84rem; font-weight:700; padding:7px 13px; cursor:pointer }
 .saved-tab span,.saved-area span { font-size:.76rem; font-variant-numeric:tabular-nums; font-weight:700 }
