@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.11';
+const APP_VERSION = 'v14.12';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -585,8 +585,7 @@ if (window._isShareRecipient) {
 setInterval(accessValid, 1000);
 window.addEventListener('focus', accessValid);
 }
-const vEl = document.getElementById('splashVersion');
-if (vEl) vEl.textContent = APP_VERSION;
+for(const el of document.querySelectorAll('#splashVersion,#headerVersion'))el.textContent=APP_VERSION;
 if(isAdmin())showAdminBadge();
 else showSharedScope();
 if (window._blockPWA) {
@@ -1309,6 +1308,32 @@ const SHORT = {
 };
 const DONG_MIN=3;
 let favoriteCity='',favoriteDong='';
+let lastFavoriteState='';
+function favoriteViewKey(){
+return 'apt-favorite-view:'+appDir+':'+getScope();
+}
+function rememberFavoriteView(){
+if(!canFavorite() || window._accessExpired)return;
+const state=JSON.stringify({active:activeFavOnly,city:favoriteCity,dong:favoriteDong});
+if(lastFavoriteState===state)return;
+try{
+localStorage.setItem(favoriteViewKey(),state);
+lastFavoriteState=state;
+}catch{}
+}
+function restoreFavoriteView(){
+activeFavOnly=false;
+lastFavoriteState=favoriteCity=favoriteDong='';
+if(!canFavorite())return;
+try{
+const saved=readSlot(localStorage,favoriteViewKey());
+if(!saved || typeof saved.active!=='boolean')return;
+activeFavOnly=saved.active;
+favoriteCity=typeof saved.city==='string'?saved.city:'';
+favoriteDong=typeof saved.dong==='string'?saved.dong:'';
+if(activeFavOnly)activeRegion='전체';
+}catch{}
+}
 const sectionTitles=new Map();
 const cityOf=g=>capitalRegionKey(g.시도);
 const dongOf=g=>g.지역;
@@ -1431,7 +1456,7 @@ const ordered = capitalOnly
 if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 wrap.innerHTML = [
 _showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" type="button" data-fav="1" aria-pressed="${activeFavOnly}" title="즐겨찾기한 단지만 보기">
-            <span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
+            <span class="fav-exit"><span aria-hidden="true">←</span> 전체 목록</span><span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
          </button>` : '',
 ...ordered.map(r => {
 const label = r === '전체' ? '전체' : (SHORT[r] || r);
@@ -1448,6 +1473,7 @@ if (!chip || !accessValid()) return;
 if (chip.dataset.fav) {
 if (!canFavorite()) return;
 activeFavOnly = !activeFavOnly;
+if(!activeFavOnly)rememberFavoriteView();
 wrap.scrollLeft=0;
 activeRegion = '전체';
 } else {
@@ -1509,11 +1535,15 @@ sectionTitles.clear();
 const regionBar=document.getElementById('regionFilter');
 regionBar.classList.toggle('saved-view',activeFavOnly);
 const favChip=regionBar.querySelector('.fav-chip');
-if(favChip)favChip.title=activeFavOnly?'즐겨찾기 닫기':'즐겨찾기한 단지만 보기';
+if(favChip){
+favChip.title=activeFavOnly?'즐겨찾기에서 나가 전체 목록 보기':'즐겨찾기한 단지만 보기';
+if(activeFavOnly)favChip.setAttribute('aria-label','전체 목록으로 돌아가기 · 즐겨찾기 나가기');
+else favChip.removeAttribute('aria-label');
+}
 if(activeFavOnly){
 result=favoriteSelection();
+rememberFavoriteView();
 }else{
-favoriteCity=favoriteDong='';
 renderFavoriteTabs('favoriteCities',[],'');
 renderFavoriteTabs('favoriteDongs',[],'');
 }
@@ -1684,7 +1714,7 @@ countEl.textContent = isFiltered
 }
 if (total === 0) {
 if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
-listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>즐겨찾기 필터를 끄고 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
+listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>‘전체 목록’을 누른 뒤 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
 } else if(activeFavOnly){
 listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
 } else listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어, 지역 또는 정렬 조건을 변경해 보세요.</small></div>`;
@@ -2014,6 +2044,7 @@ buildRegionChips(currentRegions());
 applyFilters();
 }
 function loadFavorites() {
+restoreFavoriteView();
 if(!canFavorite()){favSet=new Set();return;}
 try {
 const raw = localStorage.getItem(FAV_KEY);

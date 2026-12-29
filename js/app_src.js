@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.11
+/* 아파트 시세표 v14.12
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.11';
+const APP_VERSION = 'v14.12';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -720,8 +720,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /* 버전 표시 (배포 확인용) */
-    const vEl = document.getElementById('splashVersion');
-    if (vEl) vEl.textContent = APP_VERSION;
+    for(const el of document.querySelectorAll('#splashVersion,#headerVersion'))el.textContent=APP_VERSION;
 
     if(isAdmin())showAdminBadge();
     else showSharedScope();
@@ -1627,6 +1626,32 @@ const SHORT = {
 // 저장 키와 조회 범위는 그대로 두고 현재 기기에 있는 단지만 묶는다.
 const DONG_MIN=3;
 let favoriteCity='',favoriteDong='';
+let lastFavoriteState='';
+function favoriteViewKey(){
+    return 'apt-favorite-view:'+appDir+':'+getScope();
+}
+function rememberFavoriteView(){
+    if(!canFavorite() || window._accessExpired)return;
+    const state=JSON.stringify({active:activeFavOnly,city:favoriteCity,dong:favoriteDong});
+    if(lastFavoriteState===state)return;
+    try{
+        localStorage.setItem(favoriteViewKey(),state);
+        lastFavoriteState=state;
+    }catch{}
+}
+function restoreFavoriteView(){
+    activeFavOnly=false;
+    lastFavoriteState=favoriteCity=favoriteDong='';
+    if(!canFavorite())return;
+    try{
+        const saved=readSlot(localStorage,favoriteViewKey());
+        if(!saved || typeof saved.active!=='boolean')return;
+        activeFavOnly=saved.active;
+        favoriteCity=typeof saved.city==='string'?saved.city:'';
+        favoriteDong=typeof saved.dong==='string'?saved.dong:'';
+        if(activeFavOnly)activeRegion='전체';
+    }catch{}
+}
 const sectionTitles=new Map();
 const cityOf=g=>capitalRegionKey(g.시도);
 const dongOf=g=>g.지역;
@@ -1762,7 +1787,7 @@ function buildRegionChips(regions) {
     wrap.innerHTML = [
         /* 즐겨찾기 칩 (항상 첫 번째) */
         _showFavChip ? `<button class="region-chip fav-chip${activeFavOnly?' active':''}" type="button" data-fav="1" aria-pressed="${activeFavOnly}" title="즐겨찾기한 단지만 보기">
-            <span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
+            <span class="fav-exit"><span aria-hidden="true">←</span> 전체 목록</span><span class="fav-chip-star">★</span><span class="fav-chip-text">즐겨찾기</span><span class="fav-count"></span>
          </button>` : '',
         /* 지역 칩 — 전국 시도 모두 표시, 가로 스크롤 */
         ...ordered.map(r => {
@@ -1781,6 +1806,7 @@ function buildRegionChips(regions) {
         if (chip.dataset.fav) {
             if (!canFavorite()) return;
             activeFavOnly = !activeFavOnly;
+            if(!activeFavOnly)rememberFavoriteView();
             wrap.scrollLeft=0;
             activeRegion = '전체';
         } else {
@@ -1862,11 +1888,15 @@ function applyFilters() {
     const regionBar=document.getElementById('regionFilter');
     regionBar.classList.toggle('saved-view',activeFavOnly);
     const favChip=regionBar.querySelector('.fav-chip');
-    if(favChip)favChip.title=activeFavOnly?'즐겨찾기 닫기':'즐겨찾기한 단지만 보기';
+    if(favChip){
+        favChip.title=activeFavOnly?'즐겨찾기에서 나가 전체 목록 보기':'즐겨찾기한 단지만 보기';
+        if(activeFavOnly)favChip.setAttribute('aria-label','전체 목록으로 돌아가기 · 즐겨찾기 나가기');
+        else favChip.removeAttribute('aria-label');
+    }
     if(activeFavOnly){
         result=favoriteSelection();
+        rememberFavoriteView();
     }else{
-        favoriteCity=favoriteDong='';
         renderFavoriteTabs('favoriteCities',[],'');
         renderFavoriteTabs('favoriteDongs',[],'');
     }
@@ -2071,7 +2101,7 @@ function renderInitial(keepScroll) {
 
     if (total === 0) {
         if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
-            listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>즐겨찾기 필터를 끄고 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
+            listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>‘전체 목록’을 누른 뒤 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
         } else if(activeFavOnly){
             listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
         } else listBody.innerHTML = `<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 시세 정보가 없습니다.</p><small>검색어, 지역 또는 정렬 조건을 변경해 보세요.</small></div>`;
@@ -2540,6 +2570,7 @@ function syncFavoriteAccess(){
     applyFilters();
 }
 function loadFavorites() {
+    restoreFavoriteView();
     if(!canFavorite()){favSet=new Set();return;}
     try {
         const raw = localStorage.getItem(FAV_KEY);
