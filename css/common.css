@@ -2391,3 +2391,22 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 #favBackup input { width:18px; height:18px; accent-color:var(--badge-text) }
 #backupPreview span,#backupMessage { color:var(--badge-text); white-space:pre-line }
 #backupApply { margin-top:10px }
+
+/* v14.14 모바일 공유 및 복원 */
+#favBackup [hidden] {display:none!important}
+#favBackup .backup-pair {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+#favBackup input:not([type=checkbox]):not([type=radio]),#favBackup textarea {
+ width:100%;box-sizing:border-box;min-height:46px;height:auto;margin:5px 0;padding:10px;
+ border-radius:10px;border:1px solid var(--border-color);background:var(--hover-bg);color:var(--text-main);font:inherit;font-size:16px
+}
+#favBackup textarea {min-height:86px;overflow-wrap:anywhere}
+#favBackup #backupAutoRow {font-size:13px;flex-wrap:nowrap}
+#backupAutoRow input {flex:none}
+#favBackup #backupAutoNote {margin-top:0;font-size:12px}
+#favBackup #backupBack,#backupDecrypt {margin-top:10px}
+#favBackup button:disabled {opacity:.55;cursor:wait}
+#favBackup .backup-pair button {font-size:13px}
+#favBackup #backupMessage:empty {margin:0}
+#favBackup #backupMessage:not(:empty) {padding:12px;border-radius:12px;background:var(--badge-bg)}
+#favBackup #backupShare {background:#fee500;color:#281d12}
+#favBackup #backupPrivacy {color:var(--badge-text)}
