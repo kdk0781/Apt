@@ -71,7 +71,7 @@
         }, {once: true});
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1412">
+    <link rel="stylesheet" href="css/common.css?v=1413">
 </head>
 <body>
 
@@ -196,6 +196,26 @@
     </div><!-- /.sticky-header -->
 
     <!-- 리스트 -->
+    <div id="backupBar" hidden>
+        <span id="backupStatus" role="status"></span>
+        <button type="button" id="backupOpen">백업 · 복원</button>
+    </div>
+    <dialog id="favBackup" aria-labelledby="backupTitle">
+        <header><h2 id="backupTitle">즐겨찾기 백업 · 복원</h2><button type="button" id="backupClose" aria-label="닫기">×</button></header>
+        <p id="backupInfo"></p>
+        <button type="button" id="backupSave" class="backup-primary">백업 파일 저장</button>
+        <p>전국·수도권 탭, 테마, 면적 단위를 함께 저장합니다. 기기를 바꾸거나 앱을 지우기 전에 파일을 다른 기기나 개인 드라이브에 보관하세요.</p>
+        <hr>
+        <input type="file" id="backupFile" accept=".json,application/json" hidden>
+        <button type="button" id="backupChoose">복원할 파일 선택 (.json)</button>
+        <p role="status" id="backupMessage"></p>
+        <div id="backupPreview" hidden>
+            <label><input type="radio" name="backupMode" value="merge" checked> 병합 <span id="backupMerge"></span></label>
+            <label><input type="radio" name="backupMode" value="replace"> 교체 <span id="backupReplace"></span></label>
+            <label><input id="backupPrefs" type="checkbox" checked> 지역별 탭과 화면 설정도 복원</label>
+            <button type="button" class="backup-primary" id="backupApply">복원하기</button>
+        </div>
+    </dialog>
     <div class="list-wrapper" id="listBody"></div>
     <div id="scrollSentinel"></div>
 
@@ -340,7 +360,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1412" defer></script>
-<script src="js/ticker.js?v=1412" defer></script>
+<script src="js/app.js?v=1413" defer></script>
+<script src="js/ticker.js?v=1413" defer></script>
 </body>
 </html>
