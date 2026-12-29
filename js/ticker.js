@@ -129,25 +129,32 @@
     previous = signature;
   }
 
+  let activeRequest;
   function refresh(force = false) {
+    if(strip.hidden)return Promise.resolve(false);
     strip.classList.toggle('sleep',document.hidden);
     if (pending) return pending;
     if (force !== true && (document.hidden || Date.now()-last < interval)) return;
-    pending = requestRates().finally(() => { pending = null; });
+    const task=requestRates().finally(()=>{if(pending===task)pending=null;});
+    pending=task;
     return pending;
   }
   async function requestRates() {
     const controller = new AbortController();
+    activeRequest=controller;
     const timer = setTimeout(()=>controller.abort(),9000);
     try {
       const fresh = new URL(url);
       fresh.searchParams.set('_apt', Date.now());
       const response = await fetch(fresh,{cache:'no-store',signal:controller.signal});
       if (!response.ok) throw Error(response.status);
-      render(rows(await response.text()));
+      const source=await response.text();
+      if(controller.signal.aborted || strip.hidden)return false;
+      render(rows(source));
       last = Date.now();
       return true;
     } catch {
+      if(controller.signal.aborted && activeRequest!==controller)return false;
       last = 0;
       release();
       previous = '';
@@ -162,6 +169,24 @@
   window.refreshAptRates = () => refresh(true);
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('online',refresh);
-  setInterval(refresh,60000);
-  window.initialRates = refresh(true);
+  let poll;
+  window.setRateDisplay=(visible,link)=>{
+    strip.querySelector('.kb-link').hidden=!visible || !link;
+    if(visible===!strip.hidden)return;
+    strip.hidden=!visible;
+    if(visible){
+      window.initialRates=refresh(true);
+      poll=setInterval(refresh,60000);
+    }else{
+      clearInterval(poll);
+      activeRequest?.abort();
+      activeRequest=pending=null;
+      release();
+      last=0; previous='';
+      button.hidden=true;
+      track.classList.remove('running');
+      track.textContent='불러오는 중…';
+    }
+    requestAnimationFrame(syncScrollPadding);
+  };
 })();

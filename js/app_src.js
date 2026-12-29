@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.8
+/* 아파트 시세표 v14.9
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.8';
+const APP_VERSION = 'v14.9';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -125,6 +125,7 @@ function setAdmin(){
     const resetScope = getScope()!==recipientScope();
     try{sessionStorage.removeItem(adminTab);}catch{}
     grant=null;
+    syncRates();
     if(!resetScope)syncFavoriteAccess();
     if(resetScope){
         document.getElementById('listBody')?.replaceChildren();
@@ -267,7 +268,7 @@ function ordinaryProfile(profile) {
         const data=shareDecrypt(profile.t);
         if(!data || data.deputy || data.destroyOnInstall || !Number.isFinite(data.exp)
             || ![undefined,'capital','nationwide'].includes(data.scope)
-            || ['deputy','allowPwa','includeFavs','destroyOnInstall'].some(k=>data[k]!==undefined && typeof data[k]!=='boolean'))return null;
+            || ['deputy','allowPwa','includeFavs','showRates','destroyOnInstall'].some(k=>data[k]!==undefined && typeof data[k]!=='boolean'))return null;
         return data;
     }catch{return null;}
 }
@@ -499,6 +500,7 @@ function checkShareLink() {
         window._shareScope        = decoded.scope === 'capital' ? 'capital' : 'nationwide';
         window._shareOrigUrl      = origUrl;
         window._isShareRecipient  = true;
+        window._shareShowRates = decoded.showRates !== false;
         window._shareIncludeFavs  = !!decoded.includeFavs;
         window._shareAllowPwa     = allowPwa;
         window._shareExp          = decoded.exp;
@@ -529,6 +531,7 @@ function checkShareLink() {
 /* 만료 페이지 표시 (DOM 준비 여부 자동 감지) */
 function showExpiredAndBlock() {
     window._accessExpired = true;
+    window.setRateDisplay?.(false,false);
     document.getElementById('csvUpdateBanner')?.remove();
     const render = () => {
         const splash = document.getElementById('splashOverlay');
@@ -710,6 +713,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!accessValid()) return;
     await restoreTabGrant();
     if (!accessValid()) return;
+    syncRates();
     if (window._isShareRecipient) {
         setInterval(accessValid, 1000);
         window.addEventListener('focus', accessValid);
@@ -1257,18 +1261,32 @@ function initialData() {
         void refreshAllData(true);
     } else void loadData();
 }
+function canSeeRates(){
+    return isAdmin() || !!window._isDeputy || !window._isShareRecipient || window._shareShowRates!==false;
+}
+function syncRates(){
+    const visible=!window._accessExpired && canSeeRates();
+    window.setRateDisplay?.(visible,isAdmin() || !!window._isDeputy);
+    const refresh=document.getElementById('hardRefreshBtn');
+    if(refresh){
+        refresh.title=visible?'캐시 갱신 후 시세와 금리 새로고침':'캐시 갱신 후 시세 새로고침';
+        refresh.setAttribute('aria-label',refresh.title);
+    }
+}
 async function refreshAllData(afterReload = false) {
     if (manualRefresh || dataLoading || !accessValid()) return;
     manualRefresh = true;
     markRefreshing(true);
-    setDataStatus('시세와 금리 확인 중…');
+    const includeRates=canSeeRates();
+    setDataStatus(includeRates?'시세와 금리 확인 중…':'시세 확인 중…');
     try {
         navigator.serviceWorker?.getRegistration().then(reg => reg?.update()).catch(()=>{});
         const [prices,rates] = await Promise.allSettled([
-            loadData(true), Promise.resolve().then(() => afterReload === true ? window.initialRates : window.refreshAptRates())
+            loadData(true), includeRates && Promise.resolve().then(() => afterReload === true ? window.initialRates : window.refreshAptRates())
         ]);
         if (!accessValid()) return;
         const ok = prices.value === true;
+        if(!includeRates)return showToast(ok?'시세를 확인했습니다.':'시세 조회 실패 · 다시 시도해 주세요.');
         showToast(rates.value === true
             ? (ok ? '시세와 금리를 확인했습니다.' : '금리 확인 완료 · 시세 조회 실패')
             : (ok ? '시세 확인 완료 · 금리 조회 실패' : '시세와 금리 조회 실패 · 다시 시도해 주세요.'));
@@ -1563,12 +1581,13 @@ async function parseAndRender(csv) {
 
     allGroups = Array.from(map.values()).map(g => {
         if (g.minPrice === Infinity) g.minPrice = 0;
+        g.favoriteKey = `${g.지역}|${g.아파트}`;
         g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
         return g;
     });
 
     /* 지역 칩 */
-    const regions = ['전체', ...new Set(allGroups.map(g => getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도).sort())];
+    const regions = currentRegions();
     if (!regions.includes(activeRegion)) activeRegion = '전체';
     buildRegionChips(regions);
     requestAnimationFrame(syncScrollPadding);
@@ -1582,6 +1601,10 @@ async function parseAndRender(csv) {
 /* ════════════════════════════════════════════
    지역 칩 (즐겨찾기 칩 포함)
 ════════════════════════════════════════════ */
+function currentRegions(){
+    if(getScope()==='capital')return ['전체',...CAPITAL_CHIPS];
+    return ['전체',...Array.from(new Set(allGroups.map(g=>g.시도))).sort()];
+}
 function buildRegionChips(regions) {
     const wrap = document.getElementById('regionFilter');
     if (!wrap) return;
@@ -1796,8 +1819,8 @@ function createGroupHTML(g, index) {
         }
     }
 
-    const isFav = favSet.has(favKey(g));
-    const fKey  = favKey(g);
+    const fKey = favKey(g);
+    const isFav = favSet.has(fKey);
     /* 공유 수신자 + 즐겨찾기 미포함이면 별표 숨김 */
     const _showStar = canFavorite();
     const _starHTML = _showStar
@@ -2018,12 +2041,37 @@ function setupScrollTopBtn() {
 
    ▶ 만료 문구: app_src.js 상단 SHARE_EXPIRED_MSG 수정
 ════════════════════════════════════════════ */
-function makeShareUrl(token) {
-    const baseUrl = new URL(location.href);
-    baseUrl.pathname = baseUrl.pathname.replace(/\/index\.html$/, '/');
-    baseUrl.search = '?' + SHARE_PARAM + '=' + token;
-    baseUrl.hash   = '';
-    return baseUrl.toString();
+function displayShareResult({scope,exp,deputy,allowPwa,includeFavs,showRates}){
+    const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,destroyOnInstall:false};
+    const url=appLink(shareEncrypt(payload));
+    const d=new Date(exp);
+    const flags=deputy ? ['👤 부관리자 링크','사용 기간 제한 없음','설치·즐겨찾기·금리 허용'] : [
+        '만료 '+d.toLocaleDateString('ko-KR')+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}),
+        allowPwa && '📲 PWA 설치 허용',includeFavs && '⭐ 즐겨찾기 허용',
+        showRates?'금리 표시':'금리 숨김',window._isDeputy && '👤 부관리자 발행'
+    ];
+    document.getElementById('shareExpLabel').textContent=[...flags,scopeName(scope)].filter(Boolean).join('  ·  ');
+    document.getElementById('shareLinkInput').value=SHARE_COPY_TEMPLATE(url,scope);
+    document.getElementById('shareUrlOnlyBtn').dataset.url=url;
+    document.getElementById('shareCopyBtn').disabled=false;
+    document.getElementById('shareCopyMsg').style.display='none';
+    document.getElementById('shareResultBox').style.display='flex';
+}
+function bindShareOptions(modal){
+    const deputy=document.getElementById('shareDeputyToggle');
+    const sync=()=>{
+        document.getElementById('shareRatesWrap').hidden=!isAdmin() || deputy.checked;
+        document.getElementById('shareResultBox').style.display='none';
+        document.getElementById('shareUrlOnlyBtn').dataset.url='';
+        document.getElementById('shareLinkInput').value='';
+        document.getElementById('shareCopyBtn').disabled=true;
+    };
+    if(!modal.dataset.optionsBound){
+        modal.dataset.optionsBound='1';
+        modal.addEventListener('input',sync);
+        modal.addEventListener('change',sync);
+    }
+    sync();
 }
 
 function bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy) {
@@ -2139,7 +2187,7 @@ function setupShareBtn() {
     const scopeSelect = document.getElementById('shareScope');
     scopeSelect.disabled = false;
     scopeSelect.value = getScope();
-    scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+    bindShareOptions(modal);
 
     openBtn.addEventListener('click', async () => {
         if (!await checkAdmin()) return;
@@ -2183,41 +2231,8 @@ function setupShareBtn() {
         }
 
         const scope = scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
-        const tokenPayload = {
-            scope, exp,
-            includeFavs:      _deputy ? true : _inclFav,   /* 부관리자는 모든 기능 기본 활성 */
-            allowPwa:          _deputy ? true : _allowPwa,
-            deputy:            _deputy,
-            destroyOnInstall: false,
-        };
-        const token = shareEncrypt(tokenPayload);
-
-        const finalUrl = makeShareUrl(token);
-
-        /* UI 표시 */
-        resultBox.style.display = 'flex';
-        copyMsg.style.display   = 'none';
-
-        if (_deputy) {
-            document.getElementById('shareExpLabel').textContent =
-                '👤 부관리자 링크  ·  사용 기간 제한 없음  ·  📲 PWA/⭐ 즐겨찾기 기본 허용';
-        } else {
-            const d = new Date(exp);
-            const expStr = '만료: ' + d.toLocaleDateString('ko-KR') + ' ' +
-                d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
-            const flags = [
-                _allowPwa ? '📲 PWA 설치 허용'  : null,
-                _inclFav  ? '⭐ 즐겨찾기 허용'   : null,
-            ].filter(Boolean).join('  ·  ');
-            document.getElementById('shareExpLabel').textContent =
-                flags ? expStr + '  ·  ' + flags : expStr;
-        }
-
-        document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
-        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl, scope);
-        copyBtn.disabled = false;
-        const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
-        if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
+        displayShareResult({scope,exp,deputy:_deputy,allowPwa:_deputy||_allowPwa,
+            includeFavs:_deputy||_inclFav,showRates:_deputy||document.getElementById('shareRatesToggle').checked});
     });
 
     bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
@@ -2251,7 +2266,7 @@ function bindDeputyModal(ctx) {
     const scopeSelect = document.getElementById('shareScope');
     scopeSelect.value = getScope();
     scopeSelect.disabled = getScope() === 'capital';
-    scopeSelect.onchange = () => { resultBox.style.display = 'none'; document.getElementById('shareUrlOnlyBtn').dataset.url = ''; };
+    bindShareOptions(modal);
 
     /* ── 단위 선택: 일(day)만 남기고 분/시간 제거 ── */
     const unitSel  = document.getElementById('shareUnit');
@@ -2306,36 +2321,7 @@ function bindDeputyModal(ctx) {
         const _inclFav  = document.getElementById('shareFavToggle')?.checked || false;
         const _allowPwa = document.getElementById('sharePwaToggle')?.checked || false;
 
-        /* 부관리자가 발급: deputy=false, destroyOnInstall=false
-           → 수신자는 '일반 수신자' 동작 (복사만, 체인 차단) */
-        const token = shareEncrypt({
-            scope, exp,
-            includeFavs:      _inclFav,
-            allowPwa:         _allowPwa,
-            deputy:           false,
-            destroyOnInstall: false,
-        });
-
-        const finalUrl = makeShareUrl(token);
-
-        resultBox.style.display = 'flex';
-        copyMsg.style.display   = 'none';
-
-        const d = new Date(exp);
-        const expStr = '만료: ' + d.toLocaleDateString('ko-KR') + ' ' +
-            d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
-        const flags = [
-            _allowPwa ? '📲 PWA 설치 허용' : null,
-            _inclFav  ? '⭐ 즐겨찾기 허용'  : null,
-        ].filter(Boolean).join('  ·  ');
-        document.getElementById('shareExpLabel').textContent =
-            (flags ? expStr + '  ·  ' + flags : expStr) + '  ·  👤 부관리자 발행';
-
-        document.getElementById('shareExpLabel').textContent += '  ·  ' + scopeName(scope);
-        linkInput.value  = SHARE_COPY_TEMPLATE(finalUrl, scope);
-        copyBtn.disabled = false;
-        const urlOnlyBtn = document.getElementById('shareUrlOnlyBtn');
-        if (urlOnlyBtn) urlOnlyBtn.dataset.url = finalUrl;
+        displayShareResult({scope,exp,deputy:false,allowPwa:_allowPwa,includeFavs:_inclFav,showRates:true});
     });
 
     bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
@@ -2403,7 +2389,7 @@ function startApp() {
 /* ════════════════════════════════════════════
    즐겨찾기 유틸
 ════════════════════════════════════════════ */
-function favKey(g) { return `${g.지역}|${g.아파트}`; }
+function favKey(g) { return g.favoriteKey; }
 
 function canFavorite(){
     return isAdmin() || !!window._isDeputy || !window._isShareRecipient || !!window._shareIncludeFavs;
@@ -2419,8 +2405,7 @@ function syncFavoriteAccess(){
     if(!allGroups.length || window._accessExpired)return;
     if(!!document.querySelector('#regionFilter .fav-chip')===canFavorite())return;
     loadFavorites();
-    const regions=['전체',...new Set(allGroups.map(g=>g.시도).sort())];
-    buildRegionChips(regions);
+    buildRegionChips(currentRegions());
     applyFilters();
 }
 function loadFavorites() {
@@ -3433,7 +3418,7 @@ function showAdminPinModal() {
             if(closed||!accessValid()){
                 return;
             }
-            grant=result;saveTabGrant();close();syncFavoriteAccess();
+            grant=result;saveTabGrant();close();syncRates();syncFavoriteAccess();
             document.querySelector('.link-options')?.close();
             showAdminBadge();rebindShareBtn();
             if(!window._isShareRecipient)reclassifyToDirectVisit();
