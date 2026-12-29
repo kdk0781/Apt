@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.13
+/* 아파트 시세표 v14.14
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.13';
+const APP_VERSION = 'v14.14';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -558,7 +558,16 @@ function showExpiredAndBlock() {
 }
 
 // 공유 링크 만료 시 앱 실행 중단
-const _shareValid = checkShareLink();
+// Restore URLs carry no profile. Strip the fragment before any profile is saved.
+const restoreBase=location.origin+appDir+'#fav=';
+let initialRestore=location.hash.startsWith('#fav=')?location.hash.slice(5):null;
+if(initialRestore!==null)history.replaceState(null,'',location.pathname+location.search);
+let handoffOnly=false;
+if(initialRestore!==null&&!isPWAInstalled()){
+    try{handoffOnly=/KAKAOTALK/i.test(navigator.userAgent)||!sessionStorage.getItem(tabSlot);}catch{handoffOnly=true;}
+}
+const _shareValid = !handoffOnly && checkShareLink();
+if(handoffOnly)document.addEventListener('DOMContentLoaded',showBackupHandoff);
 function checkExpiredOnReturn(){
     if(!document.hidden && isPWAInstalled() && !window._accessExpired && !isAdmin())accessValid();
 }
@@ -1355,6 +1364,7 @@ async function loadData(force = false) {
     } finally {
         dataLoading = false;
         initialLoadFinished = true;
+        if(dataReady)document.dispatchEvent?.(new Event('apt-backup-ready'));
         if (btn && !manualRefresh) markRefreshing(false);
         if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
     }
@@ -3792,59 +3802,178 @@ function applyBackup(b,keys,prefs,dirty){
 function bindBackup(){
     const el=id=>document.getElementById('backup'+id);
     const dlg=document.getElementById('favBackup'),file=el('File'),msg=el('Message');
-    let pending=null,serial=0;
+    const autoKey='apt-restore-auto:'+appDir;
+    let pending=null,serial=0,locked='',retry=null,checking=false;
     const allowed=()=>accessValid()&&canFavorite()&&dataReady;
+    const live=t=>t===serial&&dlg.open&&allowed();
+    function mode(incoming){
+        el('Export').hidden=el('Import').hidden=incoming;
+        el('Back').hidden=!incoming;
+        el('Title').textContent=incoming?'즐겨찾기 복원':'즐겨찾기 백업 · 복원';
+        dlg.scrollTop=0;
+    }
     function reset(){
-        serial++;pending=null;file.value='';msg.textContent='';el('Preview').hidden=true;
+        serial++;pending=retry=null;locked='';file.value='';msg.textContent='';
+        for(const k of ['Preview','Unlock','Retry','Manual','Secret'])el(k).hidden=true;
+        for(const k of ['Pass','Repeat','Key','Paste','Manual'])el(k).value='';
+        for(const k of ['Decrypt','Save','Copy','Share','Retry'])el(k).disabled=false;
+        el('Lock').checked=false;el('Privacy').hidden=false;
         dlg.querySelector('[value="merge"]').checked=true;el('Prefs').checked=true;
+        mode(false);
     }
     function info(){
         el('Info').textContent='이 기기 전체 '+favSet.size+'개 · '+el('Status').textContent.replace('\n',' · ');
     }
-    el('Open').onclick=()=>{
+    function open(){
         if(!allowed())return;
-        reset();syncBackupUI();info();dlg.showModal();dlg.scrollTop=0;
-    };
+        reset();syncBackupUI();info();if(!dlg.open)dlg.showModal();dlg.scrollTop=0;
+    }
+    el('Open').onclick=el('Back').onclick=open;
     el('Close').onclick=()=>dlg.close();
     dlg.addEventListener('close',reset);
-    el('Save').onclick=()=>{
+    el('Lock').onchange=()=>{
+        el('Secret').hidden=!el('Lock').checked;el('Privacy').hidden=el('Lock').checked;
+        el('Pass').value=el('Repeat').value='';
+        if(el('Lock').checked)el('Pass').focus();
+    };
+    function note(text){
+        msg.textContent=text;
+        msg.scrollIntoView({block:'nearest'});
+    }
+    function stamp(b){
+        try{
+            const latest=backupSnapshot();
+            const dirty=['favorites','preferences','views'].some(k=>JSON.stringify(latest[k])!==JSON.stringify(b[k]));
+            localStorage.setItem(backupMetaKey,JSON.stringify({time:Date.parse(b.createdAt),dirty}));
+            syncBackupUI();info();
+        }catch{}
+    }
+    async function deliver(data,t){
+        if(!live(t))return;
+        const {b,action,link,blob}=data;
+        const name='Apt-favorites-'+b.createdAt.replace(/[:.]/g,'-');
+        if(action==='save'){
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(blob);a.download=name+'.json';
+            dlg.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+            stamp(b);note('저장을 요청했습니다. 다운로드한 파일이 있는지 확인하세요.');return;
+        }
+        if(action==='copy'||(!navigator.share&&link)){
+            if(!link){note('링크가 길어 복사할 수 없습니다. 백업 파일 저장 또는 공유를 선택하세요.');return;}
+            try{
+                await navigator.clipboard.writeText(link);
+                if(!live(t))return;
+                await remember(link);
+                if(live(t))note('복원 링크를 복사했습니다. 카카오톡 나와의 채팅에 붙여넣고 보관하세요.');
+            }catch{
+                if(!live(t))return;
+                note('아래 링크를 길게 눌러 복사하세요.');
+                el('Manual').value=link;el('Manual').hidden=false;el('Manual').select();
+            }
+            return;
+        }
+        let payload;
+        if(link)payload={title:'아파트 시세표 즐겨찾기 백업',url:link};
+        else{
+            const files=[new File([blob],name+'.json',{type:'application/json'}),new File([blob],name+'.txt',{type:'text/plain'})];
+            const item=files.find(f=>navigator.canShare?.({files:[f]}));
+            if(!item||!navigator.share){note('링크가 길고 이 기기에서는 파일 공유를 지원하지 않습니다. 백업 파일 저장을 이용하세요.');return;}
+            payload={files:[item]};
+        }
+        try{
+            await navigator.share(payload);
+            if(!live(t))return;
+            stamp(b);note((link?'복원 링크':'백업 파일')+' 공유를 요청했습니다. 나와의 채팅에서 전송 결과를 확인하세요.');
+        }catch(e){
+            if(!live(t))return;
+            if(e.name==='AbortError'){note('공유가 취소되었습니다.');return;}
+            if(retry){note('공유창을 열 수 없습니다. 링크 복사 또는 파일 저장을 이용하세요.');return;}
+            retry=data;el('Retry').hidden=false;
+            note('공유할 백업이 준비되었습니다. 아래 버튼을 눌러 공유창을 열어 주세요.');
+            el('Retry').scrollIntoView({block:'nearest'});
+        }
+    }
+    function busy(flag){
+        for(const k of ['Save','Copy','Share','Retry'])el(k).disabled=flag;
+    }
+    el('Retry').onclick=async()=>{
+        const t=serial;busy(true);el('Retry').hidden=true;
+        try{if(retry)await deliver(retry,t);}finally{if(t===serial){busy(false);retry=null;}}
+    };
+    el('Export').oninput=()=>{
+        serial++;busy(false);retry=null;el('Retry').hidden=el('Manual').hidden=true;msg.textContent='';
+    };
+    async function send(action){
         if(!allowed())return;
-        reset();
+        const t=++serial,pass=el('Lock').checked?el('Pass').value:'';
+        retry=null;el('Retry').hidden=el('Manual').hidden=true;
+        if(el('Lock').checked&&(pass.trim().length<10||pass!==el('Repeat').value)){
+            note('비밀번호를 10자 이상으로 두 번 동일하게 입력하세요.');return;
+        }
+        busy(true);msg.textContent='백업을 준비하고 있습니다…';
         try{
             const b=validateBackup(backupSnapshot());
-            const blob=new Blob([JSON.stringify(b)],{type:'application/json'});
+            const raw=JSON.stringify(b);
+            if(new Blob([raw]).size>8388608)throw Error();
+            const token=action==='save'&&!pass?'':await packFavorites(raw,pass);
+            if(!live(t))return;
+            const blob=new Blob([pass?JSON.stringify({type:'apt-kb-locked',version:1,token}):raw],{type:'application/json'});
             if(blob.size>8388608)throw Error();
-            const a=document.createElement('a');
-            a.href=URL.createObjectURL(blob);
-            a.download='Apt-favorites-'+b.createdAt.replace(/[:.]/g,'-')+'.json';
-            dlg.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-            localStorage.setItem(backupMetaKey,JSON.stringify({time:Date.parse(b.createdAt)}));
-            syncBackupUI();info();
-            msg.textContent='저장을 요청했습니다. 다운로드한 파일이 있는지 확인하세요.';
-        }catch{msg.textContent='백업을 만들지 못했습니다. 저장 공간과 데이터를 확인하세요.';}
-    };
-    el('Choose').onclick=()=>{if(allowed()){reset();file.click();}};
-    async function preview(){
-        const src=file.files[0],ticket=++serial;
-        pending=null;el('Preview').hidden=true;
-        if(!src||!allowed())return;
-        try{
-            if(src.size>8388608)throw Error();
-            const b=validateBackup(JSON.parse(await src.text()));
-            if(ticket!==serial||!dlg.open||!allowed())return;
-            const old=localStorage.getItem(FAV_KEY);
-            const current=new Set(JSON.parse(old||'[]'));
-            const merged=[...new Set([...current,...b.favorites])];
-            const added=merged.length-current.size;
-            msg.textContent=backupTime(b.createdAt)+' · 파일 '+b.favorites.length+'개\n기존과 중복 '+(b.favorites.length-added)+'개 · 새 단지 '+added+'개';
-            el('Merge').textContent='기존 유지 · 총 '+merged.length+'개';
-            el('Replace').textContent='기존 '+(merged.length-b.favorites.length)+'개 삭제 · 총 '+b.favorites.length+'개';
-            pending={b,old,merged};
-            el('Preview').hidden=false;
-            el('Apply').scrollIntoView({block:'nearest'});
-        }catch{if(ticket===serial)msg.textContent='올바른 아파트 시세표 백업 파일을 선택하세요. (최대 8MB)';}
+            const link=token&&restoreBase.length+token.length<=1900?restoreBase+token:'';
+            await deliver({b,action,link,blob},t);
+        }catch{if(live(t))note('백업을 만들지 못했습니다. 파일 크기와 브라우저의 암호화 지원을 확인하세요.');}
+        finally{if(t===serial)busy(false);}
     }
-    file.onchange=preview;
+    for(const k of ['Share','Copy','Save'])el(k).onclick=()=>send(k.toLowerCase());
+    function preview(b){
+        const old=localStorage.getItem(FAV_KEY);
+        const current=new Set(JSON.parse(old||'[]'));
+        const merged=[...new Set([...current,...b.favorites])];
+        const added=merged.length-current.size;
+        mode(true);el('Unlock').hidden=true;locked='';el('Key').value='';
+        msg.textContent=backupTime(b.createdAt)+' · 백업 '+b.favorites.length+'개\n기존과 중복 '+(b.favorites.length-added)+'개 · 새 단지 '+added+'개';
+        for(const s of backupScopes){
+            const v=b.views[s];msg.textContent+='\n'+scopeName(s)+' · '+(v.dong||v.city||'전체');
+        }
+        el('Merge').textContent='기존 유지 · 총 '+merged.length+'개';
+        el('Replace').textContent='기존 '+(merged.length-b.favorites.length)+'개 삭제 · 총 '+b.favorites.length+'개';
+        pending={b,old,merged};el('Preview').hidden=false;
+    }
+    async function receive(token,src){
+        if(!allowed())return;
+        open();mode(true);
+        const t=serial;msg.textContent='백업을 확인하고 있습니다…';
+        try{
+            if(src){
+                if(src.size>8388608)throw Error();
+                const b=JSON.parse(await src.text());
+                if(!live(t))return;
+                if(b?.type!=='apt-kb-locked'){preview(validateBackup(b));return;}
+                if(b.version!==1||typeof b.token!=='string'||!/^1[gr]e\./.test(b.token))throw Error();
+                token=b.token;
+            }
+            if(!validFavToken(token))throw Error();
+            if(token[2]==='e'){
+                locked=token;el('Unlock').hidden=false;
+                msg.textContent='암호화한 백업입니다. 백업할 때 정한 비밀번호를 입력하세요.';
+                el('Key').focus();return;
+            }
+            const b=await unpackFavorites(token,'');
+            if(live(t))preview(b);
+        }catch{if(live(t))note('올바른 아파트 시세표 복원 링크 또는 백업 파일을 선택하세요. (최대 8MB)');}
+    }
+    el('Decrypt').onclick=async()=>{
+        if(!allowed()||!locked||el('Decrypt').disabled)return;
+        const t=serial;el('Decrypt').disabled=true;
+        try{
+            const b=await unpackFavorites(locked,el('Key').value);
+            if(live(t))preview(b);
+        }catch{if(live(t))note('비밀번호가 다르거나 백업이 손상되었습니다. 다시 확인하세요.');}
+        finally{if(t===serial)el('Decrypt').disabled=false;}
+    };
+    el('Key').onkeydown=e=>{if(e.key==='Enter')el('Decrypt').click();};
+    el('Choose').onclick=()=>{if(allowed()){file.value='';file.click();}};
+    file.onchange=()=>{if(file.files[0])void receive('',file.files[0]);};
     el('Apply').onclick=()=>{
         if(!pending||!allowed())return;
         const {b,old,merged}=pending;
@@ -3853,11 +3982,140 @@ function bindBackup(){
         if(!confirm((replace?'기존 목록을 지우고 파일의 '+keys.length+'개로 교체':'중복을 제외하고 총 '+keys.length+'개로 병합')+'할까요?'+(prefs?'\n지역별 탭과 화면 설정도 바뀝니다.':'')))return;
         if(!allowed())return;
         try{
-            if(old!==localStorage.getItem(FAV_KEY)){void preview();return;}
+            if(old!==localStorage.getItem(FAV_KEY)){preview(b);msg.textContent="기기 목록이 변경되었습니다. 다시 확인하세요.\n"+msg.textContent;return;}
             if(keys.length>50000)throw Error();
             applyBackup(b,keys,prefs,!prefs||keys.length!==b.favorites.length);
         }catch{msg.textContent='복원하지 못했습니다. 저장 공간과 파일을 확인하세요.';return;}
         dlg.close();location.reload();
     };
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dataReady)syncBackupUI();});
+    const seenKey='apt-fav-seen:'+appDir;
+    async function remember(link){
+        try{localStorage.setItem(seenKey,await bufferSignature(new TextEncoder().encode(link)));}catch{}
+    }
+    function extract(text){
+        if(typeof text!=='string'||text.length>6000)return '';
+        for(const part of text.split(/\s+/)){
+            if(part.startsWith(restoreBase)&&part.length<=1900&&validFavToken(part.slice(restoreBase.length)))return part;
+        }
+        return '';
+    }
+    function acceptText(text){
+        const link=extract(text);
+        if(!link){note('이 사이트에서 만든 복원 링크를 붙여넣으세요.');return;}
+        void remember(link);void receive(link.slice(restoreBase.length));
+    }
+    el('Paste').oninput=()=>{if(el('Paste').value)acceptText(el('Paste').value);};
+    el('Read').onclick=async()=>{
+        const t=serial;
+        try{const text=await navigator.clipboard.readText();if(live(t))acceptText(text);}
+        catch{if(live(t)){note('클립보드를 읽지 못했습니다. 입력란에 직접 붙여넣으세요.');el('Paste').focus();}}
+    };
+    const installed=isPWAInstalled();
+    el('AutoRow').hidden=el('AutoNote').hidden=!installed;
+    try{el('Auto').checked=localStorage.getItem(autoKey)==='1';}catch{}
+    el('Auto').onchange=async()=>{
+        try{localStorage.setItem(autoKey,el('Auto').checked?'1':'0');}
+        catch{el('Auto').checked=false;note('자동 인식 설정을 저장하지 못했습니다.');return;}
+        if(el('Auto').checked)el('Read').click();
+    };
+    async function auto(){
+        if(!installed||!el('Auto').checked||document.hidden||!document.hasFocus()||checking||dlg.open||!allowed())return;
+        checking=true;
+        try{
+            if(localStorage.getItem(autoKey)!=='1')return;
+            const link=extract(await navigator.clipboard.readText());
+            if(!link||localStorage.getItem(seenKey)===await bufferSignature(new TextEncoder().encode(link)))return;
+            if(!dlg.open&&!document.hidden&&el('Auto').checked&&allowed())acceptText(link);
+        }catch{}finally{checking=false;}
+    }
+    function start(){
+        if(!dataReady||!accessValid())return;
+        if(initialRestore!==null){
+            const token=initialRestore;initialRestore=null;
+            if(!canFavorite()){showToast('즐겨찾기가 허용된 앱에서 복원해 주세요.');return;}
+            if(token.length+restoreBase.length>1900){showToast('복원 링크가 너무 깁니다. 파일을 이용하세요.');return;}
+            void remember(restoreBase+token);void receive(token);
+        }else void auto();
+    }
+    window.addEventListener('hashchange',()=>{
+        if(!location.hash.startsWith('#fav='))return;
+        initialRestore=location.hash.slice(5);
+        history.replaceState(null,'',location.pathname+location.search);start();
+    });
+    document.addEventListener('apt-backup-ready',start);
+    window.addEventListener('focus',auto);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dataReady){syncBackupUI();void auto();}});
+}
+
+// Token v1: gzip/raw, encrypted/plain. Encrypted packets contain salt, IV and authenticated ciphertext.
+function validFavToken(token){
+    return typeof token==='string'&&token.length<=8388608&&/^1[gr][ep]\.[a-zA-Z0-9_-]+$/.test(token);
+}
+async function transformFavorites(bytes,inflate){
+    const stream=new Blob([bytes]).stream().pipeThrough(inflate?new DecompressionStream('gzip'):new CompressionStream('gzip'));
+    const reader=stream.getReader(),parts=[];
+    let size=0;
+    for(;;){
+        const {done,value}=await reader.read();
+        if(done)break;
+        size+=value.length;
+        if(size>8388608){await reader.cancel();throw Error();}
+        parts.push(value);
+    }
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+async function favoriteAES(pass,salt){
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,
+        {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function packFavorites(raw,pass){
+    const enc=new TextEncoder();
+    const gzip=typeof CompressionStream==='function'&&typeof DecompressionStream==='function';
+    const tag='1'+(gzip?'g':'r')+(pass?'e':'p')+'.';
+    let bytes=enc.encode(raw);
+    if(gzip)bytes=await transformFavorites(bytes,false);
+    if(pass){
+        const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+        const key=await favoriteAES(pass,salt);
+        const protectedBytes=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(tag)},key,bytes);
+        bytes=new Uint8Array(await new Blob([salt,iv,protectedBytes]).arrayBuffer());
+    }
+    let binary='';
+    for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return tag+btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+async function unpackFavorites(token,pass){
+    if(!validFavToken(token))throw Error();
+    const bin=atob(token.slice(4).replaceAll('-','+').replaceAll('_','/'));
+    let bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    if(token[2]==='e'){
+        if(!pass||bytes.length<45)throw Error();
+        const key=await favoriteAES(pass,bytes.slice(0,16));
+        bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28),
+            additionalData:new TextEncoder().encode(token.slice(0,4))},key,bytes.subarray(28)));
+    }
+    if(token[1]==='g')bytes=await transformFavorites(bytes,true);
+    return validateBackup(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+}
+function showBackupHandoff(){
+    document.getElementById('splashOverlay')?.remove();
+    const dlg=document.getElementById('favBackup');
+    const link=restoreBase+initialRestore;
+    dlg.innerHTML='<h2>즐겨찾기 복원</h2><p role="status"></p>';
+    dlg.addEventListener('cancel',e=>e.preventDefault());
+    dlg.showModal();
+    const status=dlg.querySelector('p');
+    if(!validFavToken(initialRestore)||link.length>1900){status.textContent='올바른 복원 링크를 다시 열어 주세요.';return;}
+    status.textContent='이 창은 설치된 앱과 저장 공간이 다를 수 있습니다. 링크를 복사한 후 홈 화면의 아파트 시세표 앱을 열어 주세요.';
+    const copy=document.createElement('button'),manual=document.createElement('textarea'),tip=document.createElement('p');
+    copy.className='backup-primary';copy.textContent='복원 링크 복사';
+    manual.readOnly=true;manual.hidden=true;manual.setAttribute('aria-label','직접 복사할 링크');
+    tip.textContent='자동 인식이 꺼져 있으면 즐겨찾기 → 백업 · 복원 → 복사한 링크 인식을 누르세요. 새 기기는 기존에 받은 이용 링크로 앱을 먼저 설치하세요.';
+    dlg.append(copy,manual,tip);
+    copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(link);copy.textContent='복사 완료 · 설치 앱을 열어 주세요';}
+        catch{manual.hidden=false;manual.value=link;manual.select();copy.textContent='아래 링크를 길게 눌러 복사하세요';}
+    };
 }
