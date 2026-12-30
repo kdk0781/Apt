@@ -38,7 +38,15 @@ function page(store,opt={}){
  let ctx=vm.createContext({document:doc,window:{},location:new URL('https://example.com/Apt/'),URL,Uint8Array,ArrayBuffer,TextDecoder,crypto:webcrypto,AbortController,fetch:network,localStorage:ls,navigator:{},setTimeout,clearTimeout,Date,console,requestAnimationFrame:f=>f(),openAptDb:async()=>opt.noDb?null:store.db,accessValid:()=>true,parseAndRender:async()=>{parsed++},hideSplash(){},showToast(){},showSplashError(){throw Error('unexpected load error')}});
  vm.runInContext(moduleCode,ctx);
  const run=s=>vm.runInContext(s,ctx);
- const flush=async()=>{for(let i=0;i<15;i++)await tick();await new Promise(r=>setTimeout(r,5))};
+ const flush=async()=>{
+  const deadline=Date.now()+5000;
+  do{
+   await tick();
+   if(!run('revisionChecking || noticeInFlight.size || dataLoading'))return;
+   if(Date.now()>deadline)throw Error('CSV revision test timed out');
+   await new Promise(r=>setTimeout(r,2));
+  }while(true);
+ };
  const load=async()=>{await run('loadData()');await flush()};
  const check=async()=>{await run('lastRevisionCheck=0; checkCsvRevision()');await flush()};
  const close=()=>doc.els.csvUpdateBanner?.remove();
