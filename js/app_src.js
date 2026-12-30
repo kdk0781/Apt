@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.20
+/* 아파트 시세표 v14.21
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.20';
+const APP_VERSION = 'v14.21';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -1475,7 +1475,7 @@ async function loadData(force = false) {
         initialLoadFinished = true;
         if(dataReady)document.dispatchEvent?.(new Event('apt-backup-ready'));
         if (btn && !manualRefresh) markRefreshing(false);
-        if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision(true);
+        if (!force && dataReady && accessValid() && cachedLoadNeedsCheck()) void checkCsvRevision();
     }
 }
 function cachedLoadNeedsCheck() {
@@ -1578,7 +1578,7 @@ async function syncPriceCache(baseDateText, flatData) {
 /* ════════════════════════════════════════════
    CSV 파싱 + 렌더링 (IndexedDB 비교 캐시)
 ════════════════════════════════════════════ */
-async function parseAndRender(csv) {
+async function parseAndRender(csv, live=false) {
 
 
     const lines = csv.split(/\r\n|\n/);
@@ -1657,6 +1657,9 @@ async function parseAndRender(csv) {
     if (!flatData.length || !baseDateText) throw new Error('CSV 형식 또는 기준일 오류');
     const compCache = await syncPriceCache(baseDateText, flatData);
     if (!accessValid()) return;
+    if(live && csvBusy())return false;
+    const view=live?csvView():null;
+    if(live)document.getElementById('csvUpdateBanner')?.remove();
     const dateLabel = document.getElementById('baseDateLabel');
     if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
     if (compCache) {
@@ -1708,7 +1711,8 @@ async function parseAndRender(csv) {
     buildRegionChips(regions);
     requestAnimationFrame(syncScrollPadding);
 
-    applyFilters();
+    applyFilters(live);
+    if(view)restoreCsvView(view);
 }
 
 /* ════════════════════════════════════════════
@@ -1990,7 +1994,7 @@ function buildRegionChips(regions) {
 /* ════════════════════════════════════════════
    필터 + 정렬
 ════════════════════════════════════════════ */
-function applyFilters() {
+function applyFilters(keepScroll=false) {
     const raw   = document.getElementById('searchInput').value.trim().toLowerCase();
     const terms = raw ? raw.split(/\s+/) : [];
 
@@ -2033,7 +2037,7 @@ function applyFilters() {
 
     filteredGroups = activeFavOnly ? arrangeFavorites(result) : result;
     requestAnimationFrame(syncScrollPadding);
-    renderInitial();
+    renderInitial(keepScroll);
 }
 
 /* ════════════════════════════════════════════
@@ -3076,6 +3080,7 @@ function showCsvUpdateBanner(contentId) {
     if (existing?.dataset.contentId === contentId) return true;
     existing?.remove();
     const alreadyLoaded = loadedContentId === contentId;
+    if(alreadyLoaded && window.scrollY>0){showToast('최신 시세가 반영되었습니다.');return true;}
     const banner = document.createElement('div');
     banner.id = 'csvUpdateBanner';
     banner.className = 'csv-update-banner';
@@ -3532,10 +3537,64 @@ function showPwaInstallPromptForRecipient() {
 ════════════════════════════════════════════ */
 const POLL_INTERVAL = 10000;
 let lastRevisionCheck = 0;
-let entryRevisionPending = false;
+// A filled search box is a filter. Only active input, gestures and dialogs delay a refresh.
+let csvIdleAfter=0, csvRetryTimer=0, csvComposing=false, csvPointer=false;
+function csvBusy(){
+    return document.hidden || manualRefresh || Date.now()<csvIdleAfter || csvComposing || csvPointer ||
+        restoreCheckInFlight || document.querySelector('dialog[open],#shareModal.open,.apm-overlay.open');
+}
+function waitForCsvIdle(){
+    clearTimeout(csvRetryTimer);
+    if(!remoteCandidate || document.hidden || !accessValid())return;
+    setDataStatus('새 시세 확인 · 작업 후 자동 반영');
+    csvRetryTimer=setTimeout(()=>{
+        if(!remoteCandidate || document.hidden)return;
+        if(csvBusy() || dataLoading || revisionChecking)return waitForCsvIdle();
+        lastRevisionCheck=0;
+        void checkCsvRevision();
+    },Math.max(900,csvIdleAfter-Date.now()+60));
+}
+function csvView(){
+    const y=window.scrollY;
+    const top=document.querySelector('.sticky-header')?.getBoundingClientRect().bottom||0;
+    const list=document.getElementById('listBody');
+    const key=node=>filteredGroups[node?.dataset.groupIndex]?.favoriteKey;
+    const open=list.querySelector('.group-item.active');
+    const items=list.getElementsByClassName('group-item');
+    let lo=0,hi=items.length;
+    while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if(items[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+        else hi=mid;
+    }
+    const node=items[lo];
+    const tabs=['regionFilter','favoriteCities','favoriteDongs'].map(id=>document.getElementById(id)).filter(Boolean);
+    return {y,key:y>0&&node?key(node):null,offset:node?.getBoundingClientRect().top,
+        open:open?key(open):null,tabs:tabs.map(el=>[el,el.scrollLeft])};
+}
+function restoreCsvView(view){
+    const find=k=>k?filteredGroups.findIndex(g=>g.favoriteKey===k):-1;
+    const pos=find(view.key),expanded=find(view.open);
+    // Bound extra DOM work if a price sort moves an apartment thousands of rows.
+    const limit=Math.min(filteredGroups.length,loadedCount+LOAD_STEP*4);
+    while(loadedCount<limit && loadedCount<=Math.max(pos,expanded))loadMore();
+    const item=i=>document.querySelector('#listBody [data-group-index="'+i+'"]');
+    const open=item(expanded);
+    if(open){
+        const panel=open.querySelector('.accordion-content');
+        panel.innerHTML=createGroupDetails(filteredGroups[expanded]);
+        panel.dataset.ready='1';
+        panel.style.animation='none';
+        open.classList.add('active');
+    }
+    for(const [tab,left] of view.tabs)tab.scrollLeft=left;
+    const node=item(pos);
+    const top=node?window.scrollY+node.getBoundingClientRect().top-view.offset:view.y;
+    window.scrollTo({top,behavior:'instant'});
+}
+
 let lastFullRevisionCheck = 0;
-async function checkCsvRevision(onEntry = false) {
-    if (onEntry === true) entryRevisionPending = true;
+async function checkCsvRevision() {
     if (!accessValid() || !dataReady || !initialLoadFinished || document.hidden || dataLoading || revisionChecking) return;
     if (Date.now() - lastRevisionCheck < 1500) return;
     revisionChecking = true;
@@ -3549,7 +3608,7 @@ async function checkCsvRevision(onEntry = false) {
         try { remote = await fetchCsv('HEAD'); } catch (_) {}
         let candidate;
         if (!remote?.signature) {
-            if (Date.now() - lastFullRevisionCheck < 60000) return;
+            if (!remoteCandidate && Date.now() - lastFullRevisionCheck < 60000) return;
             lastFullRevisionCheck = Date.now();
             candidate = await fetchCsv();
         } else if (remote.signature === loadedHeaderAtStart) {
@@ -3571,23 +3630,24 @@ async function checkCsvRevision(onEntry = false) {
         latestObservedContentId = candidate.contentId;
         if (candidate.contentId !== loadedContentId) {
             remoteCandidate = candidate.buf ? candidate : null;
-            setDataStatus('새 시세가 있습니다 · 새로고침');
-            // On a new visit apply the verified current CSV after showing the cached list.
-            // On a live page keep the user's current scroll/filter and offer the update button.
-            if (entryRevisionPending && candidate.buf && !document.hidden) {
-                dataLoading = true;
-                try {
-                    await parseAndRender(decodeCsv(candidate.buf));
-                    if (!accessValid()) return;
-                    loadedSignature = candidate.signature;
-                    loadedContentId = candidate.contentId;
-                    remoteCandidate = null;
-                    void dbPut('csv',candidate);
-                    setDataStatus('최신 시세 확인 완료');
-                } catch (_) {
-                    setDataStatus('최신 반영 실패 · 새로고침');
-                } finally { dataLoading = false; }
-            }
+            if(!candidate.buf)return;
+            if(csvBusy()){waitForCsvIdle();return;}
+            dataLoading=true;
+            try {
+                if(await parseAndRender(decodeCsv(candidate.buf),true)===false){
+                    waitForCsvIdle();return;
+                }
+                if(!accessValid())return;
+                loadedSignature=candidate.signature;
+                loadedContentId=candidate.contentId;
+                remoteCandidate=null;
+                void dbPut('csv',candidate);
+                setDataStatus('최신 시세 확인 완료');
+            } catch (_) {
+                remoteCandidate=null;
+                setDataStatus('새 시세 확인 실패 · 기존 시세 유지');
+                return;
+            } finally {dataLoading=false;}
         } else {
             remoteCandidate = null;
             // Same bytes with a new deployment header: update the cache marker, but do not invent an alert.
@@ -3597,7 +3657,7 @@ async function checkCsvRevision(onEntry = false) {
             }
             setDataStatus('최신 시세 확인 완료');
         }
-        entryRevisionPending = false;
+        clearTimeout(csvRetryTimer);
         const banner = document.getElementById('csvUpdateBanner');
         if (banner && banner.dataset.contentId !== candidate.contentId) banner.remove();
         await announceCsvOnce(candidate.contentId);
@@ -3606,6 +3666,17 @@ async function checkCsvRevision(onEntry = false) {
     } finally { revisionChecking = false; }
 }
 function setupCsvPollingForRecipient() {
+    const activity=()=>{csvIdleAfter=Date.now()+1800;};
+    for(const event of ['keydown','input','wheel','touchmove','scroll'])
+        window.addEventListener(event,activity,{passive:true});
+    window.addEventListener('compositionstart',()=>{csvComposing=true;});
+    window.addEventListener('compositionend',()=>{csvComposing=false;activity();});
+    window.addEventListener('pointerdown',()=>{csvPointer=true;activity();},true);
+    for(const event of ['pointerup','pointercancel','blur'])
+        window.addEventListener(event,()=>{csvPointer=false;activity();},true);
+    document.addEventListener('visibilitychange',()=>{
+        if(document.hidden){csvPointer=csvComposing=false;clearTimeout(csvRetryTimer);}
+    });
     setInterval(checkCsvRevision, POLL_INTERVAL);
     const resume = () => {
         if (!document.hidden) { lastRevisionCheck = 0; void checkCsvRevision(); }
