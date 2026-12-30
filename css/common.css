@@ -323,7 +323,7 @@ body {
 .group-apt {
     font-size: 1.2rem; font-weight: 800;
     color: var(--text-main); letter-spacing: -0.4px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: normal; overflow-wrap: anywhere; word-break: keep-all; line-height: 1.4;
 }
 .group-region { font-size: 0.88rem; color: var(--text-muted); font-weight: 500; }
 
@@ -996,7 +996,7 @@ body.pyeong-mode .u-sqm    { display: none !important; }
     padding: 6px 12px;
     background: var(--hover-bg);
     border-radius: 8px;
-    white-space: nowrap;
+    max-width:100%; box-sizing:border-box; overflow-wrap:anywhere;
     align-self: flex-start;
 }
 .share-msg-label {
@@ -1627,7 +1627,7 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .csv-update-banner {
     position: relative;
     top: 0; left: 0; right: 0;
-    z-index: 10000;
+    z-index: 300; /* 대화상자를 덮지 않도록 배너는 본문 위에만 표시 */
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1691,7 +1691,7 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .pb-icon { font-size: 1.5rem; flex-shrink: 0; }
 .pb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pb-text strong { font-size: 0.88rem; font-weight: 800; color: var(--text-main); }
-.pb-text span { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-text span { font-size: 0.75rem; color: var(--text-muted); white-space: normal; overflow-wrap:anywhere; }
 .pb-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .pb-allow {
     background: var(--primary-dark);
@@ -1772,13 +1772,20 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 /* ── 토스트 ── */
 .apt-toast {
     position: fixed; bottom: 80px; left: 50%;
+    bottom: calc(clamp(18px, 10vh, 80px) + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(32rem, calc(100% - 32px));
+    max-width: min(32rem, calc(100% - 2 * max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))));
     transform: translateX(-50%) translateY(20px);
     z-index: 9800;
     background: rgba(30,35,40,0.92);
-    color: #fff; border-radius: 30px;
-    padding: 10px 20px; font-size: 0.88rem; font-weight: 600;
+    color: #fff;
+    padding: 10px 16px; font-size: 0.88rem; font-weight: 600;
     opacity: 0; transition: 0.3s; pointer-events: none;
-    white-space: nowrap;
+    white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere;
+    line-height: 1.55; text-align:center; text-wrap:balance;
+    border-radius: 18px; box-shadow:0 5px 16px #0002;
 }
 .apt-toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -2237,7 +2244,7 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .kb-track:not(.running) { max-width:100%; white-space:normal; padding-inline:10px; box-sizing:border-box; font-size:12px }
 .device-info { font-size:14px; margin:12px 0; color:var(--text-main); padding:12px; background:var(--hover-bg); border:1px solid var(--border-color); border-radius:12px }
 .device-info input,.device-info button { display:block; width:100%; box-sizing:border-box; margin:6px 0; padding:8px; border-radius:8px; background:var(--hover-bg); color:inherit; border:1px solid var(--border-color) }
-.apm-card { max-height:90dvh; overflow:auto }
+.apm-card { box-sizing:border-box; min-width:0; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain }
 
 #clearSearch {
     position:absolute; top:50%; right:4px; transform:translateY(-50%);
@@ -2260,7 +2267,7 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
     .theme-mode-btn { width:26px }
     .meta-row { flex-wrap:wrap; row-gap:6px }
 }
-@media (max-height:520px) and (orientation:landscape) {
+@media (max-height:520px) {
     .sticky-header { position:relative; top:auto }
 }
 
@@ -2410,3 +2417,45 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 #favBackup #backupMessage:not(:empty) {padding:12px;border-radius:12px;background:var(--badge-bg)}
 #favBackup #backupShare {background:#fee500;color:#281d12}
 #favBackup #backupPrivacy {color:var(--badge-text)}
+
+
+/* v14.16: 좁은 화면과 가로 모드에서 안내 및 조작 영역 확보 */
+.recv-share-panel,.push-banner,.push-admin-panel,.today-popup,.pwa-install-card,.link-options,.share-expired-page {
+    box-sizing:border-box; max-height:calc(100vh - 40px); max-height:calc(100dvh - 40px);
+    overflow-y:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+.recv-share-panel {max-height:calc(100vh - 80px); max-height:calc(100dvh - 80px)}
+.push-banner {bottom:max(16px,env(safe-area-inset-bottom))}
+.share-scope-wrap select, .share-duration-input {box-sizing:border-box}
+.share-modal-card,.apm-card,.share-modal-card button,.apm-card button,#backupStatus,#favBackup label {
+    min-width:0; overflow-wrap:anywhere;
+}
+#favBackup input:is([type=radio],[type=checkbox]),#favBackup #backupClose {flex-shrink:0}
+#favBackup #backupAutoRow {gap:7px}
+#favBackup h2 {line-height:1.35}
+#backupBar:not([hidden]) {flex-wrap:wrap}
+#backupStatus {flex:1 1 135px}
+#backupOpen {margin-inline-start:auto}
+.loan-tags {max-width:100%;flex-wrap:wrap}
+@media(max-width:420px){
+    .push-banner {flex-wrap:wrap;gap:8px}
+    .push-banner .pb-content {flex-basis:100%}
+    .push-banner .pb-actions {margin-left:auto}
+    .apm-card {padding:16px}
+    .share-duration-row {flex-wrap:wrap}
+    .share-unit-select {min-width:72px}
+    .share-gen-btn {padding-inline:12px}
+    .search-box input:placeholder-shown {padding-right:12px}
+}
+@media(max-width:360px){
+    #favBackup {padding:14px}
+    #favBackup h2 {font-size:17px}
+    .accordion-btn {gap:6px;padding-inline:10px}
+    .accordion-right {margin-left:0}
+    .inner-main {padding-inline:10px}
+    .price-val {font-size:1rem}
+}
+@media(max-height:520px){
+
+    .apt-toast {bottom:max(12px,env(safe-area-inset-bottom))}
+}
