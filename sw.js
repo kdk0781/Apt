@@ -2,14 +2,15 @@
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v14.19';
-const STATIC = ['./index.html','./css/common.css?v=1419','./js/app.js?v=1419','./js/ticker.js?v=1419','./manifest.json'];
+const CACHE = CACHE_PREFIX + 'v14.19-final';
+const STATIC = ['./index.html','./css/common.css?v=1419-final','./js/app.js?v=1419-final','./js/ticker.js?v=1419-final','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
     e.waitUntil((async () => {
         const cache = await caches.open(CACHE);
-        await Promise.all(STATIC.map(u => cache.add(new Request(new URL(u,self.registration.scope),{cache:'reload'})).catch(()=>null)));
+        // Install the shell as one batch. A failed download keeps the active worker in place.
+        await cache.addAll(STATIC.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'})));
         await self.skipWaiting();
     })());
 });
@@ -74,6 +75,12 @@ self.addEventListener('periodicsync',e=>{
     if(e.tag==='csv-check') e.waitUntil(tellVisibleClients());
 });
 self.addEventListener('message',e=>{
+    // A request from the outgoing worker can finish after clients.claim().
+    // Only this release may retire the exact predecessor in its own scope.
+    if(e.data?.type==='APP_READY' && CACHE_PREFIX+e.data.version===CACHE &&
+       e.source?.url?.startsWith(self.registration.scope)){
+        e.waitUntil(caches.delete(CACHE_PREFIX+'v14.19'));
+    }
     if(e.data?.type==='CHECK_CSV') e.waitUntil(tellVisibleClients());
 });
 async function notify(title,body){

@@ -1,5 +1,5 @@
 const APP_VERSION = 'v14.19';
-const ASSET_VERSION = APP_VERSION;
+const ASSET_VERSION = APP_VERSION + '-final';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -240,6 +240,7 @@ return target.href;
 }
 const layoutKey='apt-layout:'+appDir;
 const layoutParam='aptLayout';
+const layoutNames={A:'기본형',B:'간편형',C:'금리형'};
 const kakaoBrowser=/KAKAOTALK/i.test(navigator.userAgent);
 let installHint=null, isolatedLaunch=false;
 function readLayoutHint(url,token){
@@ -276,7 +277,7 @@ old?.remove();
 const banner=document.createElement('aside');
 banner.className='invite-help';
 banner.dataset.layout=style;
-const name={A:'기본형',B:'간편형',C:'금리형'}[style];
+const name=layoutNames[style];
 banner.innerHTML='<strong></strong><p></p><div><button type="button">설치 링크 복사</button><button type="button">닫기</button></div>';
 banner.querySelector('strong').textContent=name+'으로 설치하기';
 const android=/Android/i.test(navigator.userAgent)&&location.protocol==='https:';
@@ -692,6 +693,10 @@ const _isShared = !!window._isShareRecipient;
 const _allowPwaRcv = !!window._shareAllowPwa;
 const _shouldRegSW = !_isShared || _allowPwaRcv;
 if ('serviceWorker' in navigator && _shouldRegSW) {
+const reportReady=()=>navigator.serviceWorker.controller?.postMessage({type:'APP_READY',version:ASSET_VERSION});
+navigator.serviceWorker.addEventListener('controllerchange',reportReady);
+if(document.readyState==='complete')reportReady();
+else window.addEventListener('load',reportReady,{once:true});
 navigator.serviceWorker.addEventListener('message', e => {
 if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
 });
@@ -1495,6 +1500,13 @@ ordered.push(...rest);
 }
 return ordered;
 }
+function scrollTabs(e){
+const nav=e.currentTarget;
+if(e.ctrlKey||nav.scrollWidth<=nav.clientWidth||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+const before=nav.scrollLeft;
+nav.scrollLeft+=e.deltaY;
+if(before!==nav.scrollLeft)e.preventDefault();
+}
 function bindFavoriteTabs(){
 for(const id of ['favoriteCities','favoriteDongs']){
 const nav=document.getElementById(id);
@@ -1507,12 +1519,7 @@ favoriteDong='';
 }else favoriteDong=btn.dataset.key;
 applyFilters();
 });
-nav.addEventListener('wheel',e=>{
-if(nav.scrollWidth<=nav.clientWidth || Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
-const before=nav.scrollLeft;
-nav.scrollLeft+=e.deltaY;
-if(before!==nav.scrollLeft)e.preventDefault();
-},{passive:false});
+nav.addEventListener('wheel',scrollTabs,{passive:false});
 }
 }
 function currentRegions(){
@@ -1596,12 +1603,7 @@ e.preventDefault();
 dragMoved = false;
 }
 }, { capture: true });
-wrap.addEventListener('wheel', (e) => {
-if (wrap.scrollWidth>wrap.clientWidth && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-e.preventDefault();
-wrap.scrollLeft += e.deltaY;
-}
-}, { passive: false });
+wrap.addEventListener('wheel',scrollTabs,{passive:false});
 }
 function applyFilters() {
 const raw = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -2635,16 +2637,12 @@ return `<button type="button" class="scope-switch" role="switch" aria-label="수
     </button>`;
 }
 function showSharedScope(){
-const header=document.querySelector('.sticky-header');
-if(!header || !hasScopeControl() || isAdmin() || !accessValid() ||
-document.getElementById('sharedScopeRow'))return;
-const fixed=originalScope()==='capital';
-if(fixed && !window._isDeputy)return;
-const row=document.createElement('div');
-row.id='sharedScopeRow';
-if(fixed){
-row.innerHTML='<span class="scope-fixed">수도권 전용</span>';
-}else{
+const row=document.getElementById('scopeControl');
+if(!row||isAdmin()||!accessValid())return;
+if(!hasScopeControl()||originalScope()==='capital'){
+row.textContent=scopeName(getScope());
+return;
+}
 row.innerHTML=scopeButton();
 const button=row.querySelector('button');
 button.onclick=()=>{
@@ -2663,27 +2661,16 @@ showToast('지역 설정을 저장하지 못했습니다.');
 }
 };
 }
-header.prepend(row);
-requestAnimationFrame(syncScrollPadding);
-}
 function showAdminBadge() {
 if(!isAdmin())return;
-document.getElementById('sharedScopeRow')?.remove();
-if (document.getElementById('adminBadge')) return;
-const stickyHeader = document.querySelector('.sticky-header');
-if (!stickyHeader) return;
-const bar = document.createElement('div');
-bar.id = 'adminBadge';
-bar.className = 'admin-bar';
-bar.innerHTML = `
-        <span class="ab-crown">👑</span>
-        <span class="ab-text">관리자 모드</span>
-        ${scopeButton()}
-        <button type="button" class="ab-pw" aria-label="비밀번호 변경" title="비밀번호 변경">🔑</button>
-        <button type="button" class="ab-off" aria-label="관리자 모드 해제">해제</button>
+const bar=document.querySelector('.sheet-admin');
+const scope=document.getElementById('scopeControl');
+scope.innerHTML=scopeButton();
+bar.innerHTML=`
+        <button type="button" class="ab-pw">비밀번호 변경</button>
+        <button type="button" class="ab-off" aria-label="관리자 모드 해제">관리자 해제</button>
     `;
-stickyHeader.prepend(bar);
-const toggle=bar.querySelector('.scope-switch');
+const toggle=scope.querySelector('.scope-switch');
 toggle.onclick=async()=>{
 toggle.disabled=true;
 if(!await checkAdmin())return;
@@ -2722,17 +2709,10 @@ hideAdminBadge();
 rebindShareBtn();
 showToast('관리자 모드를 해제했습니다');
 });
-requestAnimationFrame(() => {
-bar.classList.add('visible');
-syncScrollPadding();
-});
 }
-function hideAdminBadge() {
-const b = document.getElementById('adminBadge');
-if (!b) return;
-b.remove();
+function hideAdminBadge(){
+document.querySelector('.sheet-admin').replaceChildren();
 showSharedScope();
-syncScrollPadding();
 }
 function rebindShareBtn() {
 document.getElementById('shareModal')?.classList.remove('open');
@@ -2789,7 +2769,7 @@ card.innerHTML = `
         <div class="pic-actions">${actionHTML}</div>`;
 if(installHint && !hadInstallation){
 const style=document.querySelector('.sticky-header')?.dataset.layout;
-const name={A:'기본형',B:'간편형',C:'금리형'}[style];
+const name=layoutNames[style];
 if(name)card.querySelector('.pic-desc').textContent=name+' 선택 완료 · 홈 화면에 추가하세요';
 }
 document.body.appendChild(card);
@@ -3475,21 +3455,15 @@ matchMedia('(pointer: coarse) and (hover: none)').matches));
 }
 async function setupAppLayout(){
 const key=layoutKey;
-const names={A:'기본형',B:'간편형',C:'금리형'};
 const descriptions={A:'검색창과 지역 탭을 항상 표시해요',B:'검색창 한 줄로 목록을 넓게 봐요',C:'금리와 지역 탭을 함께 볼 수 있어요'};
 const $=s=>document.querySelector(s);
 const header=$('.sticky-header');
-const box=$('.search-box');
-const row=document.createElement('div');
-row.className='mobile-search';
-box.before(row);
-row.append(box);
-row.insertAdjacentHTML('beforeend','<button type="button" id="quickStar" aria-label="즐겨찾기 열기">☆</button><button type="button" id="mobileMenu" aria-haspopup="dialog" aria-expanded="false">메뉴 ﹀</button>');
+const sheet=$('#appLayoutDialog'),region=$('#regionFilter'),strip=$('.kb-strip');
+const navigation=$('.region-navigation'),sheetRegions=$('.sheet-regions'),sheetRates=$('.sheet-rates');
 const menu=$('#mobileMenu'),star=$('#quickStar');
 const input=$('#searchInput');
 const modal=document.createElement('dialog');
-modal.id='appLayoutDialog';
-menu.setAttribute('aria-controls',modal.id);
+modal.id='stylePicker';
 modal.className='mobile-ui';
 modal.setAttribute('aria-labelledby','mobileTitle');
 document.body.append(modal);
@@ -3497,8 +3471,8 @@ const allowed=()=>canSeeRates()?['A','B','C']:['A','B'];
 let style;
 try{style=localStorage.getItem(key);}catch{}
 const existing=hadInstallation || (isPWAInstalled() && !window._isShareRecipient) || isAdmin();
-const transfer=installHint&&!existing&&!isAdmin()&&window._isShareRecipient&&!window._isDeputy;
-const first=!Object.prototype.hasOwnProperty.call(names,style) && !existing&&!transfer;
+const transfer=installHint&&!existing&&window._isShareRecipient&&!window._isDeputy;
+const first=!Object.prototype.hasOwnProperty.call(layoutNames,style) && !existing&&!transfer;
 const token=window._shareOrigUrl?new URL(window._shareOrigUrl,location.href).searchParams.get(SHARE_PARAM):null;
 const handoff=()=>{if(token&&accessValid()&&!isAdmin())offerKakaoLink(token,style);};
 function save(value){
@@ -3508,8 +3482,10 @@ catch{showToast('이 브라우저에서는 화면 설정을 저장할 수 없습
 function apply(value){
 style=allowed().includes(value)?value:'A';
 header.dataset.layout=style;
-star.hidden=style!=='B'||!canFavorite()||activeFavOnly;
-input.placeholder=style==='B'?'지역, 아파트 검색':'지역 또는 아파트명 검색';
+syncStar();
+const rateParent=style==='C'?header:sheetRates;
+if(strip.parentNode!==rateParent)rateParent.prepend(strip);
+$('.layout-change b').textContent=layoutNames[style]+'　›';
 requestAnimationFrame(()=>{syncScrollPadding();window.fitAptTicker?.();});
 }
 function restore(){
@@ -3522,31 +3498,32 @@ if(transfer){
 apply(installHint);
 save(style);
 }else restore();
-window.updateAppLayout=()=>{if(modal.open)modal.close();restore();};
+window.updateAppLayout=()=>{if(sheet.open)sheet.close();if(modal.open)modal.close();restore();};
 let changedElsewhere=false;
 function syncWindow(){
 changedElsewhere=false;
 let next;
 try{next=localStorage.getItem(key);}catch{return;}
 apply(next);
-syncStar();
 }
 window.addEventListener('storage',e=>{
 if(e.key!==key)return;
-if(modal.open)changedElsewhere=true;
+if(modal.open||sheet.open)changedElsewhere=true;
 else syncWindow();
 });
-modal.addEventListener('close',()=>{
-if(changedElsewhere)syncWindow();
-});
+function reconcile(){if(changedElsewhere&&!sheet.open&&!modal.open)syncWindow();}
+modal.addEventListener('close',reconcile);
+sheet.addEventListener('close',()=>{menu.setAttribute('aria-expanded',String(sheet.open));reconcile();});
 star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
 new ResizeObserver(syncScrollPadding).observe(header);
-const region=$('#regionFilter');
 function syncStar(){
 const active=region.classList.contains('saved-view');
+const target=style==='B'&&!active?sheetRegions:navigation;
+if(region.parentNode!==target)target.prepend(region);
 star.hidden=style!=='B'||!canFavorite()||active;
 menu.title=active?'즐겨찾기 설정':activeRegion==='전체'?'메뉴':activeRegion;
-if(style==="B")input.placeholder=activeRegion==="전체"?"지역, 아파트 검색":(SHORT[activeRegion]||activeRegion)+" 내 검색";
+input.placeholder=style!=='B'?'지역 또는 아파트명 검색':
+activeRegion==='전체'?'지역, 아파트 검색':(SHORT[activeRegion]||activeRegion)+' 내 검색';
 }
 new MutationObserver(syncStar).observe(region,{attributes:true,attributeFilter:['class'],childList:true});
 region.addEventListener('click',syncStar);
@@ -3563,7 +3540,7 @@ modal.innerHTML=`<div class="choice-wrap">
                 <div id="styleSample" aria-hidden="true"></div>
                 ${allowed().map(code=>`<button type="button" class="layout-option" data-style="${code}">
                  <span class="layout-icon">${'<i></i>'.repeat({A:2,B:1,C:3}[code])}</span>
-                 <span><b>${names[code]}</b>${code==='A'?'<em>추천</em>':''}<small>${descriptions[code]}</small></span></button>`).join('')}
+                 <span><b>${layoutNames[code]}</b>${code==='A'?'<em>추천</em>':''}<small>${descriptions[code]}</small></span></button>`).join('')}
                 <p>시작한 뒤에도 메뉴에서 변경할 수 있어요.</p>
                 <button type="button" class="layout-go"></button></div>`;
 function preview(code){
@@ -3573,9 +3550,9 @@ const rate=code==='C'?'<div class="sample-rate">주택담보 · 금융채 5년 �
 const tabs=code==='B'?'':`<div class="sample-tabs">${fav?'<b>☆ 즐겨찾기</b>':''}${getScope()==='capital'?'':'<b>전체</b>'}<b>서울</b><b>경기</b><b>인천</b></div>`;
 $('#styleSample').innerHTML=rate+'<div class="mobile-line"><span>지역 또는 아파트명 검색</span>'+(fav&&code==='B'?'☆':'')+'<b>메뉴 ﹀</b></div>'+tabs+
 '<div class="sample-card">'+(fav?'☆　':'')+'논현한빛　·　서울 강남구 논현동</div><div class="sample-card">공덕센트럴　·　서울 마포구 공덕동</div>';
-$('#styleName').textContent=names[code];
+$('#styleName').textContent=layoutNames[code];
 modal.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.style===code)));
-$('.layout-go').textContent=names[code]+(initial?'으로 시작하기':'으로 변경하기');
+$('.layout-go').textContent=layoutNames[code]+(initial?'으로 시작하기':'으로 변경하기');
 }
 preview(style);
 const options=Array.from(modal.querySelectorAll('[data-style]'));
@@ -3594,7 +3571,7 @@ modal.onclick=e=>{
 const btn=e.target.closest('[data-style]');
 if(btn)preview(btn.dataset.style);
 else if(e.target.closest('.layout-go')&&accessValid()){
-apply(draft);save(style);syncStar();handoff();modal.close();
+apply(draft);save(style);handoff();modal.close();
 }else if(!initial&&(e.target===modal||e.target.closest('.dismiss')))modal.close();
 };
 modal.onclose=()=>{modal.innerHTML='';resolve();};
@@ -3604,75 +3581,31 @@ modal.scrollTop=0;
 });
 }
 menu.onclick=()=>{
-if(!accessValid()||modal.open)return;
+if(!accessValid()||modal.open||sheet.open)return;
+$('#sheetTitle').textContent=isAdmin()?'♛ 관리자 모드':'아파트 시세표';
+$('#shareBtnOpen .share-btn-text').textContent=isAdmin()||window._isDeputy?'공유 링크 발급':window._isShareRecipient?'받은 링크 공유':'공유하기';
 menu.setAttribute('aria-expanded','true');
-modal.className='mobile-ui layout-sheet';
-modal.innerHTML=`<div class="sheet-body"><div class="sheet-grip" aria-hidden="true"></div>
-         <div class="mobile-line"><h2 id="mobileTitle">${isAdmin()?'♛ 관리자 모드':'아파트 시세표'}</h2><small>${APP_VERSION}</small><button class="dismiss" aria-label="닫기">×</button></div>
-         <div class="mobile-line scope-area">조회 범위</div>
-         <div class="sheet-regions"></div><div class="sheet-actions"></div><div class="sheet-rates"></div>
-         <div class="sheet-meta"></div><div class="mobile-line sheet-theme">화면 테마</div>
-         <button class="layout-change">상단 디자인 <b>${names[style]}　›</b></button>
-         <div class="sheet-admin"></div></div>`;
-const moved=[];
-function move(selector,area){
-const node=$(selector);
-if(!node)return;
-const anchor=document.createComment('mobile');
-node.before(anchor);
-$(area).append(node);
-moved.push([node,anchor]);
-}
-move('.scope-switch, .scope-fixed','.scope-area');
-if(!$('.scope-area').children.length)$('.scope-area').innerHTML='조회 범위<b>'+scopeName(getScope())+'</b>';
-if(style==='B'&&!activeFavOnly)move('#regionFilter','.sheet-regions');
-move('#shareBtnOpen','.sheet-actions');
-move('#hardRefreshBtn','.sheet-actions');
-if(style!=='C'&&canSeeRates())move('.kb-strip','.sheet-rates');
-move('.meta-row','.sheet-meta');
-move('.date-action-row','.sheet-meta');
-move('.theme-switch','.sheet-theme');
-for(const sel of ['.ab-pw','.ab-reset','.ab-off:not(.ab-reset)'])move(sel,'.sheet-admin');
-const share=$('#shareBtnOpen .share-btn-text');
-const original=share.textContent;
-share.textContent=isAdmin()||window._isDeputy?'공유 링크 발급':window._isShareRecipient?'받은 링크 공유':'공유하기';
-const pin=$('.sheet-admin .ab-pw'),end=$('.sheet-admin .ab-off:not(.ab-reset)');
-if(pin)pin.textContent='비밀번호 변경';
-if(end)end.textContent='관리자 해제';
-let editing=false;
-modal.oncancel=null;
-modal.onclose=()=>{
-menu.setAttribute('aria-expanded','false');
-share.textContent=original;
-if(pin)pin.textContent='🔑';
-if(end)end.textContent='해제';
-for(const [node,anchor] of moved)anchor.replaceWith(node);
-modal.innerHTML='';
-if(editing&&accessValid())choose(false);
-};
-modal.onclick=e=>{
-if(e.target.closest('.layout-change'))editing=true;
-if(editing||e.target===modal||e.target.closest('.dismiss,.region-chip'))modal.close();
-};
-modal.showModal();
-modal.querySelector('.dismiss').focus({preventScroll:true});
-modal.scrollTop=0;
+sheet.showModal();
+sheet.querySelector('.dismiss').focus({preventScroll:true});
+sheet.scrollTop=0;
 window.fitAptTicker?.();
 };
-modal.addEventListener('click',e=>{
-if(e.target.closest('.sheet-actions button,.sheet-admin button')){
-const restoreNodes=modal.onclose;
-modal.onclose=null;
-modal.close();
-restoreNodes();
-}
+sheet.addEventListener('click',e=>{
+if(e.target.closest('.sheet-actions button,.sheet-admin button'))sheet.close();
 },true);
+sheet.addEventListener('click',e=>{
+if(e.target.closest('.layout-change')){
+sheet.close();
+reconcile();
+if(accessValid())choose(false);
+}else if(e.target===sheet||e.target.closest('.dismiss,.region-chip'))sheet.close();
+});
 let startY=null;
-modal.addEventListener('touchstart',e=>{
-startY=e.target.closest('.sheet-grip,#mobileTitle')?e.touches[0].clientY:null;
+sheet.addEventListener('touchstart',e=>{
+startY=e.target.closest('.sheet-grip,#sheetTitle')?e.touches[0].clientY:null;
 },{passive:true});
-modal.addEventListener('touchend',e=>{
-if(startY!==null&&e.changedTouches[0].clientY-startY>55)modal.close();
+sheet.addEventListener('touchend',e=>{
+if(startY!==null&&e.changedTouches[0].clientY-startY>55)sheet.close();
 startY=null;
 },{passive:true});
 if(first)await choose(true);
