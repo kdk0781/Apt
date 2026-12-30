@@ -1,5 +1,5 @@
-const APP_VERSION = 'v14.19';
-const ASSET_VERSION = APP_VERSION + '-final';
+const APP_VERSION = 'v14.20';
+const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -693,20 +693,7 @@ const _isShared = !!window._isShareRecipient;
 const _allowPwaRcv = !!window._shareAllowPwa;
 const _shouldRegSW = !_isShared || _allowPwaRcv;
 if ('serviceWorker' in navigator && _shouldRegSW) {
-const reportReady=()=>navigator.serviceWorker.controller?.postMessage({type:'APP_READY',version:ASSET_VERSION});
-navigator.serviceWorker.addEventListener('controllerchange',reportReady);
-if(document.readyState==='complete')reportReady();
-else window.addEventListener('load',reportReady,{once:true});
-navigator.serviceWorker.addEventListener('message', e => {
-if (e.data?.type === 'CSV_UPDATED') checkCsvRevision();
-});
-navigator.serviceWorker.register('sw.js').then(async reg => {
-try { await reg.periodicSync?.unregister('csv-check'); } catch (_) {}
-try {
-const notes = await reg.getNotifications({tag:'csv-update'});
-notes.forEach(n => n.close());
-} catch (_) {}
-}).catch(() => {});
+setupReleaseUpdates();
 }
 setupCsvPollingForRecipient();
 await setupAppLayout();
@@ -1044,6 +1031,67 @@ function setDataStatus(text) {
 const el = document.getElementById('dataStatus');
 if (el) el.textContent = text;
 }
+let restoreCheckInFlight=false;
+function setupReleaseUpdates(){
+const sw=navigator.serviceWorker;
+const key='apt-auto-update:'+appDir;
+const ready=()=>sw.controller?.postMessage({type:'APP_READY',version:ASSET_VERSION});
+const newer=v=>/^v\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?$/.test(v)&&
+v.localeCompare(ASSET_VERSION,'en',{numeric:true})>0;
+let lastCheck=0,target='',timer,quietUntil=Date.now()+2500,notice=false;
+let prior;
+try{prior=JSON.parse(sessionStorage.getItem(key));}catch{}
+if(prior?.to===ASSET_VERSION && Date.now()-prior.at<60000){
+setTimeout(()=>showToast(APP_VERSION+' 업데이트가 완료되었습니다.'),1200);
+}
+function defer(){ quietUntil=Date.now()+1600; }
+for(const event of ['pointerdown','keydown','input','wheel','touchmove','scroll'])
+window.addEventListener(event,defer,{capture:true,passive:true});
+function busy(){
+return document.hidden || Date.now()<quietUntil || manualRefresh || dataLoading ||
+!initialLoadFinished || !dataReady || !accessValid() || initialRestore!==null ||
+restoreCheckInFlight || location.hash.startsWith('#fav=') ||
+document.querySelector('dialog[open],#shareModal.open,.apm-overlay.open,[aria-modal="true"].open') ||
+document.activeElement?.matches('input,textarea,select,[contenteditable="true"]') ||
+document.getElementById('searchInput')?.value.trim();
+}
+function apply(){
+clearTimeout(timer);
+if(!target || prior?.to===target && Date.now()-prior.at<300000)return;
+if(busy()){notice=false;timer=setTimeout(apply,1200);return;}
+if(!notice){
+notice=true;
+showToast('새 버전으로 업데이트하고 있습니다.',1300);
+timer=setTimeout(apply,1350);return;
+}
+try{sessionStorage.setItem(key,JSON.stringify({to:target,at:Date.now()}));}
+catch{return;}
+target='';
+location.reload();
+}
+sw.addEventListener('message',e=>{
+if(e.data?.type==='CSV_UPDATED') checkCsvRevision();
+if(e.source!==sw.controller || e.data?.type!=='APP_RELEASE')return;
+const v=e.data.version;
+if(newer(v)&&v!==target){target=v;apply();}
+});
+sw.addEventListener('controllerchange',ready);
+ready();
+sw.register('sw.js',{updateViaCache:'none'}).then(async reg=>{
+async function check(force=false){
+if(document.hidden||!navigator.onLine||(!force&&Date.now()-lastCheck<300000))return;
+lastCheck=Date.now();
+ready();
+try{await reg.update();}catch{lastCheck=0;}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){defer();void check();}});
+window.addEventListener('pageshow',e=>{if(e.persisted)void check(true);});
+window.addEventListener('online',()=>void check(true));
+if(reg.active&&!reg.installing)void check(true);
+try { await reg.periodicSync?.unregister('csv-check'); } catch (_) {}
+try { (await reg.getNotifications({tag:'csv-update'})).forEach(n=>n.close()); } catch (_) {}
+}).catch(()=>{});
+}
 let manualRefresh = false;
 function markRefreshing(busy) {
 for (const id of ['hardRefreshBtn','cubRefreshBtn']) {
@@ -1078,10 +1126,7 @@ const urls = [...page.querySelectorAll('script[src],link[rel=stylesheet],link[re
 .filter(u=>u.href.startsWith(root.href));
 if (!urls.some(u=>u.pathname.endsWith('/js/app.js'))) throw Error('Missing app');
 await Promise.all(urls.map(async u=> (await get(u)).arrayBuffer()));
-if (reg?.scope === root.href && window.caches) {
-const key = 'apt-price:'+root.href+':'+ASSET_VERSION;
-if (await caches.has(key)) await (await caches.open(key)).put(new URL('index.html',root),html);
-}
+navigator.serviceWorker?.controller?.postMessage({type:'REFRESH_SHELL',version:ASSET_VERSION});
 if (!accessValid()) return;
 sessionStorage.setItem(refreshKey,String(Date.now()));
 location.reload();
@@ -3340,7 +3385,7 @@ document.hasFocus()&&!dlg.open&&allowed();
 }
 async function auto(){
 if(checking||!started||!canAuto())return;
-checking=true;
+checking=restoreCheckInFlight=true;
 try{
 let link;
 try{link=extract(await navigator.clipboard.readText());}
@@ -3356,7 +3401,7 @@ const signature=await bufferSignature(new TextEncoder().encode(link));
 if(!canAuto()||localStorage.getItem(seenKey)===signature)return;
 localStorage.setItem(seenKey,signature);
 void receive(link.slice(restoreBase.length));
-}catch{}finally{checking=false;}
+}catch{}finally{checking=restoreCheckInFlight=false;}
 }
 function start(){
 if(!dataReady||!accessValid())return;

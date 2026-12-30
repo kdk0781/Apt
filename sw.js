@@ -1,16 +1,21 @@
-/* v14.19: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v14.20: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v14.19-final';
-const STATIC = ['./index.html','./css/common.css?v=1419-final','./js/app.js?v=1419-final','./js/ticker.js?v=1419-final','./manifest.json'];
+const RELEASE='v14.20';
+const CACHE = CACHE_PREFIX + RELEASE;
+const INTEGRITY = ["sha256-TX+a6SuOsEk36luV8RPrCeJCSp1E7xYJAr7+ESQxLPo=","sha256-nSj+tgcn+Qc7LvKClyRlNfHlsa9/GadMeoyyc4SICm0=","sha256-lGgjxxwFrI91ASpqjdIj6+pS8V5Pb8S+xmhe8MiOzAY=","sha256-CkwbXD9Nre5AOJ+3KUG3kydvQs7Abjk9/XsI6P7+ymQ=","sha256-jbF87QsIJzAJsUpL+U678oV6/2XTInWnqfLjvj++38k="];
+const STATIC = ['./index.html','./css/common.css?v=1420','./js/app.js?v=1420','./js/ticker.js?v=1420','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
-self.addEventListener('install', e => {
-    e.waitUntil((async () => {
+async function refreshShell(){
         const cache = await caches.open(CACHE);
         // Install the shell as one batch. A failed download keeps the active worker in place.
-        await cache.addAll(STATIC.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'})));
+        await cache.addAll(STATIC.map((u,i)=>new Request(new URL(u,self.registration.scope),{cache:'reload',integrity:INTEGRITY[i]})));
+}
+self.addEventListener('install', e => {
+    e.waitUntil((async () => {
+        await refreshShell();
         await self.skipWaiting();
     })());
 });
@@ -33,19 +38,12 @@ self.addEventListener('fetch', e => {
         e.respondWith((async () => {
             const cache = await caches.open(CACHE);
             const fallback = new URL('index.html',self.registration.scope).href;
-            const ctrl = new AbortController();
-            const timer = setTimeout(()=>ctrl.abort(),2500);
-            try {
-                // Do not cache query-specific sharing URLs; app validates token.
-                const res = await fetch(req,{cache:'no-cache',signal:ctrl.signal});
-                if (!res.ok) throw new Error('navigation failed');
-                if (url.pathname === new URL(self.registration.scope).pathname || url.pathname.endsWith('/index.html')) {
-                    await cache.put(fallback,res.clone()).catch(()=>{});
-                }
-                return res;
-            } catch (_) {
-                return await cache.match(fallback) || Response.error();
-            } finally { clearTimeout(timer); }
+            const path=new URL(req.url).pathname;
+        if(path===new URL(self.registration.scope).pathname || path===fallback.pathname){
+            const shell=await cache.match(fallback);
+            if(shell)return shell;
+        }
+        return fetch(req);
         })());
         return;
     }
@@ -56,7 +54,7 @@ self.addEventListener('fetch', e => {
         const prior = await cache.match(req);
         if (prior && req.cache !== 'reload' && req.cache !== 'no-store') return prior;
         const res = await fetch(req);
-        if (res.ok) await cache.put(req,res.clone()).catch(()=>{});
+        if (res.ok && !prior && /\/ico\//.test(url.pathname)) await cache.put(req,res.clone()).catch(()=>{});
         return res;
     })());
 });
@@ -75,11 +73,17 @@ self.addEventListener('periodicsync',e=>{
     if(e.tag==='csv-check') e.waitUntil(tellVisibleClients());
 });
 self.addEventListener('message',e=>{
+    if(e.data?.type==='REFRESH_SHELL' && e.data.version===RELEASE && e.source?.url?.startsWith(self.registration.scope)){
+        e.waitUntil(refreshShell().catch(()=>{}));
+    }
+    if(e.data?.type==='APP_READY' && e.source?.url?.startsWith(self.registration.scope)){
+        e.source.postMessage?.({type:'APP_RELEASE',version:RELEASE});
+    }
     // A request from the outgoing worker can finish after clients.claim().
     // Only this release may retire the exact predecessor in its own scope.
     if(e.data?.type==='APP_READY' && CACHE_PREFIX+e.data.version===CACHE &&
        e.source?.url?.startsWith(self.registration.scope)){
-        e.waitUntil(caches.delete(CACHE_PREFIX+'v14.19'));
+        e.waitUntil(caches.delete(CACHE_PREFIX+'v14.19-final'));
     }
     if(e.data?.type==='CHECK_CSV') e.waitUntil(tellVisibleClients());
 });
