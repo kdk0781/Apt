@@ -2,8 +2,8 @@
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v14.16';
-const STATIC = ['./index.html','./css/common.css?v=1416','./js/app.js?v=1416','./js/ticker.js?v=1416','./manifest.json'];
+const CACHE = CACHE_PREFIX + 'v14.16-final';
+const STATIC = ['./index.html','./css/common.css?v=1416-final','./js/app.js?v=1416-final','./js/ticker.js?v=1416-final','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
