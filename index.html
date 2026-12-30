@@ -2,16 +2,16 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>아파트 시세표</title>
 
     <link rel="icon" type="image/png" sizes="192x192" href="ico/map192.png">
     <link rel="apple-touch-icon" href="ico/map192.png">
 
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#f4f7f9">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
     <meta name="color-scheme" content="light dark">
     <script>
@@ -34,10 +34,12 @@
             else root.setAttribute('data-theme', preference);
             const effective = preference === 'system'
                 ? (system?.matches ? 'dark' : 'light') : preference;
+            // Paint the overscroll canvas before CSS arrives and keep Safari chrome in sync.
+            const surface = effective === 'dark' ? '#0f172a' : '#f4f7f9';
             root.style.colorScheme = effective;
-            document.querySelector('meta[name="theme-color"]')?.setAttribute(
-                'content', effective === 'dark' ? '#0f172a' : '#f4f7f9'
-            );
+            root.style.backgroundColor = surface;
+            document.querySelector('meta[name="color-scheme"]')?.setAttribute('content',effective);
+            document.querySelector('meta[name="theme-color"]')?.setAttribute('content',surface);
             document.querySelectorAll('[data-theme-mode]').forEach(btn => {
                 btn.setAttribute('aria-pressed', String(btn.dataset.themeMode === preference));
             });
@@ -52,6 +54,8 @@
         };
         // Run synchronously before common.css and before any CSV work.
         apply();
+        window.addEventListener('pageshow',apply);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)apply();});
         const systemChanged = () => {
             if (preference === 'system') apply();
         };
@@ -71,7 +75,7 @@
         }, {once: true});
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1421">
+    <link rel="stylesheet" href="css/common.css?v=1422">
 </head>
 <body>
 
@@ -407,7 +411,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1421" defer></script>
-<script src="js/ticker.js?v=1421" defer></script>
+<script src="js/app.js?v=1422" defer></script>
+<script src="js/ticker.js?v=1422" defer></script>
 </body>
 </html>

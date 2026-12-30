@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.21
+/* 아파트 시세표 v14.22
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.21';
+const APP_VERSION = 'v14.22';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -1148,7 +1148,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 function syncScrollPadding() {
     const el = document.querySelector('.sticky-header');
     if (!el) return;
-    document.documentElement.style.setProperty('scroll-padding-top', (el.offsetHeight + 10) + 'px');
+    const inset = parseFloat(getComputedStyle(el).top) || 0;
+    document.documentElement.style.setProperty('scroll-padding-top', (inset + el.offsetHeight + 10) + 'px');
 }
 window.addEventListener('resize', syncScrollPadding, { passive: true });
 

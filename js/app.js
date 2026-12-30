@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.21';
+const APP_VERSION = 'v14.22';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -931,7 +931,8 @@ setTimeout(() => trackTodayVisit(_visitType), 800);
 function syncScrollPadding() {
 const el = document.querySelector('.sticky-header');
 if (!el) return;
-document.documentElement.style.setProperty('scroll-padding-top', (el.offsetHeight + 10) + 'px');
+const inset = parseFloat(getComputedStyle(el).top) || 0;
+document.documentElement.style.setProperty('scroll-padding-top', (inset + el.offsetHeight + 10) + 'px');
 }
 window.addEventListener('resize', syncScrollPadding, { passive: true });
 function hideSplash() {

@@ -2391,3 +2391,35 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
  .mobile-ui .layout-option{min-height:60px;margin-bottom:7px;padding:8px 12px}
  .mobile-ui .layout-go{height:46px}
 }
+
+/* v14.22 · keep the status area opaque while cards scroll under the header. */
+:root {
+    --apt-top:env(safe-area-inset-top,0px);
+    --apt-left:env(safe-area-inset-left,0px);
+    --apt-right:env(safe-area-inset-right,0px);
+    --apt-bottom:env(safe-area-inset-bottom,0px);
+    background-color:var(--bg-color);
+}
+body {
+    padding:var(--apt-top) var(--apt-right) var(--apt-bottom) var(--apt-left);
+}
+body::before {
+    content:"";
+    position:fixed;
+    inset:0 0 auto;
+    height:var(--apt-top);
+    background:var(--bg-color);
+    pointer-events:none;
+    z-index:350;
+}
+.sticky-header[data-layout] { top:var(--apt-top) }
+.csv-update-banner { padding-top:13px }
+dialog.mobile-ui {
+    top:var(--apt-top);
+    max-height:min(95dvh,calc(100dvh - var(--apt-top) - 8px));
+    max-width:calc(100% - var(--apt-left) - var(--apt-right));
+}
+.scroll-top-btn {
+    right:calc(20px + var(--apt-right));
+    bottom:max(28px,calc(10px + var(--apt-bottom)));
+}
