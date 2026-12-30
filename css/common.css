@@ -2506,3 +2506,11 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
 [data-layout] .recent-search-wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 [data-layout] .recent-search-wrap>*{flex:none}
 .mobile-ui .layout-option:focus:not(:focus-visible){outline:none}
+
+/* v14.18 · first launch in a separate browser storage partition */
+.install-recovery form{padding:24px 20px;line-height:1.6;word-break:keep-all}
+.install-recovery p{margin:12px 0;font-size:14px}
+.install-recovery input{width:100%;box-sizing:border-box;padding:12px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;color:inherit;font-size:16px}
+.install-recovery [type=button]{color:inherit;border:0;background:none;min-height:48px;margin-top:8px;width:100%}
+.invite-help{word-break:keep-all;overflow-wrap:anywhere}
+.invite-help div>*{flex:1 0 auto}

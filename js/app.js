@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.17';
+const APP_VERSION = 'v14.18';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -217,7 +217,7 @@ return !!data && data.exp<=Date.now();
 }
 function renewedProfile(old,token){
 if(!token||!expiredOrdinary(old))return null;
-const replacement={t:token,u:location.href};
+const replacement={t:token,u:originalInvite()};
 const data=ordinaryProfile(replacement);
 return data && data.exp>Date.now()?replacement:null;
 }
@@ -238,19 +238,55 @@ const target=new URL(appDir,location.origin);
 target.searchParams.set(SHARE_PARAM,token);
 return target.href;
 }
-function offerKakaoLink(token){
-if(!token||isPWAInstalled()||!/KAKAOTALK/i.test(navigator.userAgent))return;
+const layoutKey='apt-layout:'+appDir;
+const layoutParam='aptLayout';
+const kakaoBrowser=/KAKAOTALK/i.test(navigator.userAgent);
+let installHint=null, isolatedLaunch=false;
+function readLayoutHint(url,token){
+const hints=url.searchParams.getAll(layoutParam);
+if(url.searchParams.getAll(SHARE_PARAM).length!==1 ||
+url.searchParams.get(SHARE_PARAM)!==token || hints.length!==1 ||
+!['A','B','C'].includes(hints[0]))return null;
 const data=ordinaryProfile({t:token});
-if(!data?.allowPwa||data.exp<=Date.now())return;
-const url=appLink(token);
+if(!data?.allowPwa||data.exp<=Date.now())return null;
+return hints[0]==='C'&&data.showRates===false?'A':hints[0];
+}
+function originalInvite(){
+const url=new URL(location.href);
+if(!url.searchParams.has(layoutParam))return url.href;
+url.searchParams.delete(layoutParam);
+return url.href;
+}
+function layoutInvite(token,style){
+const url=new URL(appLink(token));
+url.searchParams.set(layoutParam,style);
+const value=readLayoutHint(url,token);
+if(!value)return null;
+url.searchParams.set(layoutParam,value);
+return url.href;
+}
+function offerKakaoLink(token,style){
+if(!token||isPWAInstalled()||!kakaoBrowser)return;
+const url=layoutInvite(token,style);
+if(!url)return;
+try{history.replaceState(history.state,'',url);}catch{}
+const old=document.querySelector('.invite-help');
+if(old?.dataset.layout===style)return;
+old?.remove();
 const banner=document.createElement('aside');
 banner.className='invite-help';
-banner.innerHTML='<strong>설치한 앱에서 이용하기</strong><p>앱이 열리지 않으면 링크를 복사해 홈 화면 앱을 다시 열어 주세요. 자동 갱신이 안 되면 ‘복사한 링크로 자동 갱신’을 누르세요.</p><div><button type="button">링크 복사</button><button type="button">닫기</button></div>';
+banner.dataset.layout=style;
+const name={A:'기본형',B:'간편형',C:'금리형'}[style];
+banner.innerHTML='<strong></strong><p></p><div><button type="button">설치 링크 복사</button><button type="button">닫기</button></div>';
+banner.querySelector('strong').textContent=name+'으로 설치하기';
+const android=/Android/i.test(navigator.userAgent)&&location.protocol==='https:';
+banner.querySelector('p').textContent=(android?'외부 브라우저에서 열고 홈 화면에 추가하세요.':'설치 링크를 복사해 Safari에서 열고 홈 화면에 추가하세요.')+
+' 이미 설치한 앱은 기존 디자인을 유지합니다. 만료된 앱은 링크를 복사하고 앱을 다시 열어 주세요.';
 const row=banner.querySelector('div');
 const [copy,close]=row.querySelectorAll('button');
-if(/Android/i.test(navigator.userAgent)&&location.protocol==='https:'){
+if(android){
 const open=document.createElement('a');
-open.textContent='앱으로 열기';
+open.textContent='외부 브라우저 열기';
 open.href='intent://'+url.slice(8)+'#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(url)+';end';
 row.prepend(open);
 }
@@ -260,7 +296,7 @@ catch{
 let field=banner.querySelector('input');
 if(!field){
 field=document.createElement('input');
-field.readOnly=true;field.value=url;field.setAttribute('aria-label','새 공유 링크');
+field.readOnly=true;field.value=url;field.setAttribute('aria-label','디자인이 포함된 설치 링크');
 banner.append(field);
 }
 field.focus();field.select();copy.textContent='직접 복사';
@@ -268,6 +304,41 @@ field.focus();field.select();copy.textContent='직접 복사';
 };
 close.onclick=()=>banner.remove();
 document.body.prepend(banner);
+}
+function recoverIsolatedLaunch(){
+return new Promise(resolve=>{
+const dialog=document.createElement('dialog');
+dialog.className='mobile-ui install-recovery';
+dialog.setAttribute('aria-labelledby','installTitle');
+dialog.innerHTML=`<form><h2 id="installTitle">설치 링크가 있나요?</h2>
+          <p>브라우저의 설치 정보를 찾지 못했습니다. 카카오톡에서 ‘설치 링크 복사’를 누른 뒤 여기에 붙여넣으면 선택한 화면과 공유 설정을 가져옵니다.</p>
+          <input aria-label="설치 링크" type="text" inputmode="url" autocomplete="off" placeholder="설치 링크 붙여넣기">
+          <p role="status"></p><button class="layout-go" type="submit">설치 설정 가져오기</button>
+          <button type="button">공유 링크 없이 기본 주소로 시작</button></form>`;
+document.body.append(dialog);
+dialog.oncancel=e=>e.preventDefault();
+dialog.querySelector('[type=button]').onclick=()=>{
+rememberProfile({direct:true},true);
+dialog.close();dialog.remove();resolve();
+};
+dialog.querySelector('form').onsubmit=e=>{
+e.preventDefault();
+try{
+const raw=dialog.querySelector('input').value.trim();
+if(!raw||raw.length>8192||/\s/.test(raw))throw Error();
+const url=new URL(raw),token=url.searchParams.get(SHARE_PARAM);
+if(url.origin!==location.origin||url.username||url.password||
+![appDir,appDir+'index.html'].includes(url.pathname)||!token||
+url.searchParams.getAll(SHARE_PARAM).length!==1)throw Error();
+const data=ordinaryProfile({t:token});
+if(!data?.allowPwa||data.exp<=Date.now())throw Error();
+const hint=readLayoutHint(url,token);
+if(localStorage.getItem(installSlot))return location.replace(appDir);
+location.replace(hint?layoutInvite(token,hint):appLink(token));
+}catch{dialog.querySelector('[role=status]').textContent='유효한 일반등급 설치 링크를 붙여넣어 주세요.';}
+};
+dialog.showModal();
+});
 }
 function renewalEligible(){
 try{
@@ -340,7 +411,7 @@ resume();
 }
 function checkShareLink() {
 const incoming=new URLSearchParams(location.search).get(SHARE_PARAM);
-offerKakaoLink(incoming);
+const launchURL=new URL(location.href);
 const standalone=isPWAInstalled();
 let saved,tab,candidate,adminActive=false;
 try{
@@ -390,10 +461,19 @@ directInstall=standalone;
 if(directInstall){
 try{if(localStorage.getItem('apt-direct-view:'+appDir)==='capital')sharedView='capital';}catch{}
 }
-rememberProfile({direct:true},true);
+if(standalone&&!profile&&!hadInstallation&&mobileDevice()&&!initialRestore&&location.pathname===appDir+'index.html'){
+try{isolatedLaunch=!localStorage.getItem(layoutKey);}catch{}
+}
+if(!isolatedLaunch)rememberProfile({direct:true},true);
 return true;
 }
-const origUrl=fromUrl?location.href:profile.u;
+const origUrl=fromUrl?originalInvite():profile.u;
+if(!hadInstallation&&token===incoming&&!adminActive&&initialRestore===null){
+installHint=readLayoutHint(launchURL,token);
+}
+if(fromUrl&&launchURL.searchParams.has(layoutParam)&&!kakaoBrowser){
+try{history.replaceState(history.state,'',origUrl);}catch{}
+}
 let isValid = false;
 let decoded = null;
 try {
@@ -590,6 +670,7 @@ return { amtStr, ltvPct, isLtvLimit, cls };
 }
 document.addEventListener('DOMContentLoaded', async () => {
 if (!accessValid()) return;
+if(isolatedLaunch)await recoverIsolatedLaunch();
 await restoreTabGrant();
 if (!accessValid()) return;
 syncRates();
@@ -625,7 +706,7 @@ notes.forEach(n => n.close());
 setupCsvPollingForRecipient();
 if (mobileDevice()) await setupMobileLayout();
 if (!accessValid()) return;
-if (_isShared && _allowPwaRcv) {
+if (_isShared && _allowPwaRcv && !document.querySelector(".invite-help")) {
 try {
 if (!sessionStorage.getItem('_shr_pwa_prompt_shown')) {
 setTimeout(showPwaInstallPromptForRecipient, 1500);
@@ -2706,6 +2787,11 @@ card.innerHTML = `
             <button class="pic-close" id="picClose" aria-label="닫기">✕</button>
         </div>
         <div class="pic-actions">${actionHTML}</div>`;
+if(installHint && !hadInstallation){
+const style=document.querySelector('.sticky-header')?.dataset.layout;
+const name={A:'기본형',B:'간편형',C:'금리형'}[style];
+if(name)card.querySelector('.pic-desc').textContent=name+' 선택 완료 · 홈 화면에 추가하세요';
+}
 document.body.appendChild(card);
 requestAnimationFrame(() => card.classList.add('visible'));
 const close = () => {
@@ -3388,7 +3474,7 @@ return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 matchMedia('(pointer: coarse) and (hover: none)').matches));
 }
 async function setupMobileLayout(){
-const key='apt-layout:'+appDir;
+const key=layoutKey;
 const names={A:'기본형',B:'간편형',C:'금리형'};
 const descriptions={A:'검색창과 지역 탭을 항상 표시해요',B:'검색창 한 줄로 목록을 넓게 봐요',C:'금리와 지역 탭을 함께 볼 수 있어요'};
 const $=s=>document.querySelector(s);
@@ -3409,7 +3495,10 @@ const allowed=()=>canSeeRates()?['A','B','C']:['A','B'];
 let style;
 try{style=localStorage.getItem(key);}catch{}
 const existing=hadInstallation || (isPWAInstalled() && !window._isShareRecipient) || isAdmin();
-const first=!Object.prototype.hasOwnProperty.call(names,style) && !existing;
+const transfer=installHint&&!existing&&!isAdmin()&&window._isShareRecipient&&!window._isDeputy;
+const first=!Object.prototype.hasOwnProperty.call(names,style) && !existing&&!transfer;
+const token=window._shareOrigUrl?new URL(window._shareOrigUrl,location.href).searchParams.get(SHARE_PARAM):null;
+const handoff=()=>{if(token&&accessValid()&&!isAdmin())offerKakaoLink(token,style);};
 function save(value){
 try{localStorage.setItem(key,value);}
 catch{showToast('이 브라우저에서는 화면 설정을 저장할 수 없습니다.');}
@@ -3427,7 +3516,10 @@ try{saved=localStorage.getItem(key);}catch{}
 apply(saved||style);
 if((!saved && existing) || (saved==='C'&&style==='A'&&(isPWAInstalled()||!hadInstallation)))save(style);
 }
-restore();
+if(transfer){
+apply(installHint);
+save(style);
+}else restore();
 window.updateMobileLayout=()=>{if(modal.open)modal.close();restore();};
 window.addEventListener('storage',e=>{if(e.key===key&&!modal.open)apply(e.newValue);});
 star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
@@ -3474,7 +3566,7 @@ modal.onclick=e=>{
 const btn=e.target.closest('[data-style]');
 if(btn)preview(btn.dataset.style);
 else if(e.target.closest('.layout-go')&&accessValid()){
-apply(draft);save(style);syncStar();modal.close();
+apply(draft);save(style);syncStar();handoff();modal.close();
 }else if(!initial&&(e.target===modal||e.target.closest('.dismiss')))modal.close();
 };
 modal.onclose=()=>{modal.innerHTML='';resolve();};
@@ -3552,4 +3644,5 @@ if(startY!==null&&e.changedTouches[0].clientY-startY>55)modal.close();
 startY=null;
 },{passive:true});
 if(first)await choose(true);
+else handoff();
 }
