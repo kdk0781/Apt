@@ -111,6 +111,11 @@
   });
 
 
+  function fitTrack(){
+    const width=track.firstElementChild?.getBoundingClientRect().width;
+    if(width)track.style.animationDuration=width/speed+"s";
+  }
+  window.fitAptTicker=fitTrack;
   function render(data) {
     const signature = JSON.stringify(data);
     if (signature===previous) return;
@@ -125,7 +130,7 @@
     track.replaceChildren(list,copy);
     button.hidden = false;
     track.classList.add("running");
-    track.style.animationDuration = list.getBoundingClientRect().width/speed+'s';
+    fitTrack();
     previous = signature;
   }
 
