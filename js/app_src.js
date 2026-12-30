@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.14
+/* 아파트 시세표 v14.15
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.14';
+const APP_VERSION = 'v14.15';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -4012,30 +4012,57 @@ function bindBackup(){
     };
     const installed=isPWAInstalled();
     el('AutoRow').hidden=el('AutoNote').hidden=!installed;
-    try{el('Auto').checked=localStorage.getItem(autoKey)==='1';}catch{}
+    // No stored choice means ON for installed apps. A saved OFF always wins.
+    function autoEnabled(){
+        if(!installed)return false;
+        try{
+            const value=localStorage.getItem(autoKey);
+            return value===null||value==='1';
+        }catch{return false;}
+    }
+    el('Auto').checked=autoEnabled();
+    window.addEventListener('storage',e=>{
+        if(e.key===autoKey||e.key===null)el('Auto').checked=autoEnabled();
+    });
     el('Auto').onchange=async()=>{
         try{localStorage.setItem(autoKey,el('Auto').checked?'1':'0');}
-        catch{el('Auto').checked=false;note('자동 인식 설정을 저장하지 못했습니다.');return;}
+        catch{el('Auto').checked=autoEnabled();note('자동 인식 설정을 저장하지 못했습니다.');return;}
         if(el('Auto').checked)el('Read').click();
     };
+    let deniedHint=false,started=false;
+    function canAuto(){
+        return installed&&el('Auto').checked&&autoEnabled()&&!document.hidden&&
+            document.hasFocus()&&!dlg.open&&allowed();
+    }
     async function auto(){
-        if(!installed||!el('Auto').checked||document.hidden||!document.hasFocus()||checking||dlg.open||!allowed())return;
+        if(checking||!started||!canAuto())return;
         checking=true;
         try{
-            if(localStorage.getItem(autoKey)!=='1')return;
-            const link=extract(await navigator.clipboard.readText());
-            if(!link||localStorage.getItem(seenKey)===await bufferSignature(new TextEncoder().encode(link)))return;
-            if(!dlg.open&&!document.hidden&&el('Auto').checked&&allowed())acceptText(link);
+            let link;
+            try{link=extract(await navigator.clipboard.readText());}
+            catch{
+                if(!deniedHint&&canAuto()){
+                    deniedHint=true;
+                    showToast('복원 링크를 읽지 못했습니다. 즐겨찾기 → 백업 · 복원에서 붙여넣으세요.');
+                }
+                return;
+            }
+            if(!link)return;
+            const signature=await bufferSignature(new TextEncoder().encode(link));
+            if(!canAuto()||localStorage.getItem(seenKey)===signature)return;
+            localStorage.setItem(seenKey,signature);
+            void receive(link.slice(restoreBase.length));
         }catch{}finally{checking=false;}
     }
     function start(){
         if(!dataReady||!accessValid())return;
+        const first=!started;started=true;
         if(initialRestore!==null){
             const token=initialRestore;initialRestore=null;
             if(!canFavorite()){showToast('즐겨찾기가 허용된 앱에서 복원해 주세요.');return;}
             if(token.length+restoreBase.length>1900){showToast('복원 링크가 너무 깁니다. 파일을 이용하세요.');return;}
             void remember(restoreBase+token);void receive(token);
-        }else void auto();
+        }else if(first)void auto();
     }
     window.addEventListener('hashchange',()=>{
         if(!location.hash.startsWith('#fav='))return;
@@ -4112,7 +4139,7 @@ function showBackupHandoff(){
     const copy=document.createElement('button'),manual=document.createElement('textarea'),tip=document.createElement('p');
     copy.className='backup-primary';copy.textContent='복원 링크 복사';
     manual.readOnly=true;manual.hidden=true;manual.setAttribute('aria-label','직접 복사할 링크');
-    tip.textContent='자동 인식이 꺼져 있으면 즐겨찾기 → 백업 · 복원 → 복사한 링크 인식을 누르세요. 새 기기는 기존에 받은 이용 링크로 앱을 먼저 설치하세요.';
+    tip.textContent='새 기기에는 먼저 이용 링크로 앱을 설치하세요. 복원 링크를 복사하고 앱을 열면 자동으로 확인합니다. 창이 뜨지 않으면 즐겨찾기 → 백업 · 복원 → 복사한 링크 인식을 누르세요.';
     dlg.append(copy,manual,tip);
     copy.onclick=async()=>{
         try{await navigator.clipboard.writeText(link);copy.textContent='복사 완료 · 설치 앱을 열어 주세요';}
