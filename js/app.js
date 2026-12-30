@@ -1,4 +1,5 @@
 const APP_VERSION = 'v14.16';
+const ASSET_VERSION = APP_VERSION + '-final';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -839,23 +840,7 @@ setupShareBtn();
 bindFavoriteTabs();
 bindBackup();
 loadFavorites();
-const _isShareRecv = !!window._isShareRecipient;
-if (_isShareRecv) {
-const _rcCleared = sessionStorage.getItem('_shr_rc_cleared');
-if (!_rcCleared) {
-recentSearches = [];
-sessionStorage.setItem('_shr_recent', '[]');
-sessionStorage.setItem('_shr_rc_cleared', '1');
-} else {
-try {
-const raw = sessionStorage.getItem('_shr_recent');
-recentSearches = raw ? JSON.parse(raw) : [];
-} catch { recentSearches = []; }
-}
-renderRecentSearchUI();
-} else {
 loadRecentSearches();
-}
 if (window._showSharePreview) {
 showSharePreview();
 return;
@@ -1004,7 +989,7 @@ const urls = [...page.querySelectorAll('script[src],link[rel=stylesheet],link[re
 if (!urls.some(u=>u.pathname.endsWith('/js/app.js'))) throw Error('Missing app');
 await Promise.all(urls.map(async u=> (await get(u)).arrayBuffer()));
 if (reg?.scope === root.href && window.caches) {
-const key = 'apt-price:'+root.href+':'+APP_VERSION;
+const key = 'apt-price:'+root.href+':'+ASSET_VERSION;
 if (await caches.has(key)) await (await caches.open(key)).put(new URL('index.html',root),html);
 }
 if (!accessValid()) return;
@@ -1152,13 +1137,6 @@ const raw = localStorage.getItem(key);
 return raw ? JSON.parse(raw) : null;
 } catch { return null; }
 }
-function writeCache(key, data) {
-try {
-localStorage.setItem(key, JSON.stringify(data));
-} catch (e) {
-console.warn('[priceCache] 저장 실패:', e.message);
-}
-}
 function buildCachePayload(dateText, flatData) {
 const p = {};
 for (const row of flatData) {
@@ -1188,8 +1166,6 @@ void dbPut(key,next);
 return next.prev;
 }
 async function parseAndRender(csv) {
-console.log('[parseAndRender] 시작');
-const t0 = Date.now();
 const lines = csv.split(/\r\n|\n/);
 let baseDateText = '';
 for (let i = 0; i < Math.min(15, lines.length); i++) {
@@ -1283,7 +1259,8 @@ g.minPrice = Math.min(g.minPrice, row.일반가Raw);
 g.maxPrice = Math.max(g.maxPrice, row.일반가Raw);
 }
 }
-allGroups = Array.from(map.values()).map(g => {
+favoriteSnapshot=null;
+allGroups = Array.from(map.values(), g => {
 if (g.minPrice === Infinity) g.minPrice = 0;
 g.favoriteKey = `${g.지역}|${g.아파트}`;
 g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
@@ -1293,8 +1270,6 @@ const regions = currentRegions();
 if (!regions.includes(activeRegion)) activeRegion = '전체';
 buildRegionChips(regions);
 requestAnimationFrame(syncScrollPadding);
-const t1 = Date.now();
-console.log(`[parseAndRender] 완료: ${allGroups.length}단지, ${t1-t0}ms`);
 applyFilters();
 }
 const REGION_ORDER = [
@@ -1370,7 +1345,7 @@ function renderFavoriteTabs(id,options,active){
 const nav=document.getElementById(id);
 if(!options.length){
 nav.hidden=true;
-nav.replaceChildren();
+if(nav.firstChild)nav.replaceChildren();
 return;
 }
 const focused=nav.contains(document.activeElement);
@@ -1388,7 +1363,7 @@ if(box.left<bounds.left||box.right>bounds.right)nav.scrollLeft+=box.left-bounds.
 }
 }
 function favoriteSelection(){
-const saved=allGroups.filter(g=>favSet.has(favKey(g)));
+const saved=visibleFavorites();
 const cities=bucketBy(saved,cityOf);
 if(!cities.has(favoriteCity))favoriteCity='';
 const keys=[...cities.keys()].sort(cityOrder);
@@ -1729,7 +1704,7 @@ countEl.textContent = isFiltered
 : `전체 ${allGroups.length.toLocaleString()}개 단지`;
 }
 if (total === 0) {
-if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
+if(activeFavOnly && !visibleFavorites().length){
 listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>‘전체 목록’을 누른 뒤 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
 } else if(activeFavOnly){
 listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
@@ -1798,7 +1773,13 @@ document.getElementById('shareCopyBtn').disabled=false;
 document.getElementById('shareCopyMsg').style.display='none';
 document.getElementById('shareResultBox').style.display='flex';
 }
-function bindShareOptions(modal){
+function openShareModal(modal){
+modal.classList.add('open');
+modal.querySelector('#shareResultBox').style.display='none';
+modal.querySelector('#shareCopyMsg').style.display='none';
+modal.querySelector('.share-modal-card').scrollTop=0;
+}
+function bindShareOptions(modal,closeBtn){
 const deputy=document.getElementById('shareDeputyToggle');
 const sync=()=>{
 document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
@@ -1809,6 +1790,9 @@ document.getElementById('shareCopyBtn').disabled=true;
 };
 if(!modal.dataset.optionsBound){
 modal.dataset.optionsBound='1';
+const close=()=>modal.classList.remove('open');
+closeBtn.addEventListener('click',close);
+modal.addEventListener('click',e=>{if(e.target===modal)close();});
 modal.addEventListener('input',sync);
 modal.addEventListener('change',sync);
 }
@@ -1843,7 +1827,6 @@ const closeBtn = document.getElementById('shareCloseBtn');
 const genBtn = document.getElementById('shareGenBtn');
 const copyBtn = document.getElementById('shareCopyBtn');
 const linkInput = document.getElementById('shareLinkInput');
-const resultBox = document.getElementById('shareResultBox');
 const copyMsg = document.getElementById('shareCopyMsg');
 if (!openBtn) return;
 const safeCopy = async (text,host = document.body) => {
@@ -1864,7 +1847,7 @@ finally { tmp.remove(); }
 };
 if (window._isShareRecipient && window._isDeputy) {
 bindDeputyModal({
-openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, copyMsg,
 safeCopy,
 });
 return;
@@ -1913,21 +1896,15 @@ return;
 const scopeSelect = document.getElementById('shareScope');
 scopeSelect.disabled = false;
 scopeSelect.value = getScope();
-bindShareOptions(modal);
+bindShareOptions(modal,closeBtn);
 openBtn.addEventListener('click', async () => {
 if (!await checkAdmin()) return;
-modal.classList.add('open');
-resultBox.style.display = 'none';
-copyMsg.style.display = 'none';
+openShareModal(modal);
 });
 if (modal.dataset.adminBound === '1') return;
 modal.dataset.adminBound='1';
 document.getElementById('shareDeputyWrap')?.style.setProperty('display','flex');
 document.getElementById('shareDeputyHint')?.style.setProperty('display','none');
-closeBtn.addEventListener('click', () => modal.classList.remove('open'));
-modal.addEventListener('click', e => {
-if (e.target === modal) modal.classList.remove('open');
-});
 genBtn.addEventListener('click', async () => {
 if (!await checkAdmin() || !modal.classList.contains('open')) return;
 const _deputy = document.getElementById('shareDeputyToggle')?.checked || false;
@@ -1948,7 +1925,7 @@ includeFavs:_deputy||_inclFav});
 bindCopyActions(copyBtn, linkInput, copyMsg, safeCopy);
 }
 function bindDeputyModal(ctx) {
-const { openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+const { openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, copyMsg,
 safeCopy } = ctx;
 const deputyWrap = document.getElementById('shareDeputyWrap');
 const deputyHint = document.getElementById('shareDeputyHint');
@@ -1957,7 +1934,7 @@ if (deputyHint) deputyHint.style.display = 'none';
 const scopeSelect = document.getElementById('shareScope');
 scopeSelect.value = getScope();
 scopeSelect.disabled = getScope() === 'capital';
-bindShareOptions(modal);
+bindShareOptions(modal,closeBtn);
 const unitSel = document.getElementById('shareUnit');
 const durInput = document.getElementById('shareDuration');
 if (unitSel) {
@@ -1976,14 +1953,10 @@ if (titleEl) {
 titleEl.innerHTML = titleEl.innerHTML.replace('임시 공유 링크 생성', '공유 링크 생성');
 }
 openBtn.addEventListener('click', () => {
-modal.classList.add('open');
-resultBox.style.display = 'none';
-copyMsg.style.display = 'none';
+openShareModal(modal);
 });
-closeBtn.addEventListener('click', () => modal.classList.remove('open'));
-modal.addEventListener('click', e => {
-if (e.target === modal) modal.classList.remove('open');
-});
+if(modal.dataset.deputyBound==='1')return;
+modal.dataset.deputyBound='1';
 genBtn.addEventListener('click', () => {
 if (!accessValid()) return;
 const dur = Math.max(1, parseInt(durInput?.value) || 1);
@@ -2045,12 +2018,18 @@ function favKey(g) { return g.favoriteKey; }
 function canFavorite(){
 return isAdmin() || !!window._isDeputy || !window._isShareRecipient || !!window._shareIncludeFavs;
 }
+let favoriteSnapshot=null;
+function visibleFavorites(){
+if(favoriteSnapshot?.groups!==allGroups || favoriteSnapshot.set!==favSet){
+const items=favSet.size?allGroups.filter(g=>favSet.has(favKey(g))):[];
+favoriteSnapshot={groups:allGroups,set:favSet,items};
+}
+return favoriteSnapshot.items;
+}
 function updateFavoriteCount(){
 const el=document.querySelector('#regionFilter .fav-count');
 if(!el)return;
-let count=0;
-if(favSet.size)for(const g of allGroups)if(favSet.has(favKey(g)))count++;
-el.textContent=count.toLocaleString('ko-KR');
+el.textContent=visibleFavorites().length.toLocaleString('ko-KR');
 }
 function syncFavoriteAccess(){
 if(!allGroups.length || window._accessExpired)return;
@@ -2068,36 +2047,39 @@ favSet = new Set(raw ? JSON.parse(raw) : []);
 } catch { favSet = new Set(); }
 }
 function saveFavorites() {
+favoriteSnapshot=null;
 if(!canFavorite())return;
 try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); backupChanged(); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
 }
+function recentSlot(){
+return window._isShareRecipient ? [sessionStorage,'_shr_recent'] : [localStorage,RECENT_KEY];
+}
 function loadRecentSearches() {
 try {
-const raw = localStorage.getItem(RECENT_KEY);
-recentSearches = raw ? JSON.parse(raw) : [];
-} catch { recentSearches = []; }
+const [store,key]=recentSlot();
+if(window._isShareRecipient && !store.getItem('_shr_rc_cleared')){
+store.setItem(key,'[]');
+store.setItem('_shr_rc_cleared','1');
+}
+const prior=readSlot(store,key);
+recentSearches=Array.isArray(prior)?prior.filter(t=>typeof t==='string').slice(0,RECENT_MAX):[];
+} catch { recentSearches=[]; }
+renderRecentSearchUI();
+}
+function updateRecentSearches(next) {
+recentSearches=next;
+try {
+const [store,key]=recentSlot();
+store.setItem(key,JSON.stringify(next));
+} catch {}
 renderRecentSearchUI();
 }
 function saveRecentSearch(term) {
-if (!term || term.length < 1) return;
-recentSearches = recentSearches.filter(t => t !== term);
-recentSearches.unshift(term);
-if (recentSearches.length > RECENT_MAX) recentSearches = recentSearches.slice(0, RECENT_MAX);
-if (window._isShareRecipient) {
-try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
-} else {
-try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
-}
-renderRecentSearchUI();
+if(!term)return;
+updateRecentSearches([term,...recentSearches.filter(t=>t!==term)].slice(0,RECENT_MAX));
 }
 function removeRecentSearch(term) {
-recentSearches = recentSearches.filter(t => t !== term);
-if (window._isShareRecipient) {
-try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
-} else {
-try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
-}
-renderRecentSearchUI();
+updateRecentSearches(recentSearches.filter(t=>t!==term));
 }
 function renderRecentSearchUI() {
 const container = document.getElementById('recentSearchWrap');

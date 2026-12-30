@@ -5,6 +5,7 @@
 */
 
 const APP_VERSION = 'v14.16';
+const ASSET_VERSION = APP_VERSION + '-final';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -218,8 +219,6 @@ const SHARE_COPY_TEMPLATE = (url, scope) =>
 아래 링크를 클릭하면 주간 시세를 확인하실 수 있습니다.
 유효 기간이 있는 임시 링크이며, 기간 만료 시 접속이 제한됩니다.
 ${url}`;
-
-
 
 /* XOR 암호화 → URL-safe base64 */
 function shareEncrypt(payload) {
@@ -582,8 +581,6 @@ function accessValid() {
     return true;
 }
 
-
-
 /* ── 전역 상태 ── */
 let allGroups      = [];
 let filteredGroups = [];
@@ -605,8 +602,6 @@ let   activeFirstHome = false;         // 생애최초 LTV 모드
 const RECENT_KEY      = 'apt_map_recent';
 const RECENT_MAX      = 5;
 let   recentSearches  = [];            // string[]
-
-
 
 /* ── 면적 타입 suffix 매핑 ── */
 const SUFFIX_MAP = {
@@ -1043,37 +1038,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     bindBackup();
     loadFavorites();
 
-
-
-    const _isShareRecv = !!window._isShareRecipient;
-
-    if (_isShareRecv) {
-        /* ── 공유 링크 수신자 초기화 ──
-           최근검색: sessionStorage 전용 (탭 격리 → 다른 수신자에게 절대 유출 안 됨)
-           새로고침: sessionStorage 유지 → 검색어 보존
-           탭 닫기: sessionStorage 소멸 → 다음 링크 접속 시 빈 상태 (의도된 동작)
-
-           즐겨찾기: 포함 허용 시 → 수신자 자신의 localStorage[apt_map_favs] 사용
-                    미포함 시   → 빈 Set (UI 숨김) */
-        const _rcCleared = sessionStorage.getItem('_shr_rc_cleared');
-        if (!_rcCleared) {
-            /* 새 탭 첫 접속: 최근검색 빈 배열로 시작 */
-            recentSearches = [];
-            sessionStorage.setItem('_shr_recent', '[]');
-            sessionStorage.setItem('_shr_rc_cleared', '1');
-        } else {
-            /* 새로고침: sessionStorage에서 복원 */
-            try {
-                const raw = sessionStorage.getItem('_shr_recent');
-                recentSearches = raw ? JSON.parse(raw) : [];
-            } catch { recentSearches = []; }
-        }
-
-        renderRecentSearchUI();
-    } else {
-        /* 오너: localStorage에서 정상 로드 */
-        loadRecentSearches();
-    }
+    loadRecentSearches();
 
     /* 공유 링크 → 프리뷰 먼저 표시 */
     if (window._showSharePreview) {
@@ -1251,7 +1216,7 @@ async function reloadAppCache() {
         if (!urls.some(u=>u.pathname.endsWith('/js/app.js'))) throw Error('Missing app');
         await Promise.all(urls.map(async u=> (await get(u)).arrayBuffer()));
         if (reg?.scope === root.href && window.caches) {
-            const key = 'apt-price:'+root.href+':'+APP_VERSION;
+            const key = 'apt-price:'+root.href+':'+ASSET_VERSION;
             if (await caches.has(key)) await (await caches.open(key)).put(new URL('index.html',root),html);
         }
         if (!accessValid()) return;
@@ -1429,14 +1394,6 @@ function readCache(key) {
     } catch { return null; }
 }
 
-function writeCache(key, data) {
-    try {
-        localStorage.setItem(key, JSON.stringify(data));
-    } catch (e) {
-        console.warn('[priceCache] 저장 실패:', e.message);
-    }
-}
-
 function buildCachePayload(dateText, flatData) {
     const p = {};
     for (const row of flatData) {
@@ -1478,8 +1435,7 @@ async function syncPriceCache(baseDateText, flatData) {
    CSV 파싱 + 렌더링 (IndexedDB 비교 캐시)
 ════════════════════════════════════════════ */
 async function parseAndRender(csv) {
-    console.log('[parseAndRender] 시작');
-    const t0 = Date.now();
+
 
     const lines = csv.split(/\r\n|\n/);
 
@@ -1594,7 +1550,8 @@ async function parseAndRender(csv) {
         }
     }
 
-    allGroups = Array.from(map.values()).map(g => {
+    favoriteSnapshot=null;
+    allGroups = Array.from(map.values(), g => {
         if (g.minPrice === Infinity) g.minPrice = 0;
         g.favoriteKey = `${g.지역}|${g.아파트}`;
         g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
@@ -1606,9 +1563,6 @@ async function parseAndRender(csv) {
     if (!regions.includes(activeRegion)) activeRegion = '전체';
     buildRegionChips(regions);
     requestAnimationFrame(syncScrollPadding);
-
-    const t1 = Date.now();
-    console.log(`[parseAndRender] 완료: ${allGroups.length}단지, ${t1-t0}ms`);
 
     applyFilters();
 }
@@ -1690,7 +1644,7 @@ function renderFavoriteTabs(id,options,active){
     const nav=document.getElementById(id);
     if(!options.length){
         nav.hidden=true;
-        nav.replaceChildren();
+        if(nav.firstChild)nav.replaceChildren();
         return;
     }
     const focused=nav.contains(document.activeElement);
@@ -1708,7 +1662,7 @@ function renderFavoriteTabs(id,options,active){
     }
 }
 function favoriteSelection(){
-    const saved=allGroups.filter(g=>favSet.has(favKey(g)));
+    const saved=visibleFavorites();
     const cities=bucketBy(saved,cityOf);
     if(!cities.has(favoriteCity))favoriteCity='';
     const keys=[...cities.keys()].sort(cityOrder);
@@ -2118,7 +2072,7 @@ function renderInitial(keepScroll) {
     }
 
     if (total === 0) {
-        if(activeFavOnly && !allGroups.some(g=>favSet.has(favKey(g)))){
+        if(activeFavOnly && !visibleFavorites().length){
             listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>‘전체 목록’을 누른 뒤 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
         } else if(activeFavOnly){
             listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
@@ -2236,7 +2190,13 @@ function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
     document.getElementById('shareCopyMsg').style.display='none';
     document.getElementById('shareResultBox').style.display='flex';
 }
-function bindShareOptions(modal){
+function openShareModal(modal){
+    modal.classList.add('open');
+    modal.querySelector('#shareResultBox').style.display='none';
+    modal.querySelector('#shareCopyMsg').style.display='none';
+    modal.querySelector('.share-modal-card').scrollTop=0;
+}
+function bindShareOptions(modal,closeBtn){
     const deputy=document.getElementById('shareDeputyToggle');
     const sync=()=>{
         document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
@@ -2247,6 +2207,9 @@ function bindShareOptions(modal){
     };
     if(!modal.dataset.optionsBound){
         modal.dataset.optionsBound='1';
+        const close=()=>modal.classList.remove('open');
+        closeBtn.addEventListener('click',close);
+        modal.addEventListener('click',e=>{if(e.target===modal)close();});
         modal.addEventListener('input',sync);
         modal.addEventListener('change',sync);
     }
@@ -2286,7 +2249,6 @@ function setupShareBtn() {
     const genBtn    = document.getElementById('shareGenBtn');
     const copyBtn   = document.getElementById('shareCopyBtn');
     const linkInput = document.getElementById('shareLinkInput');
-    const resultBox = document.getElementById('shareResultBox');
     const copyMsg   = document.getElementById('shareCopyMsg');
     if (!openBtn) return;
 
@@ -2312,7 +2274,7 @@ function setupShareBtn() {
        풀 모달을 쓰되, 기간 최대 90일(일 단위만), 부관리자 토글 숨김 */
     if (window._isShareRecipient && window._isDeputy) {
         bindDeputyModal({
-            openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+            openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, copyMsg,
             safeCopy,
         });
         return;
@@ -2366,23 +2328,17 @@ function setupShareBtn() {
     const scopeSelect = document.getElementById('shareScope');
     scopeSelect.disabled = false;
     scopeSelect.value = getScope();
-    bindShareOptions(modal);
+    bindShareOptions(modal,closeBtn);
 
     openBtn.addEventListener('click', async () => {
         if (!await checkAdmin()) return;
-        modal.classList.add('open');
-        resultBox.style.display = 'none';
-        copyMsg.style.display = 'none';
+        openShareModal(modal);
     });
     if (modal.dataset.adminBound === '1') return;
     modal.dataset.adminBound='1';
     document.getElementById('shareDeputyWrap')?.style.setProperty('display','flex');
     document.getElementById('shareDeputyHint')?.style.setProperty('display','none');
 
-    closeBtn.addEventListener('click', () => modal.classList.remove('open'));
-    modal.addEventListener('click', e => {
-        if (e.target === modal) modal.classList.remove('open');
-    });
 
     /* 링크 생성 (관리자)
        ─────────────────────────────────────────
@@ -2433,7 +2389,7 @@ function setupShareBtn() {
    발행되는 새 토큰: deputy=false → 수신자는 '일반 수신자' 동작 (복사만)
 ════════════════════════════════════════════ */
 function bindDeputyModal(ctx) {
-    const { openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, resultBox, copyMsg,
+    const { openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, copyMsg,
             safeCopy } = ctx;
 
     /* ── UI 초기화: 부관리자 토글/힌트 숨김 ── */
@@ -2445,7 +2401,7 @@ function bindDeputyModal(ctx) {
     const scopeSelect = document.getElementById('shareScope');
     scopeSelect.value = getScope();
     scopeSelect.disabled = getScope() === 'capital';
-    bindShareOptions(modal);
+    bindShareOptions(modal,closeBtn);
 
     /* ── 단위 선택: 일(day)만 남기고 분/시간 제거 ── */
     const unitSel  = document.getElementById('shareUnit');
@@ -2472,16 +2428,12 @@ function bindDeputyModal(ctx) {
 
     /* 모달 열기 */
     openBtn.addEventListener('click', () => {
-        modal.classList.add('open');
-        resultBox.style.display = 'none';
-        copyMsg.style.display   = 'none';
+        openShareModal(modal);
     });
 
-    closeBtn.addEventListener('click', () => modal.classList.remove('open'));
-    modal.addEventListener('click', e => {
-        if (e.target === modal) modal.classList.remove('open');
-    });
 
+    if(modal.dataset.deputyBound==='1')return;
+    modal.dataset.deputyBound='1';
     /* 링크 생성 (부관리자 — 90일 상한 제한) */
     genBtn.addEventListener('click', () => {
         if (!accessValid()) return;
@@ -2573,12 +2525,19 @@ function favKey(g) { return g.favoriteKey; }
 function canFavorite(){
     return isAdmin() || !!window._isDeputy || !window._isShareRecipient || !!window._shareIncludeFavs;
 }
+// Share one snapshot across the counter, tabs and empty state. CSV reload replaces allGroups.
+let favoriteSnapshot=null;
+function visibleFavorites(){
+    if(favoriteSnapshot?.groups!==allGroups || favoriteSnapshot.set!==favSet){
+        const items=favSet.size?allGroups.filter(g=>favSet.has(favKey(g))):[];
+        favoriteSnapshot={groups:allGroups,set:favSet,items};
+    }
+    return favoriteSnapshot.items;
+}
 function updateFavoriteCount(){
     const el=document.querySelector('#regionFilter .fav-count');
     if(!el)return;
-    let count=0;
-    if(favSet.size)for(const g of allGroups)if(favSet.has(favKey(g)))count++;
-    el.textContent=count.toLocaleString('ko-KR');
+    el.textContent=visibleFavorites().length.toLocaleString('ko-KR');
 }
 function syncFavoriteAccess(){
     if(!allGroups.length || window._accessExpired)return;
@@ -2597,6 +2556,7 @@ function loadFavorites() {
 }
 
 function saveFavorites() {
+    favoriteSnapshot=null;
     if(!canFavorite())return;
     try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); backupChanged(); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
 }
@@ -2604,36 +2564,35 @@ function saveFavorites() {
 /* ════════════════════════════════════════════
    최근 검색어 유틸
 ════════════════════════════════════════════ */
+function recentSlot(){
+    return window._isShareRecipient ? [sessionStorage,'_shr_recent'] : [localStorage,RECENT_KEY];
+}
 function loadRecentSearches() {
     try {
-        const raw = localStorage.getItem(RECENT_KEY);
-        recentSearches = raw ? JSON.parse(raw) : [];
-    } catch { recentSearches = []; }
+        const [store,key]=recentSlot();
+        if(window._isShareRecipient && !store.getItem('_shr_rc_cleared')){
+            store.setItem(key,'[]');
+            store.setItem('_shr_rc_cleared','1');
+        }
+        const prior=readSlot(store,key);
+        recentSearches=Array.isArray(prior)?prior.filter(t=>typeof t==='string').slice(0,RECENT_MAX):[];
+    } catch { recentSearches=[]; }
     renderRecentSearchUI();
 }
-
+function updateRecentSearches(next) {
+    recentSearches=next;
+    try {
+        const [store,key]=recentSlot();
+        store.setItem(key,JSON.stringify(next));
+    } catch {}
+    renderRecentSearchUI();
+}
 function saveRecentSearch(term) {
-    if (!term || term.length < 1) return;
-    recentSearches = recentSearches.filter(t => t !== term);
-    recentSearches.unshift(term);
-    if (recentSearches.length > RECENT_MAX) recentSearches = recentSearches.slice(0, RECENT_MAX);
-    if (window._isShareRecipient) {
-        /* 수신자: sessionStorage만 (탭 격리 → 다른 사용자에게 절대 유출 안 됨) */
-        try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
-    } else {
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
-    }
-    renderRecentSearchUI();
+    if(!term)return;
+    updateRecentSearches([term,...recentSearches.filter(t=>t!==term)].slice(0,RECENT_MAX));
 }
-
 function removeRecentSearch(term) {
-    recentSearches = recentSearches.filter(t => t !== term);
-    if (window._isShareRecipient) {
-        try { sessionStorage.setItem('_shr_recent', JSON.stringify(recentSearches)); } catch {}
-    } else {
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentSearches)); } catch {}
-    }
-    renderRecentSearchUI();
+    updateRecentSearches(recentSearches.filter(t=>t!==term));
 }
 
 function renderRecentSearchUI() {
