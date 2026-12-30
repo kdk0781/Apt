@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.15
+/* 아파트 시세표 v14.16
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.15';
+const APP_VERSION = 'v14.16';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -3204,14 +3204,14 @@ async function showPushAdminPanel() {
 }
 
 /* 토스트 메시지 */
-function showToast(msg) {
+function showToast(msg, duration=3000) {
     const t = document.createElement('div');
     t.className = 'apt-toast';
     t.setAttribute('role','status');
     t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(() => t.classList.add('visible'), 50);
-    setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 350); }, 3000);
+    setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 350); }, duration);
 }
 
 /* base64url → Uint8Array */
@@ -4043,7 +4043,7 @@ function bindBackup(){
             catch{
                 if(!deniedHint&&canAuto()){
                     deniedHint=true;
-                    showToast('복원 링크를 읽지 못했습니다. 즐겨찾기 → 백업 · 복원에서 붙여넣으세요.');
+                    showToast('복원 링크를 읽지 못했습니다.\n즐겨찾기 → 백업 · 복원에서 링크를 붙여넣으세요.',5500);
                 }
                 return;
             }

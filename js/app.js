@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.15';
+const APP_VERSION = 'v14.16';
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -2547,14 +2547,14 @@ btn.disabled = false;
 btn.textContent = '🔔 전체 발송';
 });
 }
-function showToast(msg) {
+function showToast(msg, duration=3000) {
 const t = document.createElement('div');
 t.className = 'apt-toast';
 t.setAttribute('role','status');
 t.textContent = msg;
 document.body.appendChild(t);
 setTimeout(() => t.classList.add('visible'), 50);
-setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 350); }, 3000);
+setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 350); }, duration);
 }
 function base64urlToUint8(b64u) {
 const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
@@ -3294,7 +3294,7 @@ try{link=extract(await navigator.clipboard.readText());}
 catch{
 if(!deniedHint&&canAuto()){
 deniedHint=true;
-showToast('복원 링크를 읽지 못했습니다. 즐겨찾기 → 백업 · 복원에서 붙여넣으세요.');
+showToast('복원 링크를 읽지 못했습니다.\n즐겨찾기 → 백업 · 복원에서 링크를 붙여넣으세요.',5500);
 }
 return;
 }
