@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.18';
+const APP_VERSION = 'v14.19';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -461,7 +461,7 @@ directInstall=standalone;
 if(directInstall){
 try{if(localStorage.getItem('apt-direct-view:'+appDir)==='capital')sharedView='capital';}catch{}
 }
-if(standalone&&!profile&&!hadInstallation&&mobileDevice()&&!initialRestore&&location.pathname===appDir+'index.html'){
+if(standalone&&!profile&&!hadInstallation&&supportsMobileRecovery()&&!initialRestore&&location.pathname===appDir+'index.html'){
 try{isolatedLaunch=!localStorage.getItem(layoutKey);}catch{}
 }
 if(!isolatedLaunch)rememberProfile({direct:true},true);
@@ -704,7 +704,7 @@ notes.forEach(n => n.close());
 }).catch(() => {});
 }
 setupCsvPollingForRecipient();
-if (mobileDevice()) await setupMobileLayout();
+await setupAppLayout();
 if (!accessValid()) return;
 if (_isShared && _allowPwaRcv && !document.querySelector(".invite-help")) {
 try {
@@ -1102,7 +1102,7 @@ function canSeeRates(){
 return isAdmin() || !!window._isDeputy || !window._isShareRecipient || window._shareShowRates!==false;
 }
 function syncRates(){
-window.updateMobileLayout?.();
+window.updateAppLayout?.();
 const visible=!window._accessExpired && canSeeRates();
 window.setRateDisplay?.(visible,isAdmin() || !!window._isDeputy);
 const refresh=document.getElementById('hardRefreshBtn');
@@ -1590,14 +1590,14 @@ wrap.style.cursor = '';
 wrap.style.userSelect = '';
 });
 wrap.addEventListener('click', (e) => {
-if (dragMoved) {
-e.stopPropagation();
+if (dragMoved && e.detail !== 0) {
+e.stopImmediatePropagation();
 e.preventDefault();
 dragMoved = false;
 }
 }, { capture: true });
 wrap.addEventListener('wheel', (e) => {
-if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+if (wrap.scrollWidth>wrap.clientWidth && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
 e.preventDefault();
 wrap.scrollLeft += e.deltaY;
 }
@@ -3468,12 +3468,12 @@ try{await navigator.clipboard.writeText(link);copy.textContent='복사 완료 ·
 catch{manual.hidden=false;manual.value=link;manual.select();copy.textContent='아래 링크를 길게 눌러 복사하세요';}
 };
 }
-function mobileDevice(){
+function supportsMobileRecovery(){
 return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 || (navigator.maxTouchPoints>0 && (navigator.platform==='MacIntel' ||
 matchMedia('(pointer: coarse) and (hover: none)').matches));
 }
-async function setupMobileLayout(){
+async function setupAppLayout(){
 const key=layoutKey;
 const names={A:'기본형',B:'간편형',C:'금리형'};
 const descriptions={A:'검색창과 지역 탭을 항상 표시해요',B:'검색창 한 줄로 목록을 넓게 봐요',C:'금리와 지역 탭을 함께 볼 수 있어요'};
@@ -3484,10 +3484,12 @@ const row=document.createElement('div');
 row.className='mobile-search';
 box.before(row);
 row.append(box);
-row.insertAdjacentHTML('beforeend','<button type="button" id="quickStar" aria-label="즐겨찾기 열기">☆</button><button type="button" id="mobileMenu" aria-haspopup="dialog">메뉴 ﹀</button>');
+row.insertAdjacentHTML('beforeend','<button type="button" id="quickStar" aria-label="즐겨찾기 열기">☆</button><button type="button" id="mobileMenu" aria-haspopup="dialog" aria-expanded="false">메뉴 ﹀</button>');
 const menu=$('#mobileMenu'),star=$('#quickStar');
 const input=$('#searchInput');
 const modal=document.createElement('dialog');
+modal.id='appLayoutDialog';
+menu.setAttribute('aria-controls',modal.id);
 modal.className='mobile-ui';
 modal.setAttribute('aria-labelledby','mobileTitle');
 document.body.append(modal);
@@ -3520,8 +3522,23 @@ if(transfer){
 apply(installHint);
 save(style);
 }else restore();
-window.updateMobileLayout=()=>{if(modal.open)modal.close();restore();};
-window.addEventListener('storage',e=>{if(e.key===key&&!modal.open)apply(e.newValue);});
+window.updateAppLayout=()=>{if(modal.open)modal.close();restore();};
+let changedElsewhere=false;
+function syncWindow(){
+changedElsewhere=false;
+let next;
+try{next=localStorage.getItem(key);}catch{return;}
+apply(next);
+syncStar();
+}
+window.addEventListener('storage',e=>{
+if(e.key!==key)return;
+if(modal.open)changedElsewhere=true;
+else syncWindow();
+});
+modal.addEventListener('close',()=>{
+if(changedElsewhere)syncWindow();
+});
 star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
 new ResizeObserver(syncScrollPadding).observe(header);
 const region=$('#regionFilter');
@@ -3561,6 +3578,17 @@ modal.querySelectorAll('[data-style]').forEach(b=>b.setAttribute('aria-pressed',
 $('.layout-go').textContent=names[code]+(initial?'으로 시작하기':'으로 변경하기');
 }
 preview(style);
+const options=Array.from(modal.querySelectorAll('[data-style]'));
+options.forEach((button,index)=>{
+button.onkeydown=e=>{
+if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return;
+e.preventDefault();
+const step=['ArrowDown','ArrowRight'].includes(e.key)?1:-1;
+const next=options[(index+step+options.length)%options.length];
+next.focus();
+preview(next.dataset.style);
+};
+});
 modal.oncancel=e=>{if(initial)e.preventDefault();};
 modal.onclick=e=>{
 const btn=e.target.closest('[data-style]');
@@ -3571,13 +3599,15 @@ apply(draft);save(style);syncStar();handoff();modal.close();
 };
 modal.onclose=()=>{modal.innerHTML='';resolve();};
 modal.showModal();
+modal.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 modal.scrollTop=0;
 });
 }
 menu.onclick=()=>{
 if(!accessValid()||modal.open)return;
+menu.setAttribute('aria-expanded','true');
 modal.className='mobile-ui layout-sheet';
-modal.innerHTML=`<div class="sheet-body"><div class="sheet-grip"></div>
+modal.innerHTML=`<div class="sheet-body"><div class="sheet-grip" aria-hidden="true"></div>
          <div class="mobile-line"><h2 id="mobileTitle">${isAdmin()?'♛ 관리자 모드':'아파트 시세표'}</h2><small>${APP_VERSION}</small><button class="dismiss" aria-label="닫기">×</button></div>
          <div class="mobile-line scope-area">조회 범위</div>
          <div class="sheet-regions"></div><div class="sheet-actions"></div><div class="sheet-rates"></div>
@@ -3612,6 +3642,7 @@ if(end)end.textContent='관리자 해제';
 let editing=false;
 modal.oncancel=null;
 modal.onclose=()=>{
+menu.setAttribute('aria-expanded','false');
 share.textContent=original;
 if(pin)pin.textContent='🔑';
 if(end)end.textContent='해제';
@@ -3624,6 +3655,7 @@ if(e.target.closest('.layout-change'))editing=true;
 if(editing||e.target===modal||e.target.closest('.dismiss,.region-chip'))modal.close();
 };
 modal.showModal();
+modal.querySelector('.dismiss').focus({preventScroll:true});
 modal.scrollTop=0;
 window.fitAptTicker?.();
 };

@@ -2428,7 +2428,7 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
     .apt-toast {bottom:max(12px,env(safe-area-inset-bottom))}
 }
 
-/* v14.17 · touch layouts. Fine-pointer desktops keep the original header. */
+/* v14.19 · shared sticky header, layout picker and bottom sheet. */
 .sticky-header[data-layout]{position:sticky;top:0;padding:10px 0;margin-bottom:12px;border-bottom:1px solid var(--border-color)}
 [data-layout]>:is(.app-header,.admin-bar,#sharedScopeRow,.meta-row,.date-action-row),
 [data-layout]:not([data-layout=C])>.kb-strip,
@@ -2514,3 +2514,32 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
 .install-recovery [type=button]{color:inherit;border:0;background:none;min-height:48px;margin-top:8px;width:100%}
 .invite-help{word-break:keep-all;overflow-wrap:anywhere}
 .invite-help div>*{flex:1 0 auto}
+
+/* One UI for touch, mouse and keyboard. Only spacing depends on available room. */
+.mobile-search :is(#mobileMenu,#quickStar){cursor:pointer}
+.mobile-ui button:focus-visible,.mobile-search button:focus-visible{outline:3px solid var(--badge-text);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+ .mobile-ui :is(.layout-option,.layout-change):hover{border-color:#d3a610}
+ .mobile-search :is(#mobileMenu,#quickStar):hover,.mobile-ui .layout-go:hover{filter:brightness(1.07)}
+ .sheet-grip{visibility:hidden;padding:5px}
+ .region-filter:not(.saved-view),[data-layout] .recent-search-wrap{scrollbar-width:thin;scrollbar-color:var(--text-muted) transparent}
+ .region-filter::-webkit-scrollbar{display:block;height:7px}
+ .region-filter::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:6px}
+}
+@media (min-width:720px){
+ .mobile-search #mobileMenu{min-width:100px;font-size:15px}
+ .mobile-search input:placeholder-shown::placeholder{font-size:15px}
+ .mobile-search button:not(#clearSearch){font-size:15px}
+ .choice-wrap,.sheet-body{padding-inline:24px}
+ .mobile-ui .layout-option{font-size:15px}
+ .mobile-ui .layout-option small{font-size:13px}
+}
+@media (min-width:600px) and (max-height:800px){
+ .choice-wrap{padding-block:10px 16px}
+ .choice-wrap h2{margin-top:5px;font-size:21px}
+ .choice-wrap p,.choice-wrap p:last-of-type{margin:6px 0 10px}
+ .choice-wrap .mobile-line{min-height:32px}
+ .choice-wrap #styleSample{height:144px;margin-bottom:10px}
+ .mobile-ui .layout-option{min-height:60px;margin-bottom:7px;padding:8px 12px}
+ .mobile-ui .layout-go{height:46px}
+}

@@ -1,9 +1,9 @@
-/* v14.18: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v14.19: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const CACHE = CACHE_PREFIX + 'v14.18';
-const STATIC = ['./index.html','./css/common.css?v=1418','./js/app.js?v=1418','./js/ticker.js?v=1418','./manifest.json'];
+const CACHE = CACHE_PREFIX + 'v14.19';
+const STATIC = ['./index.html','./css/common.css?v=1419','./js/app.js?v=1419','./js/ticker.js?v=1419','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 self.addEventListener('install', e => {
@@ -15,10 +15,11 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
     e.waitUntil((async () => {
+        // Switch clients before cleanup so requests stop reopening the old cache.
+        await self.clients.claim();
         for (const key of await caches.keys()) {
             if (key.startsWith(CACHE_PREFIX) && key !== CACHE) await caches.delete(key);
         }
-        await self.clients.claim();
         try { (await self.registration.getNotifications({tag:'csv-update'})).forEach(n=>n.close()); } catch (_) {}
         try { await self.registration.periodicSync?.unregister('csv-check'); } catch (_) {}
     })());

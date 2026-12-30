@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.18
+/* 아파트 시세표 v14.19
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.18';
+const APP_VERSION = 'v14.19';
 const ASSET_VERSION = APP_VERSION;
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
@@ -532,7 +532,7 @@ function checkShareLink() {
         if(directInstall){
             try{if(localStorage.getItem('apt-direct-view:'+appDir)==='capital')sharedView='capital';}catch{}
         }
-        if(standalone&&!profile&&!hadInstallation&&mobileDevice()&&!initialRestore&&location.pathname===appDir+'index.html'){
+        if(standalone&&!profile&&!hadInstallation&&supportsMobileRecovery()&&!initialRestore&&location.pathname===appDir+'index.html'){
             try{isolatedLaunch=!localStorage.getItem(layoutKey);}catch{}
         }
         if(!isolatedLaunch)rememberProfile({direct:true},true);
@@ -855,7 +855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* 활성 화면에서만 CSV 변경 확인. SW 메시지도 동일한 폴링 경로 사용. */
     setupCsvPollingForRecipient(); /* 이름은 수신자용이지만 오너에게도 동일 로직 적용 */
-    if (mobileDevice()) await setupMobileLayout();
+    await setupAppLayout();
     if (!accessValid()) return;
 
     /* PWA 허용 받은 공유 수신자 — 최초 1회 설치 안내 카드
@@ -1335,7 +1335,7 @@ function canSeeRates(){
     return isAdmin() || !!window._isDeputy || !window._isShareRecipient || window._shareShowRates!==false;
 }
 function syncRates(){
-    window.updateMobileLayout?.();
+    window.updateAppLayout?.();
     const visible=!window._accessExpired && canSeeRates();
     window.setRateDisplay?.(visible,isAdmin() || !!window._isDeputy);
     const refresh=document.getElementById('hardRefreshBtn');
@@ -1922,8 +1922,8 @@ function buildRegionChips(regions) {
 
     /* 드래그 중 칩 클릭 방지 — 5px 이상 이동했으면 클릭 이벤트 차단 */
     wrap.addEventListener('click', (e) => {
-        if (dragMoved) {
-            e.stopPropagation();
+        if (dragMoved && e.detail !== 0) {
+            e.stopImmediatePropagation();
             e.preventDefault();
             dragMoved = false;
         }
@@ -1931,7 +1931,7 @@ function buildRegionChips(regions) {
 
     /* 마우스 휠 → 가로 스크롤 변환 (Shift 없이도 작동) */
     wrap.addEventListener('wheel', (e) => {
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        if (wrap.scrollWidth>wrap.clientWidth && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
             e.preventDefault();
             wrap.scrollLeft += e.deltaY;
         }
@@ -4203,13 +4203,13 @@ function showBackupHandoff(){
     };
 }
 
-// v14.18: resolve layout only after share validation and admin restoration.
-function mobileDevice(){
+// Device detection only affects the empty-storage recovery prompt. All screens share one layout controller.
+function supportsMobileRecovery(){
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
         || (navigator.maxTouchPoints>0 && (navigator.platform==='MacIntel' ||
             matchMedia('(pointer: coarse) and (hover: none)').matches));
 }
-async function setupMobileLayout(){
+async function setupAppLayout(){
     const key=layoutKey;
     const names={A:'기본형',B:'간편형',C:'금리형'};
     const descriptions={A:'검색창과 지역 탭을 항상 표시해요',B:'검색창 한 줄로 목록을 넓게 봐요',C:'금리와 지역 탭을 함께 볼 수 있어요'};
@@ -4220,10 +4220,12 @@ async function setupMobileLayout(){
     row.className='mobile-search';
     box.before(row);
     row.append(box);
-    row.insertAdjacentHTML('beforeend','<button type="button" id="quickStar" aria-label="즐겨찾기 열기">☆</button><button type="button" id="mobileMenu" aria-haspopup="dialog">메뉴 ﹀</button>');
+    row.insertAdjacentHTML('beforeend','<button type="button" id="quickStar" aria-label="즐겨찾기 열기">☆</button><button type="button" id="mobileMenu" aria-haspopup="dialog" aria-expanded="false">메뉴 ﹀</button>');
     const menu=$('#mobileMenu'),star=$('#quickStar');
     const input=$('#searchInput');
     const modal=document.createElement('dialog');
+    modal.id='appLayoutDialog';
+    menu.setAttribute('aria-controls',modal.id);
     modal.className='mobile-ui';
     modal.setAttribute('aria-labelledby','mobileTitle');
     document.body.append(modal);
@@ -4257,8 +4259,24 @@ async function setupMobileLayout(){
         apply(installHint);
         save(style);
     }else restore();
-    window.updateMobileLayout=()=>{if(modal.open)modal.close();restore();};
-    window.addEventListener('storage',e=>{if(e.key===key&&!modal.open)apply(e.newValue);});
+    window.updateAppLayout=()=>{if(modal.open)modal.close();restore();};
+    // Reconcile updates from another window after the menu returns its controls.
+    let changedElsewhere=false;
+    function syncWindow(){
+        changedElsewhere=false;
+        let next;
+        try{next=localStorage.getItem(key);}catch{return;}
+        apply(next);
+        syncStar();
+    }
+    window.addEventListener('storage',e=>{
+        if(e.key!==key)return;
+        if(modal.open)changedElsewhere=true;
+        else syncWindow();
+    });
+    modal.addEventListener('close',()=>{
+        if(changedElsewhere)syncWindow();
+    });
     star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
     new ResizeObserver(syncScrollPadding).observe(header);
     const region=$('#regionFilter');
@@ -4298,6 +4316,17 @@ async function setupMobileLayout(){
                 $('.layout-go').textContent=names[code]+(initial?'으로 시작하기':'으로 변경하기');
             }
             preview(style);
+            const options=Array.from(modal.querySelectorAll('[data-style]'));
+            options.forEach((button,index)=>{
+                button.onkeydown=e=>{
+                    if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return;
+                    e.preventDefault();
+                    const step=['ArrowDown','ArrowRight'].includes(e.key)?1:-1;
+                    const next=options[(index+step+options.length)%options.length];
+                    next.focus();
+                    preview(next.dataset.style);
+                };
+            });
             modal.oncancel=e=>{if(initial)e.preventDefault();};
             modal.onclick=e=>{
                 const btn=e.target.closest('[data-style]');
@@ -4308,13 +4337,15 @@ async function setupMobileLayout(){
             };
             modal.onclose=()=>{modal.innerHTML='';resolve();};
             modal.showModal();
+            modal.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
             modal.scrollTop=0;
         });
     }
     menu.onclick=()=>{
         if(!accessValid()||modal.open)return;
+        menu.setAttribute('aria-expanded','true');
         modal.className='mobile-ui layout-sheet';
-        modal.innerHTML=`<div class="sheet-body"><div class="sheet-grip"></div>
+        modal.innerHTML=`<div class="sheet-body"><div class="sheet-grip" aria-hidden="true"></div>
          <div class="mobile-line"><h2 id="mobileTitle">${isAdmin()?'♛ 관리자 모드':'아파트 시세표'}</h2><small>${APP_VERSION}</small><button class="dismiss" aria-label="닫기">×</button></div>
          <div class="mobile-line scope-area">조회 범위</div>
          <div class="sheet-regions"></div><div class="sheet-actions"></div><div class="sheet-rates"></div>
@@ -4350,6 +4381,7 @@ async function setupMobileLayout(){
         let editing=false;
         modal.oncancel=null;
         modal.onclose=()=>{
+            menu.setAttribute('aria-expanded','false');
             share.textContent=original;
             if(pin)pin.textContent='🔑';
             if(end)end.textContent='해제';
@@ -4362,6 +4394,7 @@ async function setupMobileLayout(){
             if(editing||e.target===modal||e.target.closest('.dismiss,.region-chip'))modal.close();
         };
         modal.showModal();
+        modal.querySelector('.dismiss').focus({preventScroll:true});
         modal.scrollTop=0;
         window.fitAptTicker?.();
     };
