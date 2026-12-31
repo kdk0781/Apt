@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.30';
+const APP_VERSION = 'v14.31';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -752,8 +752,13 @@ let handoffOnly=false;
 if(initialRestore!==null&&!isPWAInstalled()){
 try{handoffOnly=/KAKAOTALK/i.test(navigator.userAgent)||!sessionStorage.getItem(tabSlot);}catch{handoffOnly=true;}
 }
-const _shareValid = !handoffOnly && checkShareLink();
-if(handoffOnly)document.addEventListener('DOMContentLoaded',showBackupHandoff);
+const priceView=new URLSearchParams(location.search).has('result');
+if(priceView){
+document.addEventListener('DOMContentLoaded',showPriceView,{once:true});
+window.addEventListener('hashchange',()=>location.reload());
+}
+const _shareValid = !priceView && !handoffOnly && checkShareLink();
+if(!priceView&&handoffOnly)document.addEventListener('DOMContentLoaded',showBackupHandoff);
 function checkExpiredOnReturn(){
 if(!document.hidden && isPWAInstalled() && !window._accessExpired && !isAdmin())accessValid();
 }
@@ -2105,6 +2110,7 @@ bar.textContent=filteredGroups.length.toLocaleString()+'개 단지  ·  '+text;
 bar.title=text;
 }
 function bindSmartSearch(){
+document.getElementById('smartShareBtn').onclick=openPriceShare;
 const dialog=document.getElementById('smartHelp'),input=document.getElementById('searchInput');
 const examples=[
 ['가격','가격 상한','서울 강남구 15억 이하'],
@@ -4140,7 +4146,8 @@ let binary='';
 for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
 return tag+btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
-async function unpackFavorites(token,pass){
+async function unpackFavorites(token,pass){return validateBackup(await decodePacket(token,pass));}
+async function decodePacket(token,pass){
 if(!validFavToken(token))throw Error();
 const bin=atob(token.slice(4).replaceAll('-','+').replaceAll('_','/'));
 let bytes=new Uint8Array(bin.length);
@@ -4152,7 +4159,7 @@ bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(
 additionalData:new TextEncoder().encode(token.slice(0,4))},key,bytes.subarray(28)));
 }
 if(token[1]==='g')bytes=await transformFavorites(bytes,true);
-return validateBackup(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
 function showBackupHandoff(){
 document.getElementById('splashOverlay')?.remove();
@@ -4337,4 +4344,178 @@ startY=null;
 },{passive:true});
 if(first)await choose(true);
 else handoff();
+}
+const resultLife=14*86400000;
+const resultFields=['공급면적','전용면적','공급평형','전용평형','suffix','하한가Raw','일반가Raw','상한가Raw','diffLow','diffMid','diffHigh'];
+const resultDate=t=>new Date(t).toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'});
+async function copyResult(url,note){
+try{await navigator.clipboard.writeText(url);note.textContent='링크를 복사했어요. 대화창에 붙여넣어 주세요.';}
+catch{note.textContent='아래 링크를 길게 눌러 복사해 주세요.';
+const box=document.createElement('textarea');box.readOnly=true;box.value=url;note.append(box);box.select();}
+}
+async function openPriceShare(){
+if(!accessValid()||!canSmartSearch())return;
+const query=document.getElementById('searchInput').value.trim();
+if(!query){document.getElementById('smartGuide').click();return;}
+if(query.toLowerCase()!==lastAppliedSearch)applyFilters();
+const dlg=document.createElement('dialog');
+dlg.className='mobile-ui';
+dlg.setAttribute('aria-label','스마트 검색 공유');
+dlg.innerHTML=`<section class="result-box">
+      <div class="mobile-line"><h2>✦ 스마트 검색 공유</h2><button class="dismiss" aria-label="닫기">×</button></div>
+      <strong></strong><p role="status"></p><div hidden>
+      <p class="result-info"></p><select aria-label="공유할 결과 구간"></select>
+      <button class="layout-go">카카오톡 등으로 공유</button>
+      <div class="result-actions"><a>문자 보내기</a><button>링크 복사</button></div>
+      <p class="result-tip" aria-live="polite">공유 목록에서 카카오톡을 선택하세요. 링크를 받은 사람은 누구나 검색어와 해당 시세를 볼 수 있어요.</p>
+      </div></section>`;
+document.body.append(dlg);
+const el=s=>dlg.querySelector(s);
+el('.dismiss').onclick=()=>dlg.close();
+dlg.onclose=()=>dlg.remove();
+dlg.showModal();
+el('strong').textContent=query;
+const msg=el('[role=status]');
+if(!filteredGroups.length||smartQuery?.error){msg.textContent='공유할 시세가 없어요. 검색 조건을 바꿔 주세요.';return;}
+const created=Date.now(),expiry=created+resultLife,first=firstHomeFor(smartQuery);
+const labels=[scopeName(getScope()),activeFavOnly?['즐겨찾기',favoriteCity,favoriteDong].filter(Boolean).join(' '):activeRegion,
+first?'생애최초':'',document.getElementById('sortSelect').selectedOptions[0]?.textContent].filter(Boolean).join(' · ');
+const meta=['apt31',created,query,document.getElementById('baseDateLabel').textContent,labels,first,areaUnit,filteredGroups.length];
+const source=filteredGroups;
+const base=location.origin+appDir+'index.html?result='+created.toString(36)+'#sr=';
+msg.textContent='검색 결과를 링크로 만드는 중입니다…';
+try{
+if(query.length>500||labels.length>500)throw Error();
+const links=[],select=el('select');
+let whole='';
+if(source.length<=500&&source.reduce((n,g)=>n+g.rows.length,0)<=1600){
+const all=source.map(g=>[g.지역,g.아파트,g.regZone,g.rows.map(r=>resultFields.map(k=>r[k]))]);
+whole=base+await packFavorites(JSON.stringify([...meta,0,all]),'');
+if(whole.length>16000)whole='';
+}
+async function part(groups,start){
+if(!dlg.open)return;
+if(groups.length>32||groups.reduce((n,g)=>n+g.rows.length,0)>1600&&groups.length>1){
+const m=Math.floor(groups.length/2);
+await part(groups.slice(0,m),start);await part(groups.slice(m),start+m);return;
+}
+const data=groups.map(g=>[g.지역,g.아파트,g.regZone,g.rows.map(r=>resultFields.map(k=>r[k]))]);
+const url=base+await packFavorites(JSON.stringify([...meta,start,data]),'');
+if(url.length>1900||groups[0].rows.length>1600){
+if(groups.length>1){
+const m=Math.floor(groups.length/2);
+await part(groups.slice(0,m),start);await part(groups.slice(m),start+m);
+}else{
+const g=groups[0],m=Math.floor(g.rows.length/2);
+if(!m)throw Error();
+await part([{...g,rows:g.rows.slice(0,m)}],start);await part([{...g,rows:g.rows.slice(m)}],start);
+}
+return;
+}
+links.push(url);
+select.add(new Option(links.length+'번 링크 · '+groups[0].아파트+(groups.length>1?' 외 '+(groups.length-1)+'개 단지':'')+' · '+data.reduce((n,g)=>n+g[3].length,0)+'개 평형'));
+}
+if(!whole||whole.length>1900)await part(source,0);
+if(whole){
+links.unshift(whole);
+select.prepend(new Option('전체 '+source.length+'개 단지 · 링크 1개'));
+select.selectedIndex=0;
+}
+if(!dlg.open||!accessValid()||!canSmartSearch())return;
+msg.textContent=source.length+'개 단지 · '+meta[3];
+el('.result-info').textContent=resultDate(expiry)+'까지 열람 가능'+(links.length>1?whole?'\n전체 링크가 길어요. 문자에서 잘리면 아래에서 구간별 링크를 선택해 보내세요.':'\n결과가 길어 '+links.length+'개 링크로 나눴어요. 구간을 선택해 각각 보내 주세요.':'');
+select.hidden=links.length===1;
+const tip=el('.result-tip');
+const current=()=>links[select.selectedIndex];
+const offset=whole?1:0;
+const title=()=>'아파트 시세표'+(links.length>1&&select.selectedIndex>=offset?' ('+(select.selectedIndex+1-offset)+'/'+(links.length-offset)+')':'');
+function valid(){return accessValid()&&canSmartSearch()&&Date.now()<expiry;}
+function setSms(){
+el('a').href='sms:'+(/iPhone|iPad|iPod/.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(title()+'\n'+current());
+tip.textContent='링크를 받은 사람은 누구나 검색어와 해당 시세를 볼 수 있어요. 긴 문자는 일부 기기에서 잘릴 수 있어요.';
+}
+select.onchange=setSms;setSms();
+el('a').onclick=e=>{if(!valid())e.preventDefault();};
+el('.result-actions button').onclick=()=>{if(valid())copyResult(current(),tip);};
+el('.layout-go').onclick=async()=>{
+if(!valid())return;
+try{if(navigator.share){await navigator.share({title:title(),text:title(),url:current()});return;}}
+catch(e){if(e.name==='AbortError')return;}
+await copyResult(current(),tip);
+};
+el('div[hidden]').hidden=false;
+}catch{msg.textContent='링크를 만들지 못했어요. 검색 범위를 좁혀 다시 시도해 주세요.';}
+}
+async function showPriceView(){
+const root=document.createElement('main');
+root.className='price-view';
+document.body.replaceChildren(root);
+document.title='공유받은 시세 · 아파트 시세표';
+const message=text=>{root.textContent=text;};
+message('공유받은 시세를 여는 중입니다…');
+try{
+const token=location.hash.slice(4);
+if(!location.hash.startsWith('#sr=')||token.length>16000||!/^1[gr]p\./.test(token))throw Error();
+const [v,t,q,date,labels,first,unit,total,start,data]=await decodePacket(token,'');
+const str=(s,n)=>typeof s==='string'&&s.length<=n;
+if(v!=='apt31'||!Number.isSafeInteger(t)||t>Date.now()+300000||
+t.toString(36)!==new URLSearchParams(location.search).get('result')||
+!str(q,500)||!str(date,120)||!str(labels,500)||typeof first!=='boolean'||
+!['sqm','pyeong'].includes(unit)||!Number.isSafeInteger(total)||!Number.isSafeInteger(start)||
+start<0||!Array.isArray(data)||!data.length||data.length>500||start+data.length>total)throw Error();
+const expiry=t+resultLife;
+let timer,ended=false;
+function check(){
+clearTimeout(timer);
+if(ended||Date.now()>=expiry){
+ended=true;message('14일의 열람 기간이 끝났어요. 보낸 분께 새 검색 결과를 요청해 주세요.');return false;
+}
+timer=setTimeout(check,expiry-Date.now()+1);return true;
+}
+if(!check())return;
+window.addEventListener('pageshow',check);
+document.addEventListener('visibilitychange',check);
+activeFirstHome=first;
+document.body.classList.toggle('pyeong-mode',unit==='pyeong');
+let rowCount=0;
+const groups=data.map(([지역,아파트,regZone,values])=>{
+if(!str(지역,200)||!str(아파트,200)||![null,'A','B'].includes(regZone)||!Array.isArray(values)||!values.length||(rowCount+=values.length)>1600)throw Error();
+const rows=values.map(a=>{
+if(!Array.isArray(a)||a.length!==resultFields.length||!a.every((x,i)=>i<5?str(x,80):
+(i>=8&&x===null)||(Number.isFinite(x)&&Math.abs(x)<1e10&&(i>=8||x>=0))))throw Error();
+return Object.fromEntries(resultFields.map((key,i)=>[key,a[i]]));
+});
+return {지역,아파트,regZone,rows};
+});
+root.innerHTML=`<header><b>✦ 공유받은 시세 · 읽기 전용</b><h1></h1><p></p><strong></strong>
+          <p class="result-dates"></p><div class="result-actions"><button>링크 복사</button></div><small role="status"></small></header>`;
+const el=s=>root.querySelector(s);
+el('h1').textContent=q;el('p').textContent=labels;
+el('strong').textContent=(total===groups.length?total+'개 단지':'전체 '+total+'개 중 '+(start+1)+'~'+(start+groups.length)+'번째 단지 · 일부 결과')+' · '+groups.reduce((n,g)=>n+g.rows.length,0)+'개 평형';
+el('.result-dates').textContent=date+'\n공유 시점의 시세 · '+resultDate(expiry)+'까지';
+el('button').onclick=()=>copyResult(location.href,el('small'));
+if(isPWAInstalled()){
+const btn=document.createElement('button');btn.textContent='내 시세표 열기';
+btn.onclick=()=>location.assign(appDir+'index.html');el('.result-actions').append(btn);
+}else if(/KAKAOTALK/i.test(navigator.userAgent)){
+if(/Android/i.test(navigator.userAgent)&&location.protocol==='https:'){
+const external=document.createElement('a');
+const target=location.origin+appDir+'index.html?result='+t.toString(36)+'#sr='+token;
+external.href='intent://'+target.slice(8)+'#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(target)+';end';
+external.textContent='앱·브라우저 열기';
+el('.result-actions').prepend(external);
+}
+el('small').textContent='카카오톡 메뉴에서 외부 브라우저로 열거나 링크를 복사해 기본 브라우저에 붙여넣으세요.';
+}
+groups.forEach((g,i)=>{
+const card=document.createElement('details');
+const prices=g.rows.map(r=>r.일반가Raw).filter(Boolean),lo=Math.min(...prices),hi=Math.max(...prices);
+card.innerHTML='<summary><b></b><span></span><strong></strong></summary><div></div>';
+card.querySelector('b').textContent=g.아파트;
+card.querySelector('span').textContent=g.지역+' · '+g.rows.length+'개 평형';
+card.querySelector('strong').textContent=prices.length?'일반가 '+priceText(lo)+(hi!==lo?' ~ '+priceText(hi):'')+'만':'일반가 미제공';
+card.querySelector('div').innerHTML=createGroupDetails(g);
+card.open=i===0;root.append(card);
+});
+}catch{message('링크가 잘렸거나 올바르지 않아요. 전체 링크를 다시 받아 주세요.');}
 }

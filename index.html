@@ -82,13 +82,13 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1430">
+    <link rel="stylesheet" href="css/common.css?v=1431">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
   <div class="smart-body">
     <div class="mobile-line"><h2 id="smartTitle">✦ 스마트 검색</h2><button class="dismiss" type="button" aria-label="닫기">×</button></div>
-    <p class="share-notice">검색한 시세를 공유할 수 있는 기능을 준비 중이에요.<br><b>메뉴 → 스마트 검색 공유</b></p>
+    <p class="share-notice">검색한 시세를 링크로 보내면 14일 동안 바로 볼 수 있어요.<br><b>메뉴 → 스마트 검색 공유</b></p>
     <div class="query-entry">
       <textarea id="smartDraft" aria-label="검색 문장" rows="2" maxlength="256" enterkeyhint="search" placeholder="예) 서울 강남구 30평대 15억 이하"></textarea>
       <button type="button" id="smartRun">검색</button>
@@ -156,7 +156,7 @@
         </div>
 
         <button id="smartStatus" type="button" aria-live="polite" aria-haspopup="dialog" hidden></button>
-        <div id="smartShareNote" hidden>검색한 시세 공유 · 메뉴 → 스마트 검색 공유 <small>준비 중</small></div>
+        <div id="smartShareNote" hidden>검색한 시세 공유 · 메뉴 → 스마트 검색 공유 <small>14일간 보기</small></div>
         <!-- 최근 검색어 -->
         <div id="recentSearchWrap" role="group" aria-label="최근 검색어" class="recent-search-wrap" style="display:none"></div>
 
@@ -192,7 +192,7 @@
                     </svg>
                     <span class="share-btn-text">공유</span>
                 </button>
-                <button id="smartShareBtn" type="button" disabled hidden><span>✦ 스마트 검색 공유</span><small>준비 중</small></button>
+                <button id="smartShareBtn" type="button" hidden><span>✦ 스마트 검색 공유</span><small>14일간 보기</small></button>
         </div>
         <div class="sheet-rates"></div>
         <div class="sheet-meta">
@@ -466,7 +466,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1430" defer></script>
-<script src="js/ticker.js?v=1430" defer></script>
+<script src="js/app.js?v=1431" defer></script>
+<script src="js/ticker.js?v=1431" defer></script>
 </body>
 </html>

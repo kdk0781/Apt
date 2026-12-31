@@ -2528,3 +2528,18 @@ dialog.mobile-ui {
 .smart-body .share-notice{padding:9px 12px;border-radius:12px;background:var(--badge-bg);color:var(--badge-text);margin:4px 0 10px;line-height:1.55}
 .share-notice small,#smartShareNote small{display:inline-block;padding:1px 6px;border-radius:10px;color:var(--text-main);background:var(--card-bg)}
 #smartShareNote{font-size:12px;line-height:1.5;font-weight:600;margin-top:5px;color:var(--text-muted);word-break:keep-all}
+#smartShareBtn:not([hidden]){cursor:pointer}
+.price-view,.result-box{box-sizing:border-box;max-width:860px;margin:auto;padding:16px;overflow-wrap:anywhere;line-height:1.55;color:var(--text-main)}
+.result-box{padding-bottom:calc(20px + var(--apt-bottom))}
+.result-box p,.price-view p,.price-view small,.price-view summary span{display:block;font-size:14px;color:var(--text-muted);margin:7px 0 12px;white-space:pre-line}
+.result-box select,.result-box textarea,.price-view textarea{box-sizing:border-box;width:100%;max-width:100%;padding:10px;border-radius:10px;margin-bottom:12px;background:var(--card-bg);color:inherit}
+.result-actions{display:flex;gap:10px;margin:10px 0}
+.result-actions :is(a,button){display:grid;place-items:center;min-height:46px;flex:1;border-radius:12px;border:1px solid var(--border-color);font:inherit;font-size:14px;font-weight:700;color:inherit;background:var(--card-bg);text-decoration:none;cursor:pointer}
+.price-view header,.price-view details{border-radius:18px;border:1px solid var(--border-color);background:var(--card-bg);margin-bottom:14px;overflow:hidden}
+.price-view header,.price-view summary{padding:16px}
+.price-view header>b,.price-view summary strong{color:var(--badge-text);font-size:13px;background:var(--badge-bg);padding:4px 9px;border-radius:8px}
+.price-view h1{font-size:21px;margin:12px 0 6px}
+.price-view summary{cursor:pointer;list-style:none}
+.price-view summary:before{content:'＋';float:right}
+.price-view details[open] summary:before{content:'−'}
+@media(max-width:450px){.price-view{padding:10px}}
