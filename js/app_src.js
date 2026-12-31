@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.26
+/* 아파트 시세표 v14.27
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.26';
+const APP_VERSION = 'v14.27';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -935,7 +935,7 @@ function getRegulationZone(sido, sgg) {
    @param regZone   'A' | 'B' | null
    @param midRaw    정책 한도 판정용 일반가 (만원)
 ════════════════════════════════════════════ */
-function getLoanLimit(priceRaw, regZone, midRaw, numeric=false) {
+function getLoanLimit(priceRaw, regZone, midRaw, numeric=false, firstHome=activeFirstHome) {
     if (!priceRaw || priceRaw <= 0) return null;
 
     const isReg = regZone === 'A' || regZone === 'B';
@@ -944,7 +944,7 @@ function getLoanLimit(priceRaw, regZone, midRaw, numeric=false) {
        생애최초 모드 ON + 규제지역 → LTV 70% (일반은 40%)
        정책 한도(6억/4억/2억)는 생애최초도 동일하게 적용 */
     let ltvRate, ltvPct;
-    if (activeFirstHome && isReg) {
+    if (firstHome && isReg) {
         ltvRate = 0.70;
         ltvPct  = 70;
     } else {
@@ -981,7 +981,7 @@ function getLoanLimit(priceRaw, regZone, midRaw, numeric=false) {
 
     /* CSS 클래스 */
     let cls;
-    if (activeFirstHome && isReg) {
+    if (firstHome && isReg) {
         cls = 'loan-first-home'; // 생애최초 규제지역 전용 색상
     } else if (isLtvLimit) {
         cls = isReg ? 'loan-ltv-reg' : 'loan-ltv-gen';
@@ -1269,6 +1269,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
+        if(smartQuery?.firstHome){
+            showToast('검색어에 생애최초가 적용 중입니다. 검색 조건에서 생애최초를 지우면 기존 설정으로 돌아갑니다.');
+            return;
+        }
         activeFirstHome = !activeFirstHome;
         const btn = document.getElementById('firstHomeBtn');
         btn.classList.toggle('active', activeFirstHome);
@@ -2231,18 +2235,32 @@ function parseSmartQuery(input){
         q.sort=term==='비싼'?'price_desc':'price_asc';
         label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순',_);return ' ';
     });
+    // Treat the first-home qualifier as a search-scoped calculation mode.
+    s=s.replace(/(?:생애\s*최초|생초)(?:\s*(?:주택\s*)?(?:구입자?|구매자?))?(?:\s*(?:적용\s*시|적용|조건|기준|시(?=\s|\d|$)|으로|로))?/g,()=>{
+        if(!q.firstHome)label('생애최초','생애최초');
+        q.firstHome=true;
+        return ' ';
+    });
+    if(q.firstHome||/대출/.test(s)){
+        s=s.replace(/(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만원?))\s*대출(?=\s*(?:가능|되는|나오|$))/g,'대출 $1')
+           .replace(/대출\s*가능액/g,'대출')
+           .replace(/(억|만|원|까지|이상|이하|미만|초과)\s*(?:가능한|가능해요|가능|나오는|나와요|되는)(?=\s|[?.!]|$)/g,'$1 ');
+    }
+    const implicitLoan=q.firstHome&&!s.includes('대출');
     const moneyPattern=/(?:(대출(?:\s*(?:가능)?\s*(?:금액|한도|액)?)?|일반(?:거래)?가|하한가|상한가|시세|가격|매매가)(?:가|이|는|은)?)?\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(?:(?:~|부터|에서|-)\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)(?:까지|사이)?)?\s*(이하|이상|미만|초과|까지|부터|이내|대|정확히)?/g;
     s=s.replace(moneyPattern,(m,f,v,end,op)=>{
-        const field=f?.startsWith('대출')?'대출':f==='하한가'||f==='상한가'?f:'일반가';
+        const field=(f?.startsWith('대출')||(!f&&implicitLoan))?'대출':f==='하한가'||f==='상한가'?f:'일반가';
         const n=amount(v);
         if(!end&&!op&&!f&&!v.includes('억')&&!v.includes('원'))return m;
+        const firstLoan=q.firstHome&&field==='대출';
+        const source=firstLoan&&!f?'대출 '+m.trim():m;
         if(end||op==='대'){
             const upper=end?amount(end):n+(v.includes('억')?10000:1000);
             test(field,'이상',n);test(field,end?'이하':'미만',upper);
-            label(field+' '+money(n)+(end?'~'+money(upper):'대'),m);
+            label(field+' '+money(n)+(end?'~'+money(upper):'대'),source);
         }else{
-            const mode=({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
-            test(field,mode,n);label(field+' '+money(n)+' '+mode,m);
+            const mode=firstLoan&&(!op||op==='까지')?'이상':({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
+            test(field,mode,n);label(field+' '+money(n)+' '+mode,firstLoan&&(!op||op==='까지')?'대출 '+money(n)+' 이상':source);
         }
         return ' ';
     });
@@ -2279,6 +2297,7 @@ function parseSmartQuery(input){
     return q;
 }
 
+function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
 function smartResults(groups,q){
     if(q.fav&&!canFavorite())q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';
     if(q.error)return [];
@@ -2293,7 +2312,7 @@ function smartResults(groups,q){
         const rows=g.rows.filter(row=>{
             for(const {field,op,n} of q.tests){
                 let v;
-                if(field==='대출')v=getLoanLimit(row.일반가Raw,g.regZone,row.일반가Raw,true);
+                if(field==='대출')v=getLoanLimit(row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
                 else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slice(0,2)+(field.endsWith('평')?'평형':'면적')]);
                 else v=row[field+'Raw'];
                 if(!(v>0)||!compare(v,op,n))return false;
@@ -2326,10 +2345,16 @@ function smartStatus(){
     const allowed=canSmartSearch(),q=smartQuery;
     document.getElementById('smartGuide').hidden=!allowed;
     document.querySelector('.search-box').classList.toggle('smart-on',allowed);
+    const firstBtn=document.getElementById('firstHomeBtn');
+    if(firstBtn){
+        firstBtn.classList.toggle('active',firstHomeFor(q));
+        firstBtn.setAttribute('aria-pressed',String(firstHomeFor(q)));
+        firstBtn.title=q?.firstHome?'검색어에 생애최초 적용 중':activeFirstHome?'생애최초 LTV 해제':'생애최초 LTV 적용';
+    }
     const bar=document.getElementById('smartStatus');
     bar.hidden=!allowed||!q;
     if(bar.hidden){bar.textContent='';return;}
-    const text=[...q.terms,...q.labels,q.loan?(activeFirstHome?'생애최초 적용':'일반 조건'):''].filter(Boolean).join(' · ');
+    const text=[...q.terms,...q.labels,q.loan&&!q.firstHome?(activeFirstHome?'생애최초 적용':'일반 조건'):''].filter(Boolean).join(' · ');
     bar.textContent=filteredGroups.length.toLocaleString()+'개 단지  ·  '+text;
     bar.title=text;
 }
@@ -2339,6 +2364,7 @@ function bindSmartSearch(){
         ['가격','가격 상한','서울 강남구 15억 이하'],
         ['면적','공급면적','경기 30평대 5억 이하 아파트 찾아줘'],
         ['면적','전용면적','인천 전용 84㎡ 3억~6억'],
+        ['대출','생애최초 대출','갈매동 생애최초 대출 6억'],
         ['대출','대출 예상액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],
         ['가격','낮은 가격순','서울 래미안 낮은 순'],
         ['등락','하락 단지','남양주시 지난주보다 가격이 하락한 아파트'],
@@ -2500,9 +2526,10 @@ function createGroupHTML(g, index) {
     /* 규제지역 배지 + LTV 칩 (카드 헤더)
        생애최초 모드: 규제지역도 LTV 70% 표시 */
     const isRegCard = g.regZone === 'A' || g.regZone === 'B';
-    const ltvPct = (isRegCard && !activeFirstHome) ? 40 : 70;
-    const ltvChipCls = (isRegCard && activeFirstHome) ? 'ltv-chip ltv-70 ltv-first' : `ltv-chip ltv-${ltvPct}`;
-    const ltvChip = `<span class="${ltvChipCls}">LTV ${ltvPct}%${activeFirstHome && isRegCard ? ' <em class="ltv-fh-mark">생애최초</em>' : ''}</span>`;
+    const firstHome=firstHomeFor(smartQuery);
+    const ltvPct = (isRegCard && !firstHome) ? 40 : 70;
+    const ltvChipCls = (isRegCard && firstHome) ? 'ltv-chip ltv-70 ltv-first' : `ltv-chip ltv-${ltvPct}`;
+    const ltvChip = `<span class="${ltvChipCls}">LTV ${ltvPct}%${firstHome && isRegCard ? ' <em class="ltv-fh-mark">생애최초</em>' : ''}</span>`;
     const regBadge = g.regLabel
         ? `<div class="reg-badges">
                <span class="reg-badge reg-${g.regZone}">${g.regLabel}</span>
@@ -2562,13 +2589,13 @@ function createGroupDetails(g) {
         const sb = row.suffix ? `<span class="area-suffix">${htmlSafe(row.suffix)}</span>` : '';
 
         /* 하한가 기준 대출 (1층 기준) */
-        const loanLow = getLoanLimit(row.하한가Raw, g.regZone, row.일반가Raw);
+        const loanLow = getLoanLimit(row.하한가Raw, g.regZone, row.일반가Raw,false,firstHomeFor(smartQuery));
         const loanLowBadge = loanLow
             ? `<span class="loan-badge ${loanLow.cls}">대출 ${loanLow.amtStr}</span>`
             : '';
 
         /* 일반가 기준 대출 (일반층 기준) */
-        const loanMid = getLoanLimit(row.일반가Raw, g.regZone, row.일반가Raw);
+        const loanMid = getLoanLimit(row.일반가Raw, g.regZone, row.일반가Raw,false,firstHomeFor(smartQuery));
         const loanMidBadge = loanMid
             ? `<span class="loan-badge ${loanMid.cls}">대출 ${loanMid.amtStr}</span>`
             : '';
