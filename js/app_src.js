@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.25
+/* 아파트 시세표 v14.26
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.25';
+const APP_VERSION = 'v14.26';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -2336,14 +2336,37 @@ function smartStatus(){
 function bindSmartSearch(){
     const dialog=document.getElementById('smartHelp'),input=document.getElementById('searchInput');
     const examples=[
-        ['지역 + 가격','서울 강남구 15억 이하'],
-        ['면적 + 가격','경기 30평대 5억 이하 아파트 찾아줘'],
-        ['전용면적','인천 전용 84㎡ 3억~6억'],
-        ['대출 가능액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],
-        ['단지 + 정렬','서울 래미안 낮은 순'],
-        ['시세 변동','남양주시 지난주보다 가격이 하락한 아파트'],
-        ['즐겨찾기','내 즐겨찾기 중에서 가장 많이 오른 아파트 알려줘']
+        ['가격','가격 상한','서울 강남구 15억 이하'],
+        ['면적','공급면적','경기 30평대 5억 이하 아파트 찾아줘'],
+        ['면적','전용면적','인천 전용 84㎡ 3억~6억'],
+        ['대출','대출 예상액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],
+        ['가격','낮은 가격순','서울 래미안 낮은 순'],
+        ['등락','하락 단지','남양주시 지난주보다 가격이 하락한 아파트'],
+        ['즐겨찾기','상승 순위','내 즐겨찾기 중에서 가장 많이 오른 아파트 알려줘'],
+        ['가격','가격 범위','경기 3억~5억 낮은 순'],
+        ['면적','복합 조건','서울 강남구 30평대 10억 이하'],
+        ['대출','가격과 대출','인천 5억 이하 대출 2억 이상'],
+        ['등락','상승 단지','서울 가장 많이 오른 아파트'],
+        ['즐겨찾기','예산 내 단지','내 즐겨찾기 5억 이하']
     ];
+    function recommend(){
+        const topics=dialog.querySelector('.query-topics'),list=dialog.querySelector('.smart-examples');
+        const rows=examples.filter(([topic])=>topic!=='즐겨찾기'||canFavorite());
+        function select(active){
+            for(const item of topics.children)item.setAttribute('aria-pressed',String(item.textContent===active));
+            list.replaceChildren();
+            for(const [topic,name,query] of rows){
+                if(active!=='전체'&&active!==topic)continue;
+                const btn=searchButton(query,'',()=>edit(query)),tag=document.createElement('span');
+                tag.textContent=name;btn.prepend(tag);list.append(btn);
+            }
+        }
+        topics.replaceChildren();
+        for(const topic of new Set(['전체',...rows.map(row=>row[0])])){
+            topics.append(searchButton(topic,'',()=>select(topic)));
+        }
+        select('전체');
+    }
     const draft=document.getElementById('smartDraft'),chips=document.getElementById('smartParts'),
           hint=document.getElementById('smartHint'),history=document.getElementById('smartHistory');
     function analyze(){
@@ -2389,13 +2412,8 @@ function bindSmartSearch(){
     document.getElementById('smartRun').onclick=submit;
     function open(){
         if(!canSmartSearch()||!accessValid()||dialog.open)return;
-        const list=dialog.querySelector('.smart-examples');
-        list.replaceChildren();
-        for(const [name,query] of examples){
-            if(name==='즐겨찾기'&&!canFavorite())continue;
-            const btn=searchButton(query,'',()=>edit(query)),tag=document.createElement('span');
-            tag.textContent=name;btn.prepend(tag);list.append(btn);
-        }
+        dialog.querySelector('.query-guide').open=false;
+        recommend();
         history.classList.remove('expanded');draft.value=input.value;analyze();showHistory();
         dialog.showModal();dialog.scrollTop=0;
     }

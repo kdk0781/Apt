@@ -2274,7 +2274,7 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 .mobile-search input:placeholder-shown{padding-right:6px}
 .mobile-search input:placeholder-shown::placeholder{font-size:13px}
 .mobile-search .search-icon{left:10px;width:17px}
-.mobile-search button:not(#clearSearch),.mobile-ui .layout-go,.sheet-actions #shareBtnOpen{background:#ffcf19;color:#142033;border:none;font-weight:800;border-radius:12px;padding:0 13px;min-height:46px;white-space:nowrap}
+.mobile-search button:not(#clearSearch,#smartGuide),.mobile-ui .layout-go,.sheet-actions #shareBtnOpen{background:#ffcf19;color:#142033;border:none;font-weight:800;border-radius:12px;padding:0 13px;min-height:46px;white-space:nowrap}
 .mobile-search #quickStar:not([hidden]){background:var(--card-bg);border:1px solid var(--border-color);color:var(--text-main);padding:0;width:42px;font-size:22px}
 [data-layout] .region-filter:not(.saved-view){padding:9px 0 0}
 [data-layout=C]>.kb-strip{margin-bottom:7px;height:37px}
@@ -2364,7 +2364,7 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
 @media (min-width:720px){
  .mobile-search #mobileMenu{min-width:100px;font-size:15px}
  .mobile-search input:placeholder-shown::placeholder{font-size:15px}
- .mobile-search button:not(#clearSearch){font-size:15px}
+ .mobile-search button:not(#clearSearch,#smartGuide){font-size:15px}
  .choice-wrap,.sheet-body{padding-inline:24px}
  .mobile-ui .layout-option{font-size:15px}
  .mobile-ui .layout-option small{font-size:13px}
@@ -2451,13 +2451,40 @@ dialog.mobile-ui {
     animation:none!important;transition:none!important;scroll-behavior:auto!important;
 }
 
-/* v14.24 · one search field for names and combined conditions. */
+/* v14.25 · one search field for names and combined conditions. */
 #smartGuide[hidden],#smartStatus[hidden],#shareSmartWrap[hidden],.search-box.smart-on .search-icon{display:none}
-.mobile-search #smartGuide{
- position:absolute;inset:0 auto 0 0;min-height:0;width:40px;padding:0;
- font-size:21px;background:transparent;color:var(--badge-text);line-height:1;
+/* Keep the icon hit target out of the text editing area. */
+.mobile-search .search-box.smart-on{
+ display:flex;align-items:center;box-sizing:border-box;height:46px;
+ background:var(--card-bg);border:1px solid var(--border-color);border-radius:14px;
+ box-shadow:0 4px 12px rgba(0,0,0,.03);
 }
-.search-box.smart-on input{padding-left:39px}
+.mobile-search .search-box.smart-on:focus-within{
+ border-color:var(--badge-text);box-shadow:0 0 0 3px var(--badge-bg);
+}
+.mobile-search #smartGuide{
+ display:grid;place-items:center;position:relative;flex:0 0 44px;height:44px;min-height:0;padding:0;border:0;border-radius:13px;appearance:none;
+ background:transparent;color:var(--badge-text);cursor:pointer;
+}
+#smartGuide::after{content:"";position:absolute;right:0;top:11px;height:22px;width:1px;background:var(--border-color)}
+.mobile-search .smart-on #searchInput{
+ flex:1 1 0%;width:0;min-width:0;height:44px;padding:0 42px 0 12px;
+ border:0;box-shadow:none;background:transparent;appearance:none;
+ font-size:16px;line-height:1.5;transition:none;
+}
+.mobile-search .smart-on #searchInput:placeholder-shown{padding-right:6px}
+#searchInput,#smartDraft{caret-color:var(--badge-text)}
+@media(min-width:768px){.mobile-search .smart-on #searchInput{padding-left:15px}}
+.query-guide{margin-top:12px;border:1px solid var(--border-color);border-radius:13px;background:var(--card-bg);font-size:13px}
+.query-guide summary{cursor:pointer;padding:12px;color:var(--badge-text);font-weight:750}
+.query-guide summary small{margin-left:6px}
+.query-guide ol{padding:0 14px 0 32px;margin:0;line-height:1.6}
+.query-guide li+li{margin-top:5px}
+.query-guide li::marker{font-weight:bold;color:var(--badge-text)}
+.query-guide p{padding:0 12px}
+.query-topics{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.query-topics button{background:var(--card-bg);border:1px solid var(--border-color);color:var(--text-main);font-size:13px;font-weight:650;border-radius:20px;min-height:36px;padding:5px 12px}
+.query-topics button[aria-pressed=true]{background:#ffcf32;color:#152039;border-color:#ffcf32}
 #smartStatus{
  display:block;max-width:100%;margin:7px 0 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
  border:1px solid var(--border-color);border-radius:16px;background:var(--badge-bg);color:var(--badge-text);
