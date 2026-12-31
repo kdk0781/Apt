@@ -1,27 +1,24 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
-<title>아파트 시세표 · 검색 개선 설정</title>
+<title>아파트 시세표 · 통합 규칙 업데이트</title>
 <style>
 *{box-sizing:border-box}body{font:15px/1.65 system-ui,sans-serif;background:#0f172a;color:#e6edf6;margin:0;word-break:keep-all}main{max-width:720px;margin:auto;padding:30px 18px}section{padding:20px;background:#1e293b;border-radius:18px;border:1px solid #334155;margin-bottom:16px}small{color:#7dd3fc}h1{margin:5px 0 12px;font-size:25px}p{color:#cbd5e1}label{font-weight:700}input,textarea{display:block;background:#111b2d;color:#f8fafc;border:1px solid #475569;border-radius:10px;width:100%;padding:12px;margin:6px 0 16px}input{font-size:16px}button{min-height:44px;margin:4px;padding:8px 14px;font-weight:800;font-size:14px;border:0;border-radius:10px;background:#ffcf19;color:#162033;cursor:pointer}strong{color:#ffdd70}textarea{height:240px}#error{color:#ffb4b4}
 </style>
-<main><small>아파트 시세표　/　v14.35</small><h1>검색 개선 설정 도우미</h1>
-<p>이 파일은 PC에서 열어 사용하세요. 입력값은 외부로 전송하거나 저장하지 않습니다. 운영자 비밀번호, 기기 ID, 서비스 계정 키는 입력하지 마세요.</p>
-<section><label>1　Firebase 관리자 사용자 UID<input id="uid" autocomplete="off" placeholder="Authentication → Users에서 복사"></label>
-<label>2　Firebase 웹 앱의 apiKey<input id="api" autocomplete="off" placeholder="프로젝트 설정 → 일반 → 내 앱 → SDK 구성"></label>
-<p>두 값은 모두 counting-526f5 프로젝트에서 복사하세요.</p>
-<button id="build">설정 만들기</button><p role="alert" id="error"></p></section>
-<section id="result" hidden>
-<strong>3　Realtime Database 규칙 검토</strong>
-<p>기존 규칙을 먼저 백업하세요. 아래 예시는 apt-map과 aptSearch35만 포함합니다. 다른 앱이나 데이터 경로도 사용한다면 기존 규칙과 병합해야 합니다. 상위 경로에 공개 읽기·쓰기가 있으면 통계가 보호되지 않습니다.</p>
-<textarea id="rules" aria-label="Firebase 규칙" readonly></textarea>
-<button id="copy">규칙 복사</button><button id="file">규칙 파일 저장</button>
-<p>Firebase 콘솔의 Realtime Database → Rules에 적용하고 게시한 뒤 아래 설정을 저장하세요.</p>
-<strong>4　GitHub에 올릴 설정</strong>
-<p>다운로드한 search-config.json으로 ZIP의 data/search-config.json을 교체하세요. 기존 사전과 시세 파일은 보존하세요.</p>
-<button id="save">search-config.json 저장</button><button id="disable">수집 중지용 설정 저장</button>
-</section></main>
-<script>
-const pick=id=>document.getElementById(id),rules={
+<main><small>아파트 시세표　/　v14.36</small><h1>검색 분석 규칙 업데이트</h1>
+<p>압축을 푼 뒤 PC에서 실행하세요. 이 페이지는 인터넷에 접속하지 않으며 Firebase에 직접 게시하지 않습니다. 비밀번호와 API 키는 입력하지 마세요.</p>
+<section><strong>1　기존 규칙 확인</strong>
+<p>Firebase → Realtime Database → 규칙에서 현재 게시된 규칙 전체를 복사해 아래에 붙여넣으세요. 기존 v14.35 관리자 UID를 자동으로 유지합니다. JSON 형식만 지원합니다.</p>
+<textarea id="old" aria-label="기존 규칙" spellcheck="false"></textarea>
+<button id="build">통합 규칙 만들기</button><p id="error" role="alert"></p>
+<details><summary>신규 설치만 · 기존 규칙이 없는 경우</summary><p>기존 운영자는 위의 자동 병합을 사용하세요. 신규 설치는 기존 데이터베이스 경로를 확인한 뒤에만 진행하세요.</p><label>관리자 Firebase UID<input id="uid" autocomplete="off"></label><button id="fresh">새 규칙 만들기</button></details></section>
+<section id="result" hidden><strong>2　변경 사항 검토</strong><p id="summary"></p>
+<button id="backup">이전 규칙 저장</button>
+<textarea readonly aria-label="새 규칙" id="rules"></textarea>
+<button id="copy">통합 규칙 복사</button><button id="file">새 규칙 파일 저장</button>
+<p>Firebase 규칙 편집창에서 전체 교체 후 게시하세요. 앱 업데이트는 게시한 다음에 진행하세요. 규칙 파일을 GitHub에 올리지 마세요.</p>
+</section></main><script>
+const pick=id=>document.getElementById(id);
+const prior={
   "rules": {
     ".read": false,
     ".write": false,
@@ -103,21 +100,127 @@ const pick=id=>document.getElementById(id),rules={
       }
     }
   }
+}, next={
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "apt-map": {
+      "$counter": {
+        ".read": "$counter.matches(/^(d|dp|s)-[0-9]{8}$/)",
+        ".write": "$counter.matches(/^(d|dp|s)-[0-9]{8}$/) && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && newData.val() === 1) || newData.val() === data.val()+1 || newData.val() === data.val()-1)"
+      }
+    },
+    "aptSearch35": {
+      "events": {
+        ".read": "auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password'",
+        ".indexOn": [
+          "ts"
+        ],
+        "$id": {
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && !data.exists() && newData.exists() && $id.matches(/^[-a-zA-Z0-9_]{20}$/)) || (auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password' && !newData.exists())",
+          ".validate": "newData.hasChildren(['action', 'kind', 'outcome', 'screen', 'channel', 'alias', 'ts', 'retry', 'revision', 'version']) && ((!newData.hasChild('sid') && !newData.hasChild('reason')) || newData.hasChildren(['sid','reason']))",
+          "action": {
+            ".validate": "newData.isString() && newData.val().matches(/^(search|detail|share)$/)"
+          },
+          "kind": {
+            ".validate": "newData.isString() && newData.val().matches(/^(loan|first|price|area|change|fav|order|other)$/)"
+          },
+          "outcome": {
+            ".validate": "newData.isString() && newData.val().matches(/^(empty|invalid|missing|one|few|many)$/)"
+          },
+          "screen": {
+            ".validate": "newData.isString() && newData.val().matches(/^(phone|tablet|pc)$/)"
+          },
+          "channel": {
+            ".validate": "newData.isString() && newData.val().matches(/^(web|app)$/)"
+          },
+          "alias": {
+            ".validate": "newData.isString() && newData.val().matches(/^(-|융자|주택대출|담보융자|첫집|첫구매|생첫|즐찾|찜목록|관심목록|오름|떡상|오른단지|내림|떡락|실면적|실평수|분양면적|집값|매맷값|전주비|저가순|고가순|주담융자|주담론|주담대출|주담자금대출|주담대출금|주담대출한도|주담담보대출|주담융자금|주택융자|주택론|주택자금대출|주택대출금|주택대출한도|주택담보대출|주택융자금|주택담보융자|주택담보론|주택담보자금대출|주택담보대출금|주택담보대출한도|주택담보담보대출|주택담보융자금|담보론|담보대출|담보자금대출|담보대출금|담보대출한도|담보담보대출|담보융자금|은행융자|은행론|은행대출|은행자금대출|은행대출금|은행대출한도|은행담보대출|은행융자금|주택구입융자|주택구입론|주택구입대출|주택구입자금대출|주택구입대출금|주택구입대출한도|주택구입담보대출|주택구입융자금|내집마련융자|내집마련론|내집마련대출|내집마련자금대출|내집마련대출금|내집마련대출한도|내집마련담보대출|내집마련융자금|집융자|집론|집대출|집자금대출|집대출금|집대출한도|집담보대출|집융자금|매매융자|매매론|매매대출|매매자금대출|매매대출금|매매대출한도|매매담보대출|매매융자금|아파트융자|아파트론|아파트대출|아파트자금대출|아파트대출금|아파트대출한도|아파트담보대출|아파트융자금|매수융자|매수론|매수대출|매수자금대출|매수대출금|매수대출한도|매수담보대출|매수융자금|구입융자|구입론|구입대출|구입자금대출|구입대출금|구입대출한도|구입담보대출|구입융자금|부동산융자|부동산론|부동산대출|부동산자금대출|부동산대출금|부동산대출한도|부동산담보대출|부동산융자금|첫내집|첫내집마련|첫주택구매|첫집구매|첫주택구입|첫집장만|첫주택마련|첫매수|첫구입자|첫구매자|첫매수자|첫번째내집|첫번째내집마련|첫번째주택구매|첫번째집구매|첫번째주택구입|첫번째집장만|첫번째주택마련|첫번째매수|첫번째구입자|첫번째구매자|첫번째매수자|생애첫내집|생애첫내집마련|생애첫주택구매|생애첫집구매|생애첫주택구입|생애첫집장만|생애첫주택마련|생애첫매수|생애첫구입자|생애첫구매자|생애첫매수자|생애최초내집|생애최초내집마련|생애최초주택구매|생애최초집구매|생애최초주택구입|생애최초집장만|생애최초주택마련|생애최초매수|생애최초구입자|생애최초구매자|생애최초매수자|최초내집|최초내집마련|최초주택구매|최초집구매|최초주택구입|최초집장만|최초주택마련|최초매수|최초구입자|최초구매자|최초매수자|내생애첫내집|내생애첫내집마련|내생애첫주택구매|내생애첫집구매|내생애첫주택구입|내생애첫집장만|내생애첫주택마련|내생애첫매수|내생애첫구입자|내생애첫구매자|내생애첫매수자|관심단지|관심아파트|관심매물|관심리스트|찜단지|찜아파트|찜매물|찜리스트|찜한단지|찜한아파트|찜한매물|찜한목록|찜한리스트|저장한단지|저장한아파트|저장한매물|저장한목록|저장한리스트|즐찾단지|즐찾아파트|즐찾매물|즐찾목록|즐찾리스트|즐겨찾는단지|즐겨찾는아파트|즐겨찾는매물|즐겨찾는목록|즐겨찾는리스트|북마크한단지|북마크한아파트|북마크한매물|북마크한목록|북마크한리스트|전용넓이|전용크기|전용면적|전용평수|전용평형|실제넓이|실제크기|실제면적|실제평수|실제평형|실넓이|실크기|실평형|실사용넓이|실사용크기|실사용면적|실사용평수|실사용평형|실거주넓이|실거주크기|실거주면적|실거주평수|실거주평형|내부넓이|내부크기|내부면적|내부평수|내부평형|분양넓이|분양크기|분양평수|분양평형|공급넓이|공급크기|공급평수|공급면적|공급평형|매매가격|매매값|매매금액|매매시세|매매가액|매수가격|매수값|매수금액|매수시세|매수가액|아파트가격|아파트값|아파트금액|아파트시세|아파트가액|주택가격|주택값|주택금액|주택시세|주택가액|시장가격|시장값|시장금액|시장시세|시장가액|집가격|집금액|집시세|집가액|부동산가격|부동산값|부동산금액|부동산시세|부동산가액|값이올라간|값이뛴|값이오른|값이상승한|값이급등한|가격이올라간|가격이뛴|가격이오른|가격이상승한|가격이급등한|시세가올라간|시세가뛴|시세가오른|시세가상승한|시세가급등한|많이올라간|많이뛴|많이오른|많이상승한|많이급등한|크게올라간|크게뛴|크게오른|크게상승한|크게급등한|급격히올라간|급격히뛴|급격히오른|급격히상승한|급격히급등한|껑충올라간|껑충뛴|껑충오른|껑충상승한|껑충급등한|값이떨어진|값이하락한|값이급락한|값이내린|값이빠진|가격이떨어진|가격이하락한|가격이급락한|가격이내린|가격이빠진|시세가떨어진|시세가하락한|시세가급락한|시세가내린|시세가빠진|많이떨어진|많이하락한|많이급락한|많이내린|많이빠진|크게떨어진|크게하락한|크게급락한|크게내린|크게빠진|급격히떨어진|급격히하락한|급격히급락한|급격히내린|급격히빠진|싼순|싼순서|싼순으로|저렴한순|저렴한순서|저렴한순으로|최저가순|최저가순서|최저가순으로|가격낮은순|가격낮은순서|가격낮은순으로|시세낮은순|시세낮은순서|시세낮은순으로|비싼순|비싼순서|비싼순으로|고가순서|고가순으로|최고가순|최고가순서|최고가순으로|가격높은순|가격높은순서|가격높은순으로|시세높은순|시세높은순서|시세높은순으로|지난주비교|지난주기준|지난주보다|지난주차이|지난주에비해|지난주와비교|전주비교|전주기준|전주보다|전주차이|전주에비해|전주와비교|저번주비교|저번주기준|저번주보다|저번주차이|저번주에비해|저번주와비교|일주일전비교|일주일전기준|일주일전보다|일주일전차이|일주일전에비해|일주일전와비교|주담대|주담금|융자한도|대출여력|대출가능액|대출한도액|담보한도|생초자|첫주택|관심단지들|실평|매맷가격|급등주택|급락주택)$/) || (newData.isString() && newData.val().length >= 3 && newData.val().length <= 14 && newData.val().matches(/^(주택|아파트|은행|매매|내집|부동산|주담|주담대|담보|매수|구입|주거|주택담보|생애|첫집|최초|실거주|분양|전용|공급|관심|찜|매물|시세|집값|거래|가격|일반가|주간|전주|지난주|저번주|융자|대출|한도|최저|최고|급등|급락|상승|하락|자금|금액|매매가|기준|면적|평수|순위|변동|비교|가능액|리스트|목록|한도액|대비|순서|조회|조건|순){2,4}$/))"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          },
+          "retry": {
+            ".validate": "newData.isBoolean()"
+          },
+          "revision": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+          },
+          "version": {
+            ".validate": "newData.isString() && newData.val().matches(/^v[0-9]{1,3}[.][0-9]{1,4}$/)"
+          },
+          "$other": {
+            ".validate": false
+          },
+          "sid": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{24}$/)"
+          },
+          "reason": {
+            ".validate": "newData.isString() && newData.val().matches(/^(ok|region|name|loan|price|area|mix|change|favorite|expression|parse|missing|other)$/)"
+          }
+        }
+      },
+      "published": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password' && newData.exists()",
+        ".validate": "newData.hasChildren(['revision'])",
+        "revision": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000 && (!data.exists() || newData.val() > data.val())"
+        },
+        "canUndo": {
+          ".validate": "newData.isBoolean()"
+        },
+        "terms": {
+          ".validate": "newData.hasChildren()",
+          "$word": {
+            ".validate": "$word.matches(/^[가-힣]{2,14}$/) && newData.isString() && newData.val().matches(/^(대출|생애최초|즐겨찾기|상승|하락|전용|공급|매매가|지난주 대비|낮은 순|높은 순)$/)"
+          }
+        },
+        "previous": {
+          ".validate": "newData.hasChildren()",
+          "$word": {
+            ".validate": "$word.matches(/^[가-힣]{2,14}$/) && newData.isString() && newData.val().matches(/^(대출|생애최초|즐겨찾기|상승|하락|전용|공급|매매가|지난주 대비|낮은 순|높은 순)$/)"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
 };
-let key='';
-for(const id of ['uid','api'])pick(id).oninput=()=>{pick('result').hidden=true;};
-pick('build').onclick=()=>{
- const uid=pick('uid').value.trim();key=pick('api').value.trim();
- if(!/^[a-zA-Z0-9_-]{10,128}$/.test(uid)||uid==='ADMIN_UID_HERE'||!/^AIza[\w-]{30,50}$/.test(key)){
- pick('error').textContent='관리자 UID와 웹 API 키 형식을 확인하세요.';return;}
- pick('error').textContent='';pick('rules').value=JSON.stringify(rules,null,2).replaceAll('ADMIN_UID_HERE',uid);
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
+const same=(a,b)=>canon(a)===canon(b);
+const patch=(doc,id)=>JSON.parse(JSON.stringify(doc).replaceAll('ADMIN_UID_HERE',id));
+function show(fresh){
+ pick('result').hidden=true;pick('error').textContent='';
+ try{
+ const input=pick('old').value.trim();
+ if(fresh&&input)throw Error('기존 규칙이 있으면 위의 통합 규칙 만들기를 사용하세요.');
+ const src=fresh?null:JSON.parse(input);
+ const a=src?.rules?.aptSearch35;
+ const uid=fresh?pick('uid').value.trim():a?.events?.['.read']?.match(/auth[.]uid\s*===\s*'([a-zA-Z0-9_-]+)'/)?.[1];
+ if(!uid||!/^[-A-Za-z0-9_]{10,128}$/.test(uid)||uid==='ADMIN_UID_HERE')throw Error('기존 검색 관리자 UID를 확인할 수 없습니다. v14.35 규칙 전체인지 확인하세요.');
+ const out=patch(next,uid), template=patch(prior,uid);
+ if(!fresh){
+  const root=src.rules, e=a.events, row=e.$id;
+  if([root,a,e].some(obj=>obj['.write']!=null&&obj['.write']!==false)||[root,a].some(obj=>obj['.read']!=null&&obj['.read']!==false))throw Error('상위 권한이 다릅니다. 변경을 중단했습니다.');
+  if(!same(a.published,template.rules.aptSearch35.published)||!same(e['.read'],template.rules.aptSearch35.events['.read'])||!e['.indexOn']?.includes('ts'))throw Error('기존 관리자 권한 또는 사전 규칙을 확인하세요.');
+  if(!same(row,template.rules.aptSearch35.events.$id)&&!same(row,out.rules.aptSearch35.events.$id))throw Error('검색 이벤트 규칙이 기본 버전과 다릅니다. 수동 병합이 필요합니다.');
+  e.$id=out.rules.aptSearch35.events.$id;
+ }
+ pick('backup').hidden=fresh;
+ pick('summary').textContent=fresh?'신규 설치용 규칙입니다.':'기존 UID, 방문 집계, 승인 사전, 다른 경로를 유지했습니다. aptSearch35 → events → $id 안의 실패 원인, 일회용 번호, 표현 검증만 업데이트합니다.';
+ pick('rules').value=JSON.stringify(src||out,null,2);
  pick('result').hidden=false;pick('result').scrollIntoView();
-};
+ }catch(e){pick('error').textContent=e instanceof SyntaxError?'입력 형식을 확인하세요. 주석 없이 중괄호까지 전체를 복사하세요.':e.message;}
+}
+for(const id of ['uid','old'])pick(id).oninput=()=>{pick('result').hidden=true;};
+pick('build').onclick=()=>show(false);pick('fresh').onclick=()=>show(true);
+pick('backup').onclick=()=>save('before-v14.36.json',pick('old').value);
 function save(name,value){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([value],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 pick('copy').onclick=async()=>{pick('rules').select();try{await navigator.clipboard.writeText(pick('rules').value);pick('copy').textContent='복사 완료';}catch{pick('copy').textContent='선택한 규칙을 직접 복사하세요';}};
 pick('file').onclick=()=>save('database.rules.json',pick('rules').value);
-pick('save').onclick=()=>save('search-config.json',JSON.stringify({enabled:true,apiKey:key},null,2));
-pick('disable').onclick=()=>save('search-config.json',JSON.stringify({enabled:false,apiKey:''}));
 </script></html>

@@ -2584,3 +2584,14 @@ dialog.mobile-ui {
 .lab35 #labMap .lab-actions{justify-content:space-between}
 .lab35 #labMap button{flex:0 0 auto}
 @media(min-width:490px){.lab35 .lab-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Search quality */
+.lab35 section.impact36,.lab35 p.tip36{margin:10px 0;padding:12px;border-radius:14px;background:var(--card-bg);border:1px solid var(--border-color)}
+.lab35 .impact36>b{display:block;color:var(--badge-text);font-size:13px;margin-bottom:6px}
+.lab35 .rate36{display:grid;grid-template-columns:1fr auto auto;gap:3px 10px;align-items:center;font-size:13px;padding:7px 0;font-variant-numeric:tabular-nums}
+.lab35 .rate36+.rate36{border-top:1px solid var(--border-color)}
+.lab35 .rate36 small{font-size:12px;color:var(--text-muted)}
+.lab35 .rate36 em{grid-column:1/-1;text-align:right;font-size:12px;font-style:normal}
+.lab35 #wideWords{max-height:140px;overflow:auto;overscroll-behavior:contain}
+.lab35 #labChips button{white-space:normal;overflow-wrap:anywhere}
+.lab35 .lab-bar{grid-template-columns:minmax(88px,auto) minmax(0,1fr) 34px}

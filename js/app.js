@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.35';
+const APP_VERSION = 'v14.36';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -2273,6 +2273,16 @@ const compact=t.replace(/[\s()·-]/g,'');
 return !!compact&&!!g.compactKey&&g.compactKey.includes(compact);
 }
 function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
+function smartLocationMatch(g,q,locations){
+return q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):matchesKeyword(g,t));
+}
+function smartValue(row,g,q,field){
+let v;
+if(field==='대출')v=getLoanLimit(q.floor==='1층'?row.하한가Raw:row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
+else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slice(0,2)+(field.endsWith('평')?'평형':'면적')]);
+else v=row[field+'Raw'];
+return v;
+}
 function smartResults(groups,q){
 if(!q.error&&q.change&&(q.weekly||(typeof compareMode!=='undefined'&&compareMode==='week'))&&typeof hasWeeklyBase!=='undefined'&&!hasWeeklyBase){
 q.waiting=true;
@@ -2287,14 +2297,11 @@ if(q.change)q.compared=q.maxRise=q.maxFall=0;
 let comparable=false,eligible=false;
 for(const g of groups){
 if(q.fav&&!favSet.has(g.favoriteKey))continue;
-if(!q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):matchesKeyword(g,t)))continue;
+if(!smartLocationMatch(g,q,locations))continue;
 if(!q.tests.length&&!q.change){result.push(g);continue;}
 const rows=g.rows.filter(row=>{
 for(const {field,op,n} of q.tests){
-let v;
-if(field==='대출')v=getLoanLimit(q.floor==='1층'?row.하한가Raw:row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
-else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slice(0,2)+(field.endsWith('평')?'평형':'면적')]);
-else v=row[field+'Raw'];
+const v=smartValue(row,g,q,field);
 if(!(v>0)||!compare(v,op,n))return false;
 }
 if(!q.change)return true;
@@ -2317,7 +2324,7 @@ maxUp=Math.max(maxUp,row.diffMid||0);maxDown=Math.min(maxDown,row.diffMid||0);
 result.push({...g,rows,minPrice:minPrice===Infinity?0:minPrice,maxPrice,maxUp,maxDown});
 }
 if(q.fav&&!favSet.size)q.error='별표를 눌러 관심 단지를 먼저 등록해 주세요.';
-else if(q.change&&eligible&&!comparable)q.error='비교할 이전 시세가 없습니다. 같은 단지·면적의 두 기준일 자료가 필요합니다.';
+else if(q.change&&eligible&&!comparable)q.noComparison=true,q.error='비교할 이전 시세가 없습니다. 같은 단지·면적의 두 기준일 자료가 필요합니다.';
 return result;
 }
 let smartQuery=null;
@@ -2461,7 +2468,7 @@ function submit(){
 if(!canSmartSearch()||!accessValid())return;
 const value=draft.value.trim().replace(/[\r\n]+/g,' ');
 const q=parseSmartQuery(value);
-if(q?.error){draft.focus();return;}
+if(q?.error){searchLab.rejected(value,q);draft.focus();return;}
 clearTimeout(searchDebounceTimer);
 input.value=value;dialog.close();applyFilters(false,true);searchLab.commit(true);
 if(value)saveRecentSearch(value);
@@ -4838,8 +4845,144 @@ let key='',configReady=false,choice='',dict={revision:0,terms:{}},lastSync=0;
 let visitor=null,admin=null,timeout=0,pending=null,previous=null,consentEpoch=0,offer=false,sequence=0;
 let sending=false,queue=[],failed=false,lastStatus='',sheet=null;
 const root=FIREBASE_URL+'/aptSearch35/';
+const reasons={region:'지역 불일치',name:'단지명·검색어',loan:'대출 조건',price:'가격 조건',area:'면적 조건',mix:'복합 조건',change:'등락 조건',favorite:'즐겨찾기 범위',expression:'미인식 표현',parse:'조건 해석',missing:'비교 자료 부족',other:'기타·이전 기록'};
+const extension={"주담융자":"대출","주담론":"대출","주담대출":"대출","주담자금대출":"대출","주담대출금":"대출","주담대출한도":"대출","주담담보대출":"대출","주담융자금":"대출","주택융자":"대출","주택론":"대출","주택자금대출":"대출","주택대출금":"대출","주택대출한도":"대출","주택담보대출":"대출","주택융자금":"대출","주택담보융자":"대출","주택담보론":"대출","주택담보자금대출":"대출","주택담보대출금":"대출","주택담보대출한도":"대출","주택담보담보대출":"대출","주택담보융자금":"대출","담보론":"대출","담보대출":"대출","담보자금대출":"대출","담보대출금":"대출","담보대출한도":"대출","담보담보대출":"대출","담보융자금":"대출","은행융자":"대출","은행론":"대출","은행대출":"대출","은행자금대출":"대출","은행대출금":"대출","은행대출한도":"대출","은행담보대출":"대출","은행융자금":"대출","주택구입융자":"대출","주택구입론":"대출","주택구입대출":"대출","주택구입자금대출":"대출","주택구입대출금":"대출","주택구입대출한도":"대출","주택구입담보대출":"대출","주택구입융자금":"대출","내집마련융자":"대출","내집마련론":"대출","내집마련대출":"대출","내집마련자금대출":"대출","내집마련대출금":"대출","내집마련대출한도":"대출","내집마련담보대출":"대출","내집마련융자금":"대출","집융자":"대출","집론":"대출","집대출":"대출","집자금대출":"대출","집대출금":"대출","집대출한도":"대출","집담보대출":"대출","집융자금":"대출","매매융자":"대출","매매론":"대출","매매대출":"대출","매매자금대출":"대출","매매대출금":"대출","매매대출한도":"대출","매매담보대출":"대출","매매융자금":"대출","아파트융자":"대출","아파트론":"대출","아파트대출":"대출","아파트자금대출":"대출","아파트대출금":"대출","아파트대출한도":"대출","아파트담보대출":"대출","아파트융자금":"대출","매수융자":"대출","매수론":"대출","매수대출":"대출","매수자금대출":"대출","매수대출금":"대출","매수대출한도":"대출","매수담보대출":"대출","매수융자금":"대출","구입융자":"대출","구입론":"대출","구입대출":"대출","구입자금대출":"대출","구입대출금":"대출","구입대출한도":"대출","구입담보대출":"대출","구입융자금":"대출","부동산융자":"대출","부동산론":"대출","부동산대출":"대출","부동산자금대출":"대출","부동산대출금":"대출","부동산대출한도":"대출","부동산담보대출":"대출","부동산융자금":"대출","첫내집":"생애최초","첫내집마련":"생애최초","첫주택구매":"생애최초","첫집구매":"생애최초","첫주택구입":"생애최초","첫집장만":"생애최초","첫주택마련":"생애최초","첫매수":"생애최초","첫구입자":"생애최초","첫구매자":"생애최초","첫매수자":"생애최초","첫번째내집":"생애최초","첫번째내집마련":"생애최초","첫번째주택구매":"생애최초","첫번째집구매":"생애최초","첫번째주택구입":"생애최초","첫번째집장만":"생애최초","첫번째주택마련":"생애최초","첫번째매수":"생애최초","첫번째구입자":"생애최초","첫번째구매자":"생애최초","첫번째매수자":"생애최초","생애첫내집":"생애최초","생애첫내집마련":"생애최초","생애첫주택구매":"생애최초","생애첫집구매":"생애최초","생애첫주택구입":"생애최초","생애첫집장만":"생애최초","생애첫주택마련":"생애최초","생애첫매수":"생애최초","생애첫구입자":"생애최초","생애첫구매자":"생애최초","생애첫매수자":"생애최초","생애최초내집":"생애최초","생애최초내집마련":"생애최초","생애최초주택구매":"생애최초","생애최초집구매":"생애최초","생애최초주택구입":"생애최초","생애최초집장만":"생애최초","생애최초주택마련":"생애최초","생애최초매수":"생애최초","생애최초구입자":"생애최초","생애최초구매자":"생애최초","생애최초매수자":"생애최초","최초내집":"생애최초","최초내집마련":"생애최초","최초주택구매":"생애최초","최초집구매":"생애최초","최초주택구입":"생애최초","최초집장만":"생애최초","최초주택마련":"생애최초","최초매수":"생애최초","최초구입자":"생애최초","최초구매자":"생애최초","최초매수자":"생애최초","내생애첫내집":"생애최초","내생애첫내집마련":"생애최초","내생애첫주택구매":"생애최초","내생애첫집구매":"생애최초","내생애첫주택구입":"생애최초","내생애첫집장만":"생애최초","내생애첫주택마련":"생애최초","내생애첫매수":"생애최초","내생애첫구입자":"생애최초","내생애첫구매자":"생애최초","내생애첫매수자":"생애최초","관심단지":"즐겨찾기","관심아파트":"즐겨찾기","관심매물":"즐겨찾기","관심리스트":"즐겨찾기","찜단지":"즐겨찾기","찜아파트":"즐겨찾기","찜매물":"즐겨찾기","찜리스트":"즐겨찾기","찜한단지":"즐겨찾기","찜한아파트":"즐겨찾기","찜한매물":"즐겨찾기","찜한목록":"즐겨찾기","찜한리스트":"즐겨찾기","저장한단지":"즐겨찾기","저장한아파트":"즐겨찾기","저장한매물":"즐겨찾기","저장한목록":"즐겨찾기","저장한리스트":"즐겨찾기","즐찾단지":"즐겨찾기","즐찾아파트":"즐겨찾기","즐찾매물":"즐겨찾기","즐찾목록":"즐겨찾기","즐찾리스트":"즐겨찾기","즐겨찾는단지":"즐겨찾기","즐겨찾는아파트":"즐겨찾기","즐겨찾는매물":"즐겨찾기","즐겨찾는목록":"즐겨찾기","즐겨찾는리스트":"즐겨찾기","북마크한단지":"즐겨찾기","북마크한아파트":"즐겨찾기","북마크한매물":"즐겨찾기","북마크한목록":"즐겨찾기","북마크한리스트":"즐겨찾기","전용넓이":"전용","전용크기":"전용","전용면적":"전용","전용평수":"전용","전용평형":"전용","실제넓이":"전용","실제크기":"전용","실제면적":"전용","실제평수":"전용","실제평형":"전용","실넓이":"전용","실크기":"전용","실평형":"전용","실사용넓이":"전용","실사용크기":"전용","실사용면적":"전용","실사용평수":"전용","실사용평형":"전용","실거주넓이":"전용","실거주크기":"전용","실거주면적":"전용","실거주평수":"전용","실거주평형":"전용","내부넓이":"전용","내부크기":"전용","내부면적":"전용","내부평수":"전용","내부평형":"전용","분양넓이":"공급","분양크기":"공급","분양평수":"공급","분양평형":"공급","공급넓이":"공급","공급크기":"공급","공급평수":"공급","공급면적":"공급","공급평형":"공급","매매가격":"매매가","매매값":"매매가","매매금액":"매매가","매매시세":"매매가","매매가액":"매매가","매수가격":"매매가","매수값":"매매가","매수금액":"매매가","매수시세":"매매가","매수가액":"매매가","아파트가격":"매매가","아파트값":"매매가","아파트금액":"매매가","아파트시세":"매매가","아파트가액":"매매가","주택가격":"매매가","주택값":"매매가","주택금액":"매매가","주택시세":"매매가","주택가액":"매매가","시장가격":"매매가","시장값":"매매가","시장금액":"매매가","시장시세":"매매가","시장가액":"매매가","집가격":"매매가","집금액":"매매가","집시세":"매매가","집가액":"매매가","부동산가격":"매매가","부동산값":"매매가","부동산금액":"매매가","부동산시세":"매매가","부동산가액":"매매가","값이올라간":"상승","값이뛴":"상승","값이오른":"상승","값이상승한":"상승","값이급등한":"상승","가격이올라간":"상승","가격이뛴":"상승","가격이오른":"상승","가격이상승한":"상승","가격이급등한":"상승","시세가올라간":"상승","시세가뛴":"상승","시세가오른":"상승","시세가상승한":"상승","시세가급등한":"상승","많이올라간":"상승","많이뛴":"상승","많이오른":"상승","많이상승한":"상승","많이급등한":"상승","크게올라간":"상승","크게뛴":"상승","크게오른":"상승","크게상승한":"상승","크게급등한":"상승","급격히올라간":"상승","급격히뛴":"상승","급격히오른":"상승","급격히상승한":"상승","급격히급등한":"상승","껑충올라간":"상승","껑충뛴":"상승","껑충오른":"상승","껑충상승한":"상승","껑충급등한":"상승","값이떨어진":"하락","값이하락한":"하락","값이급락한":"하락","값이내린":"하락","값이빠진":"하락","가격이떨어진":"하락","가격이하락한":"하락","가격이급락한":"하락","가격이내린":"하락","가격이빠진":"하락","시세가떨어진":"하락","시세가하락한":"하락","시세가급락한":"하락","시세가내린":"하락","시세가빠진":"하락","많이떨어진":"하락","많이하락한":"하락","많이급락한":"하락","많이내린":"하락","많이빠진":"하락","크게떨어진":"하락","크게하락한":"하락","크게급락한":"하락","크게내린":"하락","크게빠진":"하락","급격히떨어진":"하락","급격히하락한":"하락","급격히급락한":"하락","급격히내린":"하락","급격히빠진":"하락","싼순":"낮은 순","싼순서":"낮은 순","싼순으로":"낮은 순","저렴한순":"낮은 순","저렴한순서":"낮은 순","저렴한순으로":"낮은 순","최저가순":"낮은 순","최저가순서":"낮은 순","최저가순으로":"낮은 순","가격낮은순":"낮은 순","가격낮은순서":"낮은 순","가격낮은순으로":"낮은 순","시세낮은순":"낮은 순","시세낮은순서":"낮은 순","시세낮은순으로":"낮은 순","비싼순":"높은 순","비싼순서":"높은 순","비싼순으로":"높은 순","고가순서":"높은 순","고가순으로":"높은 순","최고가순":"높은 순","최고가순서":"높은 순","최고가순으로":"높은 순","가격높은순":"높은 순","가격높은순서":"높은 순","가격높은순으로":"높은 순","시세높은순":"높은 순","시세높은순서":"높은 순","시세높은순으로":"높은 순","지난주비교":"지난주 대비","지난주기준":"지난주 대비","지난주보다":"지난주 대비","지난주차이":"지난주 대비","지난주에비해":"지난주 대비","지난주와비교":"지난주 대비","전주비교":"지난주 대비","전주기준":"지난주 대비","전주보다":"지난주 대비","전주차이":"지난주 대비","전주에비해":"지난주 대비","전주와비교":"지난주 대비","저번주비교":"지난주 대비","저번주기준":"지난주 대비","저번주보다":"지난주 대비","저번주차이":"지난주 대비","저번주에비해":"지난주 대비","저번주와비교":"지난주 대비","일주일전비교":"지난주 대비","일주일전기준":"지난주 대비","일주일전보다":"지난주 대비","일주일전차이":"지난주 대비","일주일전에비해":"지난주 대비","일주일전와비교":"지난주 대비","주담대":"대출","주담금":"대출","융자한도":"대출","대출여력":"대출","대출가능액":"대출","대출한도액":"대출","담보한도":"대출","생초자":"생애최초","첫주택":"생애최초","관심단지들":"즐겨찾기","실평":"전용","매맷가격":"매매가","급등주택":"상승","급락주택":"하락"};
+const vocabulary={...words,...extension};
+const compound=/^(주택|아파트|은행|매매|내집|부동산|주담|주담대|담보|매수|구입|주거|주택담보|생애|첫집|최초|실거주|분양|전용|공급|관심|찜|매물|시세|집값|거래|가격|일반가|주간|전주|지난주|저번주|융자|대출|한도|최저|최고|급등|급락|상승|하락|자금|금액|매매가|기준|면적|평수|순위|변동|비교|가능액|리스트|목록|한도액|대비|순서|조회|조건|순){2,4}$/;
+function expression(text){
+if(!['terms','wide'].includes(choice))return '-';
+const tokens=text.normalize('NFC').split(/[\s,?!·()]+/);
+const known=(text.match(/[가-힣]+/g)||[]).find(t=>Object.hasOwn(words,t));
+if(choice!=='wide')return known||'-';
+return tokens.find(t=>(Object.hasOwn(extension,t)||t.length>=3&&t.length<=14&&compound.test(t))&&!targets.includes(t)&&!allGroups.some(g=>matchesKeyword(g,t)))||known||'-';
+}
+function diagnosis(q,text,outcome){
+if(outcome==='missing')return 'missing';
+if(q?.fav&&(!canFavorite()||!favSet.size))return 'favorite';
+if(q?.terms?.some(t=>Object.hasOwn(vocabulary,t)||compound.test(t))&&q?.error&&!q.fav&&!q.noComparison&&!q.waiting)return 'expression';
+if(q?.error)return /겹치지/.test(q.error)?'mix':'parse';
+if(outcome!=='empty')return 'ok';
+const terms=q?.terms||text.split(/\s+/);
+const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
+const geo=terms.filter(t=>locations.has(t)||t==='수도권'||/[시군구동읍면리]$/.test(t));
+const groups=q?.fav?allGroups.filter(g=>favSet.has(g.favoriteKey)):allGroups;
+const matched=terms.length?groups.filter(g=>smartLocationMatch(g,{terms},locations)):groups;
+if(!matched.length){
+if(q?.fav&&allGroups.some(g=>smartLocationMatch(g,{terms},locations)))return 'favorite';
+if(geo.length&&!groups.some(g=>smartLocationMatch(g,{terms:geo},locations)))return 'region';
+if(terms.some(t=>Object.hasOwn(vocabulary,t)||compound.test(t)))return 'expression';
+return 'name';
+}
+const parts=new Map();
+for(const test of q?.tests||[]){
+const k=test.field==='대출'?'loan':/평|㎡/.test(test.field)?'area':'price';
+if(!parts.has(k))parts.set(k,[]);
+parts.get(k).push(test);
+}
+if(q?.change)parts.set('change',[]);
+if(parts.size<=1)return parts.keys().next().value||'other';
+const failed=[];
+for(const [kind,tests] of parts){
+const part={...q,terms:[],tests,change:kind==='change'?q.change:'',fav:false};
+if(!matched.some(g=>smartResults([g],{...part}).length))failed.push(kind);
+}
+return failed.length===1?failed[0]:'mix';
+}
+function rejected(text,q){
+if(!allowed()||!text||text.length>256||/관리자|비밀번호|투데이|알림|https?:|@|#sr=|#fav=/.test(text))return;
+pending=null;
+if(previous?.text===text&&Date.now()-previous.at<1500)return;
+record(text,q,0,expression(text));
+}
+function searchId(){
+return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
+}
+function breakdown(rows,all){
+const linked=new Map();
+for(const r of all)if(r.sid)linked.set(r.sid,new Set());
+for(const r of rows)if(r.action!=='search')linked.get(r.sid)?.add(r.action);
+function stats(list){
+const total=list.length,joined=list.filter(x=>linked.has(x.sid));
+const hits=list.filter(x=>['one','few','many'].includes(x.outcome)).length;
+const retry=list.filter(x=>x.retry).length;
+const actions=type=>joined.filter(x=>linked.get(x.sid).has(type)).length;
+return [[hits,total],[actions('detail'),joined.length],[actions('share'),joined.length],[retry,total]];
+}
+const revisions=[...new Set(all.map(r=>r.revision))].filter(Number.isSafeInteger).sort((a,b)=>b-a).slice(0,10);
+return {stats,revisions};
+}
+function insights(box,rows,all,report){
+const {stats,revisions}=breakdown(rows,all);
+const el=(tag,text,parent=box,cls='')=>{
+const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n;
+};
+const ratio=([n,d])=>d?(100*n/d).toFixed(1)+'%':'집계 전';
+const fields=['결과 발견율','상세 조회율','공유 시도율','재검색률'];
+function card(title,values,prior){
+const panel=el('section','',box,'impact36');
+el('b',title,panel);
+values.forEach((v,i)=>{
+const row=el('div','',panel,'rate36');
+el('span',fields[i],row);
+el('strong',ratio(v),row);
+el('small',v[0]+' / '+v[1]+'회',row);
+report.push([title,fields[i]+' 분자',v[0]],[title,fields[i]+' 분모',v[1]],[title,fields[i],ratio(v)]);
+const prev=prior?.[i];
+if(prev?.[1]&&v[1]){
+const delta=100*(v[0]/v[1]-prev[0]/prev[1]);
+const display=(delta>0?'+':'')+delta.toFixed(1)+'%p';
+el('em',display,row);report.push([title,fields[i]+' 증감',display]);
+}
+});
+}
+el('h3','검색 후 행동');
+const current=stats(all);
+card('선택 기간 전체',current);
+el('p','상세·공유는 일회용 번호로 연결된 검색만 집계합니다. 검색당 각 1회이며 공유 완료 여부는 알 수 없습니다. 재검색은 60초 안에 검색어를 바꾼 비율입니다.');
+const miss=all.filter(x=>['empty','invalid','missing'].includes(x.outcome));
+el('h3','검색 실패 원인 추정 · '+miss.length+'건');
+const top={};
+for(const x of miss){
+const key=Object.hasOwn(reasons,x.reason)?x.reason:x.outcome==='missing'?'missing':x.outcome==='invalid'?'parse':'other';
+top[key]=(top[key]||0)+1;
+}
+const ranking=Object.entries(top).sort((a,b)=>b[1]-a[1]);
+const tips={region:'지역 별칭과 조회 범위를 확인하세요.',name:'단지명 띄어쓰기와 검색 표현을 확인하세요.',price:'가격 범위와 금액 단위를 점검하세요.',loan:'대출 한도와 생애최초 조건을 확인하세요.',area:'공급·전용과 평·㎡ 구분을 확인하세요.',mix:'조건을 하나씩 풀어 같은 평형에서 충족되는지 확인하세요.',expression:'아래 표현 후보에서 실패가 많은 단어부터 비교하세요.',change:'변동 방향과 금액 기준을 확인하세요.',favorite:'관심 단지 등록과 권한을 확인하세요.',missing:'지난주 비교 자료를 다시 확인하세요.',parse:'조건 충돌 또는 단위 누락을 확인하세요.'};
+const priority=ranking.find(([k])=>tips[k]);
+el('p',priority?'우선 확인 · '+reasons[priority[0]]+' '+priority[1]+'건\n'+tips[priority[0]]:miss.length?'이전 검색은 원인을 구분할 수 없습니다.':'이 기간에는 실패 기록이 없습니다.',box,'tip36');
+for(const [k,n] of ranking){
+const r=el('div','',box,'lab-bar');
+el('span',reasons[k],r);const bar=el('progress','',r);bar.max=miss.length;bar.value=n;
+el('span',String(n),r);report.push(['실패 원인 추정',reasons[k],n]);
+}
+el('h3','사전별 학습 효과');
+el('p','조회 기간에 기록된 검색을 사전 버전별로 비교합니다. 증감은 바로 아래 버전과의 차이입니다. 검색 조건과 참여자가 달라질 수 있어 효과를 단정할 수 없습니다.');
+const sets=revisions.map(v=>stats(all.filter(x=>x.revision===v)));
+revisions.forEach((rev,i)=>card('사전 v'+rev+' · '+sets[i][0][1]+'건'+(sets[i][0][1]<20?' · 표본 적음':''),sets[i],sets[i+1]));
+if(!sets.length)el('p','참여한 검색이 쌓이면 비교할 수 있습니다.');
+const wordsSeen=new Map();
+for(const r of all){
+if(!r.alias||r.alias==='-')continue;
+if(!wordsSeen.has(r.alias))wordsSeen.set(r.alias,new Map());
+const versions=wordsSeen.get(r.alias);
+if(!versions.has(r.revision))versions.set(r.revision,[0,0]);
+const pair=versions.get(r.revision);pair[1]++;
+if(['one','few','many'].includes(r.outcome))pair[0]++;
+}
+const pairs=[...wordsSeen].filter(([,v])=>v.size>=2);
+if(pairs.length){
+el('h3','같은 표현의 결과 발견율');
+for(const [word,vs] of pairs){
+const [a,b]=[...vs.keys()].sort((x,y)=>y-x),now=vs.get(a),old=vs.get(b);
+const d=100*(now[0]/now[1]-old[0]/old[1]);
+const change=(d>0?'+':'')+d.toFixed(1)+'%p';
+el('p',word+' · '+change+'\nv'+b+' '+old.join('/')+'회 → v'+a+' '+now.join('/')+'회',box,'tip36');
+report.push(['표현별 발견율',word+' v'+b,ratio(old)],['표현별 발견율',word+' v'+a,ratio(now)],['표현별 차이',word,change]);
+}
+}
+}
 function read(k){try{return localStorage.getItem(k)||'';}catch{return '';}}
-const allowed=()=>!!key&&accessValid()&&canSmartSearch()&&['basic','terms'].includes(choice)&&read(pref)===choice;
+const allowed=()=>!!key&&accessValid()&&canSmartSearch()&&['basic','terms','wide'].includes(choice)&&read(pref)===choice;
 const eligible=()=>!!key&&accessValid()&&isAdmin()&&admin&&admin.until>Date.now();
 function checkDoc(doc){
 if(!doc||!Number.isSafeInteger(doc.revision)||doc.revision<0)throw Error('사전 버전 오류');
@@ -4905,17 +5048,25 @@ if(!key||!canSmartSearch()||!accessValid())return;
 const dlg=modal('검색 개선 참여',`
         <p>선택 사항입니다. 참여하지 않아도 모든 검색 기능을 이용할 수 있습니다.</p>
         <h3>어떤 검색이 잘 안 되나요?</h3>
-        <p>운영자가 검색 규칙을 개선하도록 확정한 검색의 조건 유형, 결과 수 구간, 재검색 여부, 상세 열기와 공유 시도, 앱·웹 구분, 화면 크기 구간, 발생 시각 및 버전을 Firebase에 보냅니다.</p>
-        <p>검색 원문, 주소, 금액, 기기 ID, 공유 링크는 통계에 넣지 않습니다. 전송 시 Firebase 익명 인증을 사용합니다.</p>
+        <p>운영자가 검색 규칙을 개선하도록 확정한 검색의 조건 유형, 결과 수 구간, 실패 원인 분류와 검색마다 새로 만드는 일회용 번호, 재검색 여부, 상세 열기와 공유 시도, 앱·웹 구분, 화면 크기 구간, 발생 시각 및 버전을 Firebase에 보냅니다.</p>
+        <p>검색 원문, 주소, 금액, 기기 ID, 공유 링크는 통계에 넣지 않습니다. 일회용 번호로 같은 검색의 상세 열기와 공유 시도만 연결합니다. 전송 시 Firebase 익명 인증을 사용합니다.</p>
         <label><input type="checkbox" id="labTerms"> 선택 · 표현 개선에도 참여</label>
-        <p>미리 정한 표현과 일치하면 해당 표현도 전송합니다. 예를 들어 ‘융자’, ‘즐찾’입니다. <details><summary>전체 표현 보기</summary><p id="labWords"></p></details>
+        <p>미리 정한 표현과 일치하면 해당 표현도 전송합니다. 예를 들어 ‘융자’, ‘즐찾’입니다.</p><details><summary>전체 표현 보기</summary><p id="labWords"></p></details>
+        <label><input type="checkbox" id="labWide"> 선택 · 확장 표현 개선 참여</label>
+        <p>기본 표현에 더해 ‘은행융자’, ‘주택융자한도’처럼 부동산 용어 목록 또는 지정 어근 조합에 맞는 한 단어만 전송합니다. 검색당 최대 1개이며 관리자가 승인하면 공개 사전에 표시됩니다. 지역명·단지명과 일치하는 추가 후보는 제외합니다.</p>
+        <details><summary>추가 표현과 조합 기준</summary><p id="wideWords"></p></details>
         <p>통계 화면은 최근 30일을 표시합니다. 자료는 운영자가 삭제할 때까지 보관됩니다. 메뉴에서 철회하면 새 전송을 중단합니다. 이미 전송한 기록은 기기별로 식별할 수 없습니다.</p>
         <div class="lab-actions"><button id="labOff"></button><button class="primary" id="labYes"></button></div>`);
-$('labTerms').checked=choice==='terms';$('labWords').textContent=Object.keys(words).join(' · ');
+$('labTerms').checked=['terms','wide'].includes(choice);
+$('labWide').checked=choice==='wide';
+$('labWide').onchange=()=>{if($('labWide').checked)$('labTerms').checked=true;};
+$('labTerms').onchange=()=>{if(!$('labTerms').checked)$('labWide').checked=false;};
+$('wideWords').textContent='3~14자 어근 2~4개 조합 · '+compound.source.split('(')[1].split(')')[0].replaceAll('|',' · ')+'\n추가 목록 · '+Object.keys(extension).join(' · ');
+$('labWords').textContent=Object.keys(words).join(' · ');
 $('labOff').textContent=allowed()?'참여 철회':'참여 안 함';
 $('labYes').textContent=allowed()?'변경 저장':'동의하고 참여';
 $('labOff').onclick=()=>setChoice('off');
-$('labYes').onclick=()=>setChoice($('labTerms').checked?'terms':'basic');
+$('labYes').onclick=()=>setChoice($('labWide').checked?'wide':$('labTerms').checked?'terms':'basic');
 dlg.querySelector('.lab-msg').textContent=lastStatus;
 }
 function offerOnce(){
@@ -4969,16 +5120,19 @@ pending={text,explicit,at:Date.now()};rendered();
 function rendered(){
 if(!pending||!allowed()||!dataReady)return;
 const {text,explicit}=pending;
-if(text!==lastAppliedSearch||text!==$('searchInput').value.trim().toLowerCase())return;
+if(text!==$('searchInput').value.trim().toLowerCase()){pending=null;return;}
+if(text!==lastAppliedSearch)return;
 const q=smartQuery;
 if(q?.waiting&&baseline?.loading)return;
 pending=null;
-const alias=choice==='terms'?(text.match(/[가-힣]+/g)||[]).find(w=>Object.hasOwn(words,w)):null;
-if(!q&&!explicit&&!alias)return;
-const n=filteredGroups.length;
+const alias=expression(text);
+if(!q&&!explicit&&alias==='-')return;
+record(text,q,filteredGroups.length,alias);
+}
+function record(text,q,n,alias){
 const kind=q?.fav?'fav':q?.firstHome?'first':q?.loan?'loan':q?.change?'change':q?.tests?.some(t=>/평|㎡/.test(t.field))?'area':q?.tests?.length?'price':q?.sort?'order':'other';
-const outcome=q?.waiting?'missing':q?.error?'invalid':!n?'empty':n===1?'one':n<=10?'few':'many';
-const data={kind,outcome,channel:isPWAInstalled()?'app':'web',screen:innerWidth<600?'phone':innerWidth<1024?'tablet':'pc',
+const outcome=(q?.waiting||q?.noComparison)?'missing':q?.error?'invalid':!n?'empty':n===1?'one':n<=10?'few':'many';
+const data={kind,outcome,sid:searchId(),reason:diagnosis(q,text,outcome),channel:isPWAInstalled()?'app':'web',screen:innerWidth<600?'phone':innerWidth<1024?'tablet':'pc',
 retry:!!previous&&previous.text!==text&&Date.now()-previous.at<60000,alias:alias||'-',revision:dict.revision,version:APP_VERSION};
 previous={text,at:Date.now(),data,seen:new Set()};
 enqueue(data,'search');
@@ -5065,7 +5219,7 @@ const dlg=modal('스마트 검색 분석',`
         <div id="labStats"></div>
         <div class="lab-actions"><button id="labCsv" disabled>집계 CSV</button><button id="labClean">30일 이전 정리</button></div>
         <h3>표현 학습 <small id="labRev"></small></h3>
-        <p>참여자가 사용한 후보입니다. 예문과 결과를 확인한 뒤 승인하세요. 승인한 표현은 공개됩니다.</p>
+        <p>실패가 많은 미승인 표현부터 표시합니다. 표준 검색어는 추천값입니다. 예문과 결과를 확인한 뒤 승인하세요. 승인한 표현은 공개됩니다.</p>
         <div id="labChips" class="lab-actions"></div>
         <label>바꿀 표현<input id="labFrom" maxlength="14" placeholder="예) 융자"></label>
         <label>표준 검색어<select id="labTo"></select></label>
@@ -5103,7 +5257,7 @@ const rows=Object.values(raw||{}).filter(x=>x&&Object.hasOwn(kinds,x.kind)&&Obje
 const all=rows.filter(x=>x.action==='search'),ok=all.filter(x=>['one','few','many'].includes(x.outcome)).length;
 const count=(list,k,v)=>list.filter(x=>x[k]===v).length;
 const total=all.length,box=$('labStats');
-box.replaceChildren();report=[['항목','분류','횟수']];
+box.replaceChildren();report=[['항목','분류','값']];
 const summary=document.createElement('div');summary.className='lab-metrics';box.append(summary);
 for(const [label,val] of [['검색',total],['결과 있음',ok],['결과 없음',count(all,'outcome','empty')],['해석 오류',count(all,'outcome','invalid')],['자료 대기·누락',count(all,'outcome','missing')],['재검색',count(all,'retry',true)],['상세 열기',count(rows,'action','detail')],['공유 시도',count(rows,'action','share')]]){
 const d=document.createElement('div'),b=document.createElement('b');b.textContent=val.toLocaleString();d.append(label,b);summary.append(d);report.push(['요약',label,val]);
@@ -5119,24 +5273,23 @@ row.append(name,m,String(n));box.append(row);report.push([title,name,n]);
 for(const [title,k,obj] of [['검색 유형','kind',kinds],['접속 방식','channel',channel],['화면 크기','screen',screen],['결과 구간','outcome',results]]){
 bars(title,Object.entries(obj).map(([code,label])=>[label,count(all,k,code)]));
 }
-const byRev=[...new Set(all.map(v=>v.revision))].filter(Number.isSafeInteger).sort((a,b)=>b-a).slice(0,10);
-if(byRev.length){
-const head=document.createElement('h3');head.textContent='사전별 결과가 있는 검색';box.append(head);
-for(const rev of byRev){
-const list=all.filter(x=>x.revision===rev),hit=list.filter(x=>['one','few','many'].includes(x.outcome)).length;
-const row=document.createElement('p');row.textContent='사전 '+rev+' · '+hit+' / '+list.length+'회 ('+Math.round(hit/list.length*100)+'%)';box.append(row);
-report.push(['사전 '+rev,'결과 있음',hit],['사전 '+rev,'전체',list.length]);
-}
-}
+insights(box,rows,all,report);
 const chips=$('labChips');chips.replaceChildren();
-const options=Object.keys(words).map(w=>{
-const list=all.filter(x=>x.alias===w);
-return [w,list.length,list.filter(x=>['invalid','empty'].includes(x.outcome)).length];
-}).sort((a,b)=>b[2]-a[2]||b[1]-a[1]);
+const grouped=new Map();
+for(const r of all){
+const w=r.alias;
+if(!w||w==='-'||!(Object.hasOwn(vocabulary,w)||w.length>=3&&w.length<=14&&compound.test(w)))continue;
+if(!grouped.has(w))grouped.set(w,[w,0,0]);
+const stat=grouped.get(w);stat[1]++;
+if(['invalid','empty'].includes(r.outcome))stat[2]++;
+}
+const options=Array.from(grouped.values()).sort((a,b)=>b[2]-a[2]||b[1]-a[1]);
 for(const [w,n,miss] of options){
-if(!n)continue;
 report.push(['표현',w,n],['결과 없음·오류',w,miss]);
-if(!snapshot.terms[w])button(chips,w+' · 실패 '+miss+'/'+n,()=>suggest(w,words[w]));
+if(!snapshot.terms[w]&&!targets.includes(w)&&(miss||Object.hasOwn(words,w))&&!['주담대','주택담보대출','담보대출','대출금','관심단지','관심아파트'].includes(w))button(chips,w+' · 실패 '+miss+'/'+n,()=>{
+const to=vocabulary[w]||(/융자|대출|주담|한도|담보/.test(w)?'대출':/면적|평수/.test(w)?'전용':/관심|찜/.test(w)?'즐겨찾기':'매매가');
+suggest(w,to);$('labFrom').scrollIntoView({block:'center'});
+});
 }
 if(!chips.childElementCount)chips.textContent='새 후보가 없습니다. 아래에 직접 입력해 보세요.';
 $('labCsv').disabled=!rows.length;
@@ -5170,6 +5323,7 @@ rollback=!!doc?.canUndo;
 if(snapshot.revision<dict.revision)throw Error();
 if(doc)accept(snapshot);
 metrics(events);drawMap();
+if(snapshot.terms['융자']&&$('labFrom').value==='융자'&&!approved)suggest('은행융자','대출');
 }catch{
 if(here()){snapshot=null;rollback=false;note('조회 실패 · 관리자 권한, ts 인덱스와 사전 버전을 확인하세요.');}
 }finally{setBusy(false);}
@@ -5229,5 +5383,5 @@ finally{setBusy(false);}
 $('labLogout').onclick=lock;$('labRange').onchange=load;$('labLoad').onclick=load;
 suggest('융자','대출');void load();
 }
-return {start,normalize,menu,lock,commit,rendered,interact};
+return {start,normalize,menu,lock,commit,rejected,rendered,interact};
 })();
