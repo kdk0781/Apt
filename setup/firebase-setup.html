@@ -1,0 +1,123 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>아파트 시세표 · 검색 개선 설정</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.65 system-ui,sans-serif;background:#0f172a;color:#e6edf6;margin:0;word-break:keep-all}main{max-width:720px;margin:auto;padding:30px 18px}section{padding:20px;background:#1e293b;border-radius:18px;border:1px solid #334155;margin-bottom:16px}small{color:#7dd3fc}h1{margin:5px 0 12px;font-size:25px}p{color:#cbd5e1}label{font-weight:700}input,textarea{display:block;background:#111b2d;color:#f8fafc;border:1px solid #475569;border-radius:10px;width:100%;padding:12px;margin:6px 0 16px}input{font-size:16px}button{min-height:44px;margin:4px;padding:8px 14px;font-weight:800;font-size:14px;border:0;border-radius:10px;background:#ffcf19;color:#162033;cursor:pointer}strong{color:#ffdd70}textarea{height:240px}#error{color:#ffb4b4}
+</style>
+<main><small>아파트 시세표　/　v14.35</small><h1>검색 개선 설정 도우미</h1>
+<p>이 파일은 PC에서 열어 사용하세요. 입력값은 외부로 전송하거나 저장하지 않습니다. 운영자 비밀번호, 기기 ID, 서비스 계정 키는 입력하지 마세요.</p>
+<section><label>1　Firebase 관리자 사용자 UID<input id="uid" autocomplete="off" placeholder="Authentication → Users에서 복사"></label>
+<label>2　Firebase 웹 앱의 apiKey<input id="api" autocomplete="off" placeholder="프로젝트 설정 → 일반 → 내 앱 → SDK 구성"></label>
+<p>두 값은 모두 counting-526f5 프로젝트에서 복사하세요.</p>
+<button id="build">설정 만들기</button><p role="alert" id="error"></p></section>
+<section id="result" hidden>
+<strong>3　Realtime Database 규칙 검토</strong>
+<p>기존 규칙을 먼저 백업하세요. 아래 예시는 apt-map과 aptSearch35만 포함합니다. 다른 앱이나 데이터 경로도 사용한다면 기존 규칙과 병합해야 합니다. 상위 경로에 공개 읽기·쓰기가 있으면 통계가 보호되지 않습니다.</p>
+<textarea id="rules" aria-label="Firebase 규칙" readonly></textarea>
+<button id="copy">규칙 복사</button><button id="file">규칙 파일 저장</button>
+<p>Firebase 콘솔의 Realtime Database → Rules에 적용하고 게시한 뒤 아래 설정을 저장하세요.</p>
+<strong>4　GitHub에 올릴 설정</strong>
+<p>다운로드한 search-config.json으로 ZIP의 data/search-config.json을 교체하세요. 기존 사전과 시세 파일은 보존하세요.</p>
+<button id="save">search-config.json 저장</button><button id="disable">수집 중지용 설정 저장</button>
+</section></main>
+<script>
+const pick=id=>document.getElementById(id),rules={
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "apt-map": {
+      "$counter": {
+        ".read": "$counter.matches(/^(d|dp|s)-[0-9]{8}$/)",
+        ".write": "$counter.matches(/^(d|dp|s)-[0-9]{8}$/) && newData.isNumber() && newData.val() >= 0 && ((!data.exists() && newData.val() === 1) || newData.val() === data.val()+1 || newData.val() === data.val()-1)"
+      }
+    },
+    "aptSearch35": {
+      "events": {
+        ".read": "auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password'",
+        ".indexOn": [
+          "ts"
+        ],
+        "$id": {
+          ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && !data.exists() && newData.exists() && $id.matches(/^[-a-zA-Z0-9_]{20}$/)) || (auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password' && !newData.exists())",
+          ".validate": "newData.hasChildren(['action', 'kind', 'outcome', 'screen', 'channel', 'alias', 'ts', 'retry', 'revision', 'version'])",
+          "action": {
+            ".validate": "newData.isString() && newData.val().matches(/^(search|detail|share)$/)"
+          },
+          "kind": {
+            ".validate": "newData.isString() && newData.val().matches(/^(loan|first|price|area|change|fav|order|other)$/)"
+          },
+          "outcome": {
+            ".validate": "newData.isString() && newData.val().matches(/^(empty|invalid|missing|one|few|many)$/)"
+          },
+          "screen": {
+            ".validate": "newData.isString() && newData.val().matches(/^(phone|tablet|pc)$/)"
+          },
+          "channel": {
+            ".validate": "newData.isString() && newData.val().matches(/^(web|app)$/)"
+          },
+          "alias": {
+            ".validate": "newData.isString() && newData.val().matches(/^(-|융자|주택대출|담보융자|첫집|첫구매|생첫|즐찾|찜목록|관심목록|오름|떡상|오른단지|내림|떡락|실면적|실평수|분양면적|집값|매맷값|전주비|저가순|고가순)$/)"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          },
+          "retry": {
+            ".validate": "newData.isBoolean()"
+          },
+          "revision": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+          },
+          "version": {
+            ".validate": "newData.isString() && newData.val().matches(/^v[0-9]{1,3}[.][0-9]{1,4}$/)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "published": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === 'ADMIN_UID_HERE' && auth.token.firebase.sign_in_provider === 'password' && newData.exists()",
+        ".validate": "newData.hasChildren(['revision'])",
+        "revision": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000 && (!data.exists() || newData.val() > data.val())"
+        },
+        "canUndo": {
+          ".validate": "newData.isBoolean()"
+        },
+        "terms": {
+          ".validate": "newData.hasChildren()",
+          "$word": {
+            ".validate": "$word.matches(/^[가-힣]{2,14}$/) && newData.isString() && newData.val().matches(/^(대출|생애최초|즐겨찾기|상승|하락|전용|공급|매매가|지난주 대비|낮은 순|높은 순)$/)"
+          }
+        },
+        "previous": {
+          ".validate": "newData.hasChildren()",
+          "$word": {
+            ".validate": "$word.matches(/^[가-힣]{2,14}$/) && newData.isString() && newData.val().matches(/^(대출|생애최초|즐겨찾기|상승|하락|전용|공급|매매가|지난주 대비|낮은 순|높은 순)$/)"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+};
+let key='';
+for(const id of ['uid','api'])pick(id).oninput=()=>{pick('result').hidden=true;};
+pick('build').onclick=()=>{
+ const uid=pick('uid').value.trim();key=pick('api').value.trim();
+ if(!/^[a-zA-Z0-9_-]{10,128}$/.test(uid)||uid==='ADMIN_UID_HERE'||!/^AIza[\w-]{30,50}$/.test(key)){
+ pick('error').textContent='관리자 UID와 웹 API 키 형식을 확인하세요.';return;}
+ pick('error').textContent='';pick('rules').value=JSON.stringify(rules,null,2).replaceAll('ADMIN_UID_HERE',uid);
+ pick('result').hidden=false;pick('result').scrollIntoView();
+};
+function save(name,value){
+ const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([value],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+pick('copy').onclick=async()=>{pick('rules').select();try{await navigator.clipboard.writeText(pick('rules').value);pick('copy').textContent='복사 완료';}catch{pick('copy').textContent='선택한 규칙을 직접 복사하세요';}};
+pick('file').onclick=()=>save('database.rules.json',pick('rules').value);
+pick('save').onclick=()=>save('search-config.json',JSON.stringify({enabled:true,apiKey:key},null,2));
+pick('disable').onclick=()=>save('search-config.json',JSON.stringify({enabled:false,apiKey:''}));
+</script></html>

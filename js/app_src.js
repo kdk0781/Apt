@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.34
+/* 아파트 시세표 v14.35
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.34';
+const APP_VERSION = 'v14.35';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -1111,6 +1111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
         aptMotion.accordion(item,!wasActive);
+        if(!wasActive)searchLab.interact("detail");
         if (!wasActive) {
             setTimeout(() => {
                 if(held!==null||awaitClick||!item.isConnected||!item.classList.contains('active'))return;
@@ -1126,6 +1127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* 검색 */
     bindSmartSearch();
+    void searchLab.start();
     document.getElementById('compareMode').onchange=e=>selectBasis(e.target.value);
     document.getElementById('weekRetry').onclick=()=>{ensureWeekly();if(smartQuery?.waiting||['diff_up','diff_down'].includes(activeSort))applyFilters(true);};
     const _si = document.getElementById('searchInput');
@@ -1198,6 +1200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     /* 최근 검색어 저장 시점: Enter 확정 또는 포커스 아웃 */
     const _saveSearchTerm = () => {
+        searchLab.commit();
         const v = _si.value.trim();
         if (v.length >= 2) saveRecentSearch(v); /* 2글자 이상일 때만 저장 */
     };
@@ -2466,6 +2469,10 @@ function buildRegionChips(regions) {
 ════════════════════════════════════════════ */
 // Local Korean query grammar. Monetary values stay in CSV units (만원).
 function parseSmartQuery(input){
+    if(typeof searchLab!=='undefined')input=searchLab.normalize(input);
+    return parseBaseQuery(input);
+}
+function parseBaseQuery(input){
     if(!input||input.length>256)return null;
     let s=input.toLowerCase().normalize('NFC').replace(/(\d),(?=\d{3})/g,'$1')
         .replace(/(\d+)\s*억\s*(\d{4})(?=\s*(?:이상|이하|초과|미만|원))/g,'$1억 $2만')
@@ -2810,7 +2817,7 @@ function bindSmartSearch(){
         const q=parseSmartQuery(value);
         if(q?.error){draft.focus();return;}
         clearTimeout(searchDebounceTimer);
-        input.value=value;dialog.close();applyFilters(false,true);
+        input.value=value;dialog.close();applyFilters(false,true);searchLab.commit(true);
         if(value)saveRecentSearch(value);
         renderRecentSearchUI();aptMotion.enter(document.getElementById('listBody'));
     }
@@ -2922,6 +2929,7 @@ function applyFilters(keepScroll=false,submitted=false) {
     smartStatus();
     requestAnimationFrame(syncScrollPadding);
     renderInitial(keepScroll);
+    searchLab.rendered();
 }
 
 /* ════════════════════════════════════════════
@@ -3693,7 +3701,7 @@ function renderRecentSearchUI(){
     if(!visible){container.replaceChildren();return;}
     drawSearchChips(container,text=>{
         clearTimeout(searchDebounceTimer);
-        inp.value=text;saveRecentSearch(text);applyFilters(false,true);
+        inp.value=text;saveRecentSearch(text);applyFilters(false,true);searchLab.commit();
         aptMotion.enter(document.getElementById('listBody'));
     });
 }
@@ -4331,6 +4339,7 @@ function showAdminBadge() {
 
 }
 function hideAdminBadge(){
+    searchLab.lock();
     document.querySelector('.sheet-admin').replaceChildren();
     showSharedScope();
 }
@@ -5354,6 +5363,7 @@ async function setupAppLayout(){
         $('#sheetTitle').textContent=isAdmin()?'♛ 관리자 모드':'아파트 시세표';
         $('#shareBtnOpen .share-btn-text').textContent=isAdmin()||window._isDeputy?'공유 링크 발급':window._isShareRecipient?'받은 링크 공유':'공유하기';
         menu.setAttribute('aria-expanded','true');
+        searchLab.menu();
         sheet.showModal();
         sheet.querySelector('.dismiss').focus({preventScroll:true});
         sheet.scrollTop=0;
@@ -5474,10 +5484,11 @@ async function openPriceShare(){
             tip.textContent='링크를 받은 사람은 누구나 검색어와 해당 시세를 볼 수 있어요. 긴 문자는 일부 기기에서 잘릴 수 있어요.';
         }
         select.onchange=setSms;setSms();
-        el('a').onclick=e=>{if(!valid())e.preventDefault();};
-        el('.result-actions button').onclick=()=>{if(valid())copyResult(current(),tip);};
+        el('a').onclick=e=>{if(!valid())e.preventDefault();else searchLab.interact('share');};
+        el('.result-actions button').onclick=()=>{if(valid()){searchLab.interact('share');copyResult(current(),tip);}};
         el('.layout-go').onclick=async()=>{
             if(!valid())return;
+            searchLab.interact('share');
             try{if(navigator.share){await navigator.share({title:title(),text:title(),url:current()});return;}}
             catch(e){if(e.name==='AbortError')return;}
             await copyResult(current(),tip);
@@ -5558,3 +5569,413 @@ async function showPriceView(){
         });
     }catch{message('링크가 잘렸거나 올바르지 않아요. 전체 링크를 다시 받아 주세요.');}
 }
+
+// v14.35. IDs and vocabulary only. Search text never enters the network payload.
+const searchLab=(()=>{
+    const $=id=>document.getElementById(id);
+    const pref='apt:improve:1:'+appDir,cache='apt:dict:1:'+appDir;
+    const targets=['대출','생애최초','즐겨찾기','상승','하락','전용','공급','매매가','지난주 대비','낮은 순','높은 순'];
+    const words={융자:'대출',주택대출:'대출',담보융자:'대출',첫집:'생애최초',첫구매:'생애최초',생첫:'생애최초',즐찾:'즐겨찾기',찜목록:'즐겨찾기',관심목록:'즐겨찾기',오름:'상승',떡상:'상승',오른단지:'상승',내림:'하락',떡락:'하락',실면적:'전용',실평수:'전용',분양면적:'공급',집값:'매매가',매맷값:'매매가',전주비:'지난주 대비',저가순:'낮은 순',고가순:'높은 순'};
+    const kinds={loan:'대출',first:'생애최초',price:'가격',area:'면적',change:'등락',fav:'즐겨찾기',order:'정렬',other:'기타'};
+    const results={empty:'결과 없음',invalid:'해석 오류',missing:'비교 자료 없음',one:'1개',few:'2~10개',many:'11개 이상'};
+    const channel={web:'웹',app:'설치 앱'},screen={phone:'모바일',tablet:'태블릿',pc:'PC'};
+    let key='',configReady=false,choice='',dict={revision:0,terms:{}},lastSync=0;
+    let visitor=null,admin=null,timeout=0,pending=null,previous=null,consentEpoch=0,offer=false,sequence=0;
+    let sending=false,queue=[],failed=false,lastStatus='',sheet=null;
+    const root=FIREBASE_URL+'/aptSearch35/';
+    function read(k){try{return localStorage.getItem(k)||'';}catch{return '';}}
+    const allowed=()=>!!key&&accessValid()&&canSmartSearch()&&['basic','terms'].includes(choice)&&read(pref)===choice;
+    const eligible=()=>!!key&&accessValid()&&isAdmin()&&admin&&admin.until>Date.now();
+    function checkDoc(doc){
+        if(!doc||!Number.isSafeInteger(doc.revision)||doc.revision<0)throw Error('사전 버전 오류');
+        function checked(obj={}){
+            if(!obj||Array.isArray(obj)||typeof obj!=='object'||Object.keys(obj).length>120)throw Error('사전 형식 오류');
+            for(const [word,to] of Object.entries(obj)){
+                if(!/^[가-힣]{2,14}$/.test(word)||!targets.includes(to)||targets.includes(word)||/^(관리자|관리자해제|비밀번호변경|투데이|알림구독)$/.test(word))throw Error('허용되지 않는 표현입니다.');
+            }
+            return obj;
+        }
+        return {revision:doc.revision,terms:checked(doc.terms),previous:checked(doc.previous)};
+    }
+    // One pass, whole Korean tokens only. No patterns, code or numeric substitutions from the server.
+    function normalize(text,terms=dict.terms){
+        if(typeof text!=='string'||text.length>256)return text;
+        return text.replace(/[가-힣]+/g,w=>Object.hasOwn(terms,w)?terms[w]:w);
+    }
+    async function request(url,opts={}){
+        const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+        try{
+            return await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',...opts,signal:ctrl.signal});
+        }finally{clearTimeout(timer);}
+    }
+    async function json(url,opts){
+        const r=await request(url,opts);
+        if(!r.ok)throw Error('연결 또는 접근 권한을 확인하세요.');
+        return r.json();
+    }
+    function accept(doc,force=false){
+        const next=checkDoc(doc);
+        if(!force&&next.revision<=dict.revision)return;
+        dict=next;
+        try{localStorage.setItem(cache,JSON.stringify({revision:next.revision,terms:next.terms}));}catch{}
+    }
+    async function sync(){
+        if(!accessValid()||Date.now()-lastSync<60000)return;
+        lastSync=Date.now();
+        const sources=['data/search-dictionary.json'];
+        if(key)sources.push(root+'published.json');
+        await Promise.all(sources.map(async url=>{try{accept(await json(url));}catch{}}));
+    }
+    function menu(){
+        $('learnPrefs').hidden=!key||!canSmartSearch();
+        $('learnPrefs').querySelector('b').textContent=allowed()?(failed?'전송 확인 필요':'참여 중'):'꺼짐';
+        $('learnAdmin').hidden=!isAdmin();
+    }
+    function close(){if(sheet){sheet.close();sheet.remove();sheet=null;}}
+    function modal(title,markup){
+        close();
+        const dlg=document.createElement('dialog');
+        dlg.className='mobile-ui lab35';dlg.setAttribute('aria-label',title);
+        dlg.innerHTML='<section><div class="mobile-line"><h2></h2><button type="button" class="dismiss" aria-label="닫기">×</button></div>'+markup+'<p role="status" class="lab-msg"></p></section>';
+        dlg.querySelector('h2').textContent=title;dlg.querySelector('.dismiss').onclick=close;
+        dlg.addEventListener('close',()=>{dlg.remove();if(sheet===dlg)sheet=null;});
+        document.body.append(dlg);sheet=dlg;dlg.showModal();return dlg;
+    }
+    function setChoice(value){
+        consentEpoch++;queue=[];visitor=null;pending=previous=null;choice=value;failed=false;lastStatus='';
+        try{localStorage.setItem(pref,value);}catch{choice='off';showToast('저장할 수 없어 참여가 꺼졌어요.');}
+        menu();close();
+    }
+    function preferences(){
+        if(!key||!canSmartSearch()||!accessValid())return;
+        const dlg=modal('검색 개선 참여',`
+        <p>선택 사항입니다. 참여하지 않아도 모든 검색 기능을 이용할 수 있습니다.</p>
+        <h3>어떤 검색이 잘 안 되나요?</h3>
+        <p>운영자가 검색 규칙을 개선하도록 확정한 검색의 조건 유형, 결과 수 구간, 재검색 여부, 상세 열기와 공유 시도, 앱·웹 구분, 화면 크기 구간, 발생 시각 및 버전을 Firebase에 보냅니다.</p>
+        <p>검색 원문, 주소, 금액, 기기 ID, 공유 링크는 통계에 넣지 않습니다. 전송 시 Firebase 익명 인증을 사용합니다.</p>
+        <label><input type="checkbox" id="labTerms"> 선택 · 표현 개선에도 참여</label>
+        <p>미리 정한 표현과 일치하면 해당 표현도 전송합니다. 예를 들어 ‘융자’, ‘즐찾’입니다. <details><summary>전체 표현 보기</summary><p id="labWords"></p></details>
+        <p>통계 화면은 최근 30일을 표시합니다. 자료는 운영자가 삭제할 때까지 보관됩니다. 메뉴에서 철회하면 새 전송을 중단합니다. 이미 전송한 기록은 기기별로 식별할 수 없습니다.</p>
+        <div class="lab-actions"><button id="labOff"></button><button class="primary" id="labYes"></button></div>`);
+        $('labTerms').checked=choice==='terms';$('labWords').textContent=Object.keys(words).join(' · ');
+        $('labOff').textContent=allowed()?'참여 철회':'참여 안 함';
+        $('labYes').textContent=allowed()?'변경 저장':'동의하고 참여';
+        $('labOff').onclick=()=>setChoice('off');
+        $('labYes').onclick=()=>setChoice($('labTerms').checked?'terms':'basic');
+        dlg.querySelector('.lab-msg').textContent=lastStatus;
+    }
+    function offerOnce(){
+        if(choice||offer||!key||!canSmartSearch()||!accessValid())return;
+        offer=true;
+        setTimeout(()=>{if(!choice&&!document.hidden&&$('smartHelp').open&&!sheet)preferences();},220);
+    }
+    async function auth(account){
+        const op=account?'signInWithPassword':'signUp';
+        const data=await json('https://identitytoolkit.googleapis.com/v1/accounts:'+op+'?key='+encodeURIComponent(key),
+            {referrerPolicy:"origin",method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...account,returnSecureToken:true})});
+        if(!data.idToken)throw Error('인증 실패');
+        return {token:data.idToken,until:Date.now()+(account?900000:3300000)};
+    }
+    function url(path,session,query=''){
+        return root+path+'.json?auth='+encodeURIComponent(session.token)+query;
+    }
+    async function flush(){
+        if(sending||!allowed())return;
+        sending=true;const epoch=consentEpoch;
+        try{
+            if(!visitor||visitor.until<Date.now()){
+                const session=await auth(null);
+                if(epoch!==consentEpoch||!allowed())return;
+                // Fail closed if a broad parent rule lets regular clients read analytics.
+                const test=await request(url('events/probe',session));
+                if(test.status!==401&&test.status!==403)throw Error();
+                if(epoch!==consentEpoch||!allowed())return;
+                visitor=session;
+            }
+            while(epoch===consentEpoch&&allowed()&&queue.length){
+                const event=queue.shift();
+                const res=await request(url('events',visitor,'&print=silent'),{method:'POST',body:JSON.stringify(event)});
+                if(!res.ok)throw Error();
+                if(epoch===consentEpoch){failed=false;lastStatus='최근 통계 전송 완료';}
+            }
+        }catch{
+            if(epoch===consentEpoch){queue=[];failed=true;lastStatus='통계 전송 실패 · 검색은 계속 이용할 수 있습니다.';}
+        }finally{sending=false;if(queue.length&&allowed())void flush();}
+    }
+    function enqueue(data,action){
+        if(!allowed()||queue.length>=12)return;
+        queue.push({...data,action,ts:{'.sv':'timestamp'}});void flush();
+    }
+    function commit(explicit=false){
+        if(!allowed())return;
+        const text=$('searchInput').value.trim().toLowerCase();
+        if(!text||text.length>256||/관리자|비밀번호|투데이|알림|https?:|@|#sr=|#fav=/.test(text))return;
+        if(previous?.text===text&&Date.now()-previous.at<1500)return;
+        pending={text,explicit,at:Date.now()};rendered();
+    }
+    function rendered(){
+        if(!pending||!allowed()||!dataReady)return;
+        const {text,explicit}=pending;
+        if(text!==lastAppliedSearch||text!==$('searchInput').value.trim().toLowerCase())return;
+        const q=smartQuery;
+        if(q?.waiting&&baseline?.loading)return;
+        pending=null;
+        const alias=choice==='terms'?(text.match(/[가-힣]+/g)||[]).find(w=>Object.hasOwn(words,w)):null;
+        if(!q&&!explicit&&!alias)return;
+        const n=filteredGroups.length;
+        const kind=q?.fav?'fav':q?.firstHome?'first':q?.loan?'loan':q?.change?'change':q?.tests?.some(t=>/평|㎡/.test(t.field))?'area':q?.tests?.length?'price':q?.sort?'order':'other';
+        const outcome=q?.waiting?'missing':q?.error?'invalid':!n?'empty':n===1?'one':n<=10?'few':'many';
+        const data={kind,outcome,channel:isPWAInstalled()?'app':'web',screen:innerWidth<600?'phone':innerWidth<1024?'tablet':'pc',
+            retry:!!previous&&previous.text!==text&&Date.now()-previous.at<60000,alias:alias||'-',revision:dict.revision,version:APP_VERSION};
+        previous={text,at:Date.now(),data,seen:new Set()};
+        enqueue(data,'search');
+    }
+    function interact(action){
+        if(!allowed())return;
+        if(!previous||previous.text!==lastAppliedSearch)commit();
+        if(!previous||previous.text!==lastAppliedSearch||previous.seen.has(action)||Date.now()-previous.at>600000)return;
+        previous.seen.add(action);enqueue(previous.data,action);
+    }
+    function lock(){
+        admin=null;clearTimeout(timeout);sequence++;
+        if(sheet?.dataset.private)close();
+        if($('learnAdmin'))$('learnAdmin').hidden=true;
+    }
+    async function start(){
+        choice=read(pref);
+        try{accept(JSON.parse(read(cache)));}catch{}
+        $('learnPrefs').onclick=()=>{$('appLayoutDialog').close();preferences();};
+        $('learnAdmin').onclick=()=>{$('appLayoutDialog').close();void openAdmin();};
+        $('smartGuide').addEventListener('click',offerOnce);
+        $('smartStatus').addEventListener('click',offerOnce);
+        window.addEventListener('storage',e=>{
+            if(e.key===pref||!e.key){choice=read(pref);consentEpoch++;pending=previous=visitor=null;queue=[];menu();}
+        });
+        try{
+            const config=await json('data/search-config.json');
+            if(config.enabled===true&&/^AIza[\w-]{30,50}$/.test(config.apiKey))key=config.apiKey;
+        }catch{}
+        configReady=true;menu();void sync();
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)void sync();});
+        setInterval(()=>{if(!document.hidden)void sync();},300000);
+    }
+    function download(name,text,type){
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;
+        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }
+    function verified(who){return who===admin&&eligible()&&sheet?.dataset.private==='1';}
+    async function openAdmin(){
+        if(!await checkAdmin())return;
+        if(!key){modal('스마트 검색 분석','<p>Firebase 설정이 필요합니다. ZIP의 setup 폴더에서 설정 도우미를 열어 주세요.</p>');return;}
+        if(eligible())return dashboard();
+        const dlg=modal('분석 관리자 인증',`
+            <p>등록된 Firebase 관리자 계정으로 로그인하세요. 인증은 이 화면에서 최대 15분간 유지됩니다.</p>
+            <label>이메일<input id="labEmail" type="email" autocomplete="off"></label>
+            <label>비밀번호<input id="labPassword" type="password" autocomplete="off"></label>
+            <button id="labLogin" class="primary">인증하고 열기</button>`);
+        dlg.dataset.private='1';
+        const btn=$('labLogin');
+        $('labPassword').onkeydown=e=>{if(e.key==='Enter')btn.click();};
+        btn.onclick=async()=>{
+            const task=++sequence;
+            btn.disabled=true;
+            const status=dlg.querySelector('.lab-msg');
+            status.textContent='접근 권한을 확인하고 있어요.';
+            try{
+                const account={email:$('labEmail').value.trim(),password:$('labPassword').value};
+                $('labPassword').value='';
+                const session=await auth(account);
+                // Fail closed when the parent database has an unrestricted read grant.
+                const probe=await request(root+'events/probe.json');
+                if(![401,403].includes(probe.status))throw Error();
+                await json(url('events/probe',session));
+                if(sheet!==dlg||task!==sequence||!await checkAdmin()||sheet!==dlg||task!==sequence)return;
+                admin=session;
+                clearTimeout(timeout);timeout=setTimeout(lock,900000);
+                dashboard();
+            }catch{status.textContent='로그인 실패 · 이메일, 비밀번호, 관리자 UID와 데이터베이스 규칙을 확인하세요.';}
+            finally{btn.disabled=false;}
+        };
+    }
+    const day=86400000;
+    function dayStart(n){
+        const offset=9*3600000;
+        return Math.floor((Date.now()+offset)/day)*day-offset-(n-1)*day;
+    }
+    function dashboard(){
+        if(!eligible())return;
+        const who=admin;
+        const dlg=modal('스마트 검색 분석',`
+        <div class="lab-actions"><select id="labRange" aria-label="집계 기간"><option value="1">오늘</option><option value="7" selected>최근 7일</option><option value="30">최근 30일</option></select>
+        <button id="labLoad">새로고침</button><button id="labLogout">로그아웃</button></div>
+        <p id="labStatus" role="status"></p>
+        <div id="labStats"></div>
+        <div class="lab-actions"><button id="labCsv" disabled>집계 CSV</button><button id="labClean">30일 이전 정리</button></div>
+        <h3>표현 학습 <small id="labRev"></small></h3>
+        <p>참여자가 사용한 후보입니다. 예문과 결과를 확인한 뒤 승인하세요. 승인한 표현은 공개됩니다.</p>
+        <div id="labChips" class="lab-actions"></div>
+        <label>바꿀 표현<input id="labFrom" maxlength="14" placeholder="예) 융자"></label>
+        <label>표준 검색어<select id="labTo"></select></label>
+        <label>테스트 검색어<input id="labExample" maxlength="160" placeholder="예) 서울 장안동 융자 4억"></label>
+        <div class="lab-actions"><button id="labCheck">결과 비교</button><button class="primary" id="labPublish" disabled>승인 후 적용</button></div>
+        <p id="labPreview" role="status"></p>
+        <h3>승인 사전</h3><div id="labMap"></div>
+        <div class="lab-actions"><button id="labUndo" disabled>직전 사전 복원</button><button id="labJson">GitHub용 사전 저장</button></div>
+        <p>새 사전은 다른 기기의 다음 실행이나 동기화 후 새 검색부터 적용됩니다. 복원과 삭제도 공개 사전에 반영됩니다.</p>`);
+        dlg.dataset.private='1';
+        const status=$('labStatus'),preview=$('labPreview'),controls=['labLoad','labRange','labClean','labUndo','labCheck','labJson'];
+        let report=[],tag='',snapshot=null,rollback=false,approved=null,busy=false;
+        const here=()=>verified(who)&&sheet===dlg;
+        const note=t=>{status.textContent=t;};
+        const setBusy=flag=>{
+            busy=flag;
+            if(!here())return;
+            for(const id of controls)$(id).disabled=flag||(!snapshot&&id!=='labLoad');
+            $('labUndo').disabled=flag||!rollback;
+            $('labPublish').disabled=flag||!approved;
+        };
+        for(const v of targets)$('labTo').add(new Option(v,v));
+        function reset(){approved=null;preview.textContent='';$('labPublish').disabled=true;}
+        for(const id of ['labFrom','labTo','labExample'])$(id).oninput=reset;
+        function suggest(w,to){
+            reset();$('labFrom').value=w;$('labTo').value=to;
+            const extra={'대출':' 4억','생애최초':' 대출 6억','전용':' 84㎡','공급':' 30평대','매매가':' 10억 이하','지난주 대비':' 500만원 이상 상승'};
+            $('labExample').value='서울 장안동 '+w+(extra[to]||'');
+        }
+        function button(parent,title,fn){
+            const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;parent.append(b);
+        }
+        function metrics(raw){
+            const rows=Object.values(raw||{}).filter(x=>x&&Object.hasOwn(kinds,x.kind)&&Object.hasOwn(results,x.outcome)&&Object.hasOwn(channel,x.channel)&&Object.hasOwn(screen,x.screen));
+            const all=rows.filter(x=>x.action==='search'),ok=all.filter(x=>['one','few','many'].includes(x.outcome)).length;
+            const count=(list,k,v)=>list.filter(x=>x[k]===v).length;
+            const total=all.length,box=$('labStats');
+            box.replaceChildren();report=[['항목','분류','횟수']];
+            const summary=document.createElement('div');summary.className='lab-metrics';box.append(summary);
+            for(const [label,val] of [['검색',total],['결과 있음',ok],['결과 없음',count(all,'outcome','empty')],['해석 오류',count(all,'outcome','invalid')],['자료 대기·누락',count(all,'outcome','missing')],['재검색',count(all,'retry',true)],['상세 열기',count(rows,'action','detail')],['공유 시도',count(rows,'action','share')]]){
+                const d=document.createElement('div'),b=document.createElement('b');b.textContent=val.toLocaleString();d.append(label,b);summary.append(d);report.push(['요약',label,val]);
+            }
+            function bars(title,items){
+                const head=document.createElement('h3');head.textContent=title;box.append(head);
+                for(const [name,n] of items.sort((a,b)=>b[1]-a[1])){
+                    const row=document.createElement('div');row.className='lab-bar';
+                    const m=document.createElement('progress');m.max=Math.max(1,total);m.value=n;
+                    row.append(name,m,String(n));box.append(row);report.push([title,name,n]);
+                }
+            }
+            for(const [title,k,obj] of [['검색 유형','kind',kinds],['접속 방식','channel',channel],['화면 크기','screen',screen],['결과 구간','outcome',results]]){
+                bars(title,Object.entries(obj).map(([code,label])=>[label,count(all,k,code)]));
+            }
+            const byRev=[...new Set(all.map(v=>v.revision))].filter(Number.isSafeInteger).sort((a,b)=>b-a).slice(0,10);
+            if(byRev.length){
+                const head=document.createElement('h3');head.textContent='사전별 결과가 있는 검색';box.append(head);
+                for(const rev of byRev){
+                    const list=all.filter(x=>x.revision===rev),hit=list.filter(x=>['one','few','many'].includes(x.outcome)).length;
+                    const row=document.createElement('p');row.textContent='사전 '+rev+' · '+hit+' / '+list.length+'회 ('+Math.round(hit/list.length*100)+'%)';box.append(row);
+                    report.push(['사전 '+rev,'결과 있음',hit],['사전 '+rev,'전체',list.length]);
+                }
+            }
+            const chips=$('labChips');chips.replaceChildren();
+            const options=Object.keys(words).map(w=>{
+                const list=all.filter(x=>x.alias===w);
+                return [w,list.length,list.filter(x=>['invalid','empty'].includes(x.outcome)).length];
+            }).sort((a,b)=>b[2]-a[2]||b[1]-a[1]);
+            for(const [w,n,miss] of options){
+                if(!n)continue;
+                report.push(['표현',w,n],['결과 없음·오류',w,miss]);
+                if(!snapshot.terms[w])button(chips,w+' · 실패 '+miss+'/'+n,()=>suggest(w,words[w]));
+            }
+            if(!chips.childElementCount)chips.textContent='새 후보가 없습니다. 아래에 직접 입력해 보세요.';
+            $('labCsv').disabled=!rows.length;
+            note('한국 시간 기준 · '+rows.length+'건'+(rows.length>=5000?' · 최근 5,000건만 집계':'')+' · 재검색은 60초 안에 변경한 검색입니다. 상세·공유는 검색당 한 번만 셉니다.');
+        }
+        function drawMap(){
+            const box=$('labMap');box.replaceChildren();
+            $('labRev').textContent='v'+snapshot.revision;
+            for(const [w,to] of Object.entries(snapshot.terms)){
+                const row=document.createElement('div');row.className='lab-actions';
+                row.append(w+' → '+to);button(row,'삭제',()=>{
+                    const next={...snapshot.terms};delete next[w];void publish(next,w+' 표현을 삭제할까요?');
+                });box.append(row);
+            }
+            if(!box.childElementCount)box.textContent='승인된 표현이 없습니다.';
+        }
+        async function load(){
+            if(!here()||busy)return;
+            reset();setBusy(true);note('통계를 확인하고 있어요.');$('labCsv').disabled=true;
+            try{
+                if(!await checkAdmin()||!here())return;
+                const n=Number($('labRange').value);
+                const events=await json(url('events',who,'&orderBy=%22ts%22&startAt='+dayStart(n)+'&limitToLast=5000'));
+                const res=await request(root+'published.json',{headers:{'X-Firebase-ETag':'true'}});
+                if(!res.ok||!res.headers.get('ETag'))throw Error();
+                const doc=await res.json();
+                if(!here())return;
+                tag=res.headers.get('ETag');
+                snapshot=doc?checkDoc(doc):dict;
+                rollback=!!doc?.canUndo;
+                if(snapshot.revision<dict.revision)throw Error();
+                if(doc)accept(snapshot);
+                metrics(events);drawMap();
+            }catch{
+                if(here()){snapshot=null;rollback=false;note('조회 실패 · 관리자 권한, ts 인덱스와 사전 버전을 확인하세요.');}
+            }finally{setBusy(false);}
+        }
+        async function publish(terms,text){
+            if(!here()||busy||!snapshot||!confirm(text))return;
+            setBusy(true);
+            try{
+                if(!await checkAdmin()||!here())return;
+                const doc={...checkDoc({revision:snapshot.revision+1,terms,previous:snapshot.terms}),canUndo:true};
+                const res=await request(url('published',who),{method:'PUT',headers:{'If-Match':tag},body:JSON.stringify(doc)});
+                if(!here())return;
+                if(res.status===412){preview.textContent='다른 관리자가 먼저 변경했습니다. 새로고침 후 다시 검토하세요.';reset();note('사전 충돌 · 새로고침이 필요합니다.');return;}
+                if(!res.ok)throw Error();
+                accept(doc,true);reset();setBusy(false);await load();
+                preview.textContent='사전 v'+doc.revision+' 적용 완료 · 다음 검색부터 사용됩니다.';
+            }catch{preview.textContent='적용 실패 · 권한과 연결을 확인하고 새로고침하세요.';}
+            finally{setBusy(false);}
+        }
+        $('labCheck').onclick=()=>{
+            if(!here()||busy||!snapshot)return;
+            reset();
+            const from=$('labFrom').value.trim(),to=$('labTo').value,example=$('labExample').value.trim();
+            try{
+                const terms={...snapshot.terms,[from]:to};checkDoc({revision:1,terms});
+                if(snapshot.terms[from]===to||!example||example.length>160||!example.match(/[가-힣]+/g)?.includes(from))throw Error();
+                const next=normalize(example,terms),before=normalize(example,snapshot.terms);
+                if(next===before||!dataReady||allGroups.some(g=>[g.시도,g.시군구,g.동,g.아파트].includes(from)))throw Error();
+                function inspect(t){
+                    const q=parseBaseQuery(t);
+                    const groups=q?smartResults(allGroups,q):allGroups.filter(g=>t.split(/\s+/).every(k=>matchesKeyword(g,k)));
+                    return {q,groups};
+                }
+                const a=inspect(before),b=inspect(next);
+                preview.textContent='현재 '+a.groups.length+'개 → 변경 '+b.groups.length+'개 단지\n'+next+'\n'+(b.q?.error||b.groups.slice(0,3).map(g=>g.아파트).join(' · '));
+                if(!b.q||b.q.error||!b.groups.length){preview.textContent+='\n결과가 있는 예문으로 다시 검사하세요.';return;}
+                approved=terms;$('labPublish').disabled=false;
+            }catch{preview.textContent='한글 2~14글자 표현을 예문에 독립된 단어로 넣으세요. 지역·단지명은 사용하지 마세요.';}
+        };
+        $('labPublish').onclick=()=>{if(approved)void publish(approved,'검토한 표현을 전체 사용자에게 적용할까요?');};
+        $('labUndo').onclick=()=>{if(rollback)void publish(snapshot.previous,'직전 사전으로 복원할까요?');};
+        $('labJson').onclick=()=>{if(here()&&snapshot)download('search-dictionary.json',JSON.stringify({revision:snapshot.revision,terms:snapshot.terms},null,2),'application/json');};
+        $('labCsv').onclick=()=>{if(here())download('search-'+getTodayKey()+'.csv','\ufeff'+report.map(a=>a.join(',')).join('\r\n'),'text/csv');};
+        $('labClean').onclick=async()=>{
+            if(!here()||busy||!confirm('최근 30일보다 오래된 통계를 최대 500건 영구 삭제할까요?'))return;
+            setBusy(true);
+            try{
+                if(!await checkAdmin()||!here())return;
+                const old=await json(url('events',who,'&orderBy=%22ts%22&endAt='+(dayStart(30)-1)+'&limitToFirst=500'));
+                const keys=Object.keys(old||{}).filter(k=>/^[-_a-zA-Z0-9]{20}$/.test(k));
+                if(!here())return;
+                if(keys.length)await json(url('events',who),{method:'PATCH',body:JSON.stringify(Object.fromEntries(keys.map(k=>[k,null])))});
+                note(keys.length+'건 정리 완료'+(keys.length===500?' · 남은 기록은 다시 정리하세요.':''));
+            }catch{note('정리 실패 · 권한과 연결을 확인하세요.');}
+            finally{setBusy(false);}
+        };
+        $('labLogout').onclick=lock;$('labRange').onchange=load;$('labLoad').onclick=load;
+        suggest('융자','대출');void load();
+    }
+    return {start,normalize,menu,lock,commit,rendered,interact};
+})();
