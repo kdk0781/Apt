@@ -2125,7 +2125,7 @@ button:focus-visible,summary:focus-visible,.kb-window:focus-visible {
 .invite-help button,.invite-help a,.invite-renew button { display:inline-flex; justify-content:center; align-items:center; font:inherit; font-weight:700; color:var(--text-main); background:var(--hover-bg); border:1px solid var(--border-color); border-radius:10px; min-height:44px; padding:0 12px; text-decoration:none; cursor:pointer }
 .invite-help div>:first-child,.invite-renew button { background:#facc15; color:#18202a }
 .invite-renew,.invite-renew button { width:100% }
-.invite-help input,.invite-renew input { box-sizing:border-box; width:100%; padding:12px; margin:10px 0; font-size:16px; border-radius:10px; background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-main) }
+.invite-help input,.invite-renew textarea { box-sizing:border-box; width:100%; padding:12px; margin:10px 0; font-size:16px; border-radius:10px; background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-main) }
 .share-expired-page:has(.invite-renew) { max-height:100dvh; width:100%; box-sizing:border-box; overflow:auto; justify-content:safe center; padding:20px 14px }
 .invite-renew { max-width:380px; margin:14px auto 0 }
 .invite-renew button { min-height:46px }
@@ -2467,8 +2467,6 @@ dialog.mobile-ui {
 #smartHelp{overscroll-behavior:contain}
 .smart-body{padding:14px 20px calc(20px + var(--apt-bottom));word-break:keep-all;overflow-wrap:anywhere}
 .smart-body p{font-size:13px;line-height:1.6;color:var(--text-muted);margin:8px 0 12px}
-.smart-body .smart-current{color:var(--badge-text);font-weight:700}
-.smart-current:empty{display:none}
 .smart-examples{display:grid;gap:7px}
 .smart-examples button,.smart-again{
  text-align:left;font-size:14px;line-height:1.45;color:var(--text-main);border:1px solid var(--border-color);
@@ -2477,3 +2475,35 @@ dialog.mobile-ui {
 .smart-examples span{display:block;font-weight:750;font-size:12px;color:var(--badge-text);margin-bottom:2px}
 .smart-examples button:is(:focus-visible,:hover){border-color:var(--primary-dark)}
 .smart-again{display:block;margin:15px auto}
+
+/* Search editor and invitation choices */
+.invite-renew textarea{font-family:inherit;resize:vertical;display:block}
+.invite-options button{margin:4px 0;padding:10px 12px;font-size:13px;line-height:1.5;text-align:left;overflow-wrap:anywhere}
+.invite-options:not(:empty){max-height:38dvh;overflow:auto}
+.smart-body h3{font-size:14px;margin:18px 0 9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.smart-body small{font-size:12px;font-weight:500;color:var(--text-muted)}
+.query-entry{display:flex;align-items:stretch;gap:8px;margin-top:12px}
+#smartDraft{min-width:0;flex:1;box-sizing:border-box;resize:vertical;border:1px solid var(--border-color);color:var(--text-main);background:var(--card-bg);border-radius:14px;font:inherit;font-size:16px;line-height:1.45;padding:10px 12px}
+#smartDraft:focus{outline:2px solid var(--badge-text);outline-offset:1px}
+#smartRun{color:#1c2131;background:#ffcf32;border:none;border-radius:14px;font-size:15px;font-weight:800;padding:0 17px}
+#smartHint{font-size:12px;margin-bottom:6px}
+#smartHint.invalid{color:var(--text-main);font-weight:700}
+#smartParts,#smartHistory:not([hidden]){display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap}
+#smartHistoryBlock:has(#smartHistory[hidden]){display:none}
+.query-part,.query-clear{padding:7px 11px;min-height:35px;font:inherit;font-size:12px;font-weight:700;border-radius:18px;line-height:1.4;cursor:pointer;border:1px solid transparent;max-width:100%;overflow-wrap:anywhere;background:var(--badge-bg);color:var(--badge-text)}
+.query-clear{flex:none;background:var(--card-bg);color:var(--text-main);border-color:var(--border-color);white-space:nowrap}
+.query-clear:hover,.recent-chip-del:hover{border-color:#df5757;color:#df5757}
+#recentSearchWrap,#smartHistory:not([hidden]){flex-wrap:nowrap;overflow:hidden}
+#recentSearchWrap .recent-chips,#smartHistory .recent-chips{flex:1 1 auto;min-width:0;align-items:center;gap:6px}
+#recentSearchWrap .recent-chips{overflow-x:auto;flex-wrap:nowrap;overscroll-behavior-x:contain;scrollbar-width:thin}
+.recent-chip{max-width:100%;box-sizing:border-box;flex:none}
+.recent-chip-text{min-width:0;overflow:hidden;text-overflow:ellipsis;min-height:34px;padding:6px 8px 6px 12px}
+.recent-chip-del{min-height:34px;font-size:17px;padding:0;width:34px;flex:none;opacity:1}
+#smartHistory .recent-chip-text{white-space:normal;text-align:left;line-height:1.45;overflow-wrap:anywhere}
+#smartHistory:not(.expanded) .recent-chip:nth-child(n+4){display:none}
+#smartMore{margin-left:auto;border:0;background:none;color:var(--badge-text);font-size:12px;min-height:32px;font-weight:700}
+#smartHistory .recent-chip-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:49px;box-sizing:border-box}
+#smartDraft{field-sizing:content;min-height:68px;max-height:145px}
+
+.smart-examples{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+@media(max-width:400px){.smart-body{padding-inline:13px}.smart-examples button{padding:9px 11px}}

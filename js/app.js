@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.24';
+const APP_VERSION = 'v14.25';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -488,6 +488,27 @@ location.replace(hint?layoutInvite(token,hint):appLink(token));
 dialog.showModal();
 });
 }
+function renewalLinks(value){
+const found=new Map();
+let webOnly=false;
+if(typeof value==='string'&&value.length<=65536){
+for(const match of value.matchAll(/https?:\/\/[^\s<>"'\u200b\ufeff]+/gi)){
+try{
+const raw=match[0].replace(/[.,!?;:，。…！？」』〉》)\]}]+$/u,'');
+if(raw.length>8192)continue;
+const u=new URL(raw);
+if(u.origin!==location.origin||u.username||u.password||
+![appDir,appDir+'index.html'].includes(u.pathname)||
+u.searchParams.getAll(SHARE_PARAM).length!==1)continue;
+const token=u.searchParams.get(SHARE_PARAM),data=ordinaryProfile({t:token});
+if(!data||data.exp<=Date.now())continue;
+if(!data.allowPwa){webOnly=true;continue;}
+found.set(token,data);
+}catch{}
+}
+}
+return {found,webOnly};
+}
 function renewalEligible(){
 try{
 return isPWAInstalled() && window._accessExpired && !window._isDeputy && !isAdmin()
@@ -497,37 +518,53 @@ return isPWAInstalled() && window._accessExpired && !window._isDeputy && !isAdmi
 }
 function addRenewalForm(container){
 if(!renewalEligible())return;
-container.querySelector('.sep-desc').textContent='새 일반 공유 링크를 복사한 뒤 앱을 다시 열어 주세요.';
+container.querySelector('.sep-desc').textContent='새 공유 메시지 전체 또는 링크를 복사한 뒤 앱을 다시 열어 주세요.';
 container.querySelector('.sep-sub').textContent='클립보드 읽기가 허용되면 자동으로 갱신합니다.';
 const form=document.createElement('form');
 form.className='invite-renew';
 form.innerHTML=`
         <button type="button">복사한 링크로 자동 갱신</button>
         <p role="status" aria-live="polite"></p>
-        <label>또는 직접 입력<input type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="새 일반 공유 링크 붙여넣기"></label>
+        <label>또는 직접 입력<textarea rows="3" autocomplete="off" spellcheck="false" placeholder="공유 메시지 전체 또는 링크 붙여넣기"></textarea></label>
         <button type="submit">이용 기간과 권한 갱신</button>`;
-const button=form.querySelector('button'),field=form.querySelector('input'),message=form.querySelector('p');
+const button=form.querySelector('button'),field=form.querySelector('textarea'),message=form.querySelector('p');
 let reading=false,leaving=false;
 const active=()=>form.isConnected && !leaving && renewalEligible();
+const choices=document.createElement('div');
+choices.className='invite-options';
+message.after(choices);
+function reset(){choices.replaceChildren();message.textContent='';}
+field.oninput=reset;
+function use(token){
+if(!active())return;
+const data=ordinaryProfile({t:token});
+if(!data?.allowPwa||data.exp<=Date.now()){
+message.textContent='사용 기간이 지난 링크입니다. 새 링크를 확인해 주세요.';return;
+}
+location.replace(appLink(token));leaving=true;
+}
 function apply(value){
 if(!active())return;
-try{
-const raw=value.trim();
-if(raw.length>8192 || /\s/.test(raw))throw Error();
-const u=new URL(raw);
-if(u.origin!==location.origin || u.username || u.password ||
-![appDir,appDir+'index.html'].includes(u.pathname) ||
-u.searchParams.getAll(SHARE_PARAM).length!==1)throw Error();
-const token=u.searchParams.get(SHARE_PARAM);
-const data=ordinaryProfile({t:token});
-if(!data || data.exp<=Date.now())throw Error();
-if(!data.allowPwa){message.textContent='앱 설치가 허용된 링크를 받아 주세요.';return;}
-location.replace(appLink(token));
-leaving=true;
-}catch{message.textContent='유효한 새 일반 공유 링크를 복사하거나 직접 입력해 주세요.';}
+reset();
+const {found,webOnly}=renewalLinks(value);
+if(!found.size){
+message.textContent=webOnly?'앱 설치가 허용된 링크를 받아 주세요.':'유효한 새 일반 공유 링크가 없습니다. 메시지 전체 또는 링크를 붙여넣어 주세요.';
+return;
+}
+if(found.size===1)return use(found.keys().next().value);
+message.textContent='갱신할 링크를 선택해 주세요. 메시지에 나온 순서입니다.';
+let i=0;
+for(const [token,data] of found){
+const btn=document.createElement('button');
+btn.type='button';
+btn.textContent=[++i+'. '+scopeName(data.scope),new Date(data.exp).toLocaleString('ko-KR')+' 만료',
+data.smart===false?'기본 검색':'스마트 검색',data.includeFavs?'즐겨찾기 허용':'즐겨찾기 꺼짐',
+data.showRates===false?'금리 꺼짐':'금리 표시'].join(' · ');
+btn.onclick=()=>use(token);choices.append(btn);
+}
 }
 async function readLink(auto){
-if(reading || !active() || document.hidden || !document.hasFocus() || (auto && field.value))return;
+if(reading || !active() || document.hidden || !document.hasFocus() || (auto && (field.value||choices.childElementCount)))return;
 reading=true;
 try{
 if(auto){
@@ -538,7 +575,7 @@ button.disabled=true;
 const text=await navigator.clipboard.readText();
 if(!document.hidden && (!auto || !field.value))apply(text);
 }catch{
-if(!auto)message.textContent='클립보드를 읽을 수 없습니다. 아래에 링크를 직접 붙여넣어 주세요.';
+if(!auto)message.textContent='클립보드를 읽을 수 없습니다. 아래에 메시지 또는 링크를 직접 붙여넣어 주세요.';
 }finally{reading=false;button.disabled=false;}
 }
 button.onclick=()=>readLink(false);
@@ -743,7 +780,7 @@ let favSet = new Set();
 let activeFavOnly = false;
 let activeFirstHome = false;
 const RECENT_KEY = 'apt_map_recent';
-const RECENT_MAX = 5;
+const RECENT_MAX = 10;
 let recentSearches = [];
 const SUFFIX_MAP = {
 'T':'테라스','P':'펜트','C':'코너',
@@ -1821,7 +1858,8 @@ let s=input.toLowerCase().normalize('NFC').replace(/(\d),(?=\d{3})/g,'$1')
 .replace(/(\d+)\s*억\s*(\d+)\s*천(?:만)?/g,(_,a,b)=>(+a*10000 + +b*1000)+'만')
 .replace(/(\d+)\s*천\s*만/g,(_,a)=>(+a*1000)+'만');
 const q={tests:[],labels:[],terms:[],fav:false,change:'',sort:'',error:''};
-const label=t=>q.labels.push(t);
+q.sources=[];
+const label=(t,raw)=>{q.labels.push(t);if(raw)q.sources.push(raw.trim());};
 const test=(field,op,n)=>{
 q.tests.push({field,op,n});
 if(field==='대출')q.loan=true;
@@ -1831,22 +1869,22 @@ const amount=v=>{
 const [head,tail]=v.replace(/[원\s]/g,'').split('억');
 return Math.round(tail===undefined?parseFloat(head):Number(head)*10000+(parseFloat(tail)||0));
 };
-s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,()=>{q.fav=true;label('즐겨찾기');return ' ';});
+s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,m=>{q.fav=true;label('즐겨찾기',m);return ' ';});
 s=s.replace(/(?:가장\s*많이\s*)?(오른|올랐던|상승(?:한|순)?|내린|떨어진|하락(?:한|순)?|보합)(?=만|한|인|아파트|단지|\s|[?.!]|$)/g,(m,word)=>{
 const dir=/^(오른|올랐|상승)/.test(word)?'up':word==='보합'?'same':'down';
 if(q.change&&q.change!==dir)q.error='등락 조건은 하나씩 선택해 주세요.';
 q.change=dir;
-label('일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''));
+label('일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''),m);
 if(m.includes('가장')||word.endsWith('순'))q.sort=dir==='up'?'diff_up':dir==='down'?'diff_down':'';
 return ' ';
 });
 s=s.replace(/(?:가격|시세)?\s*(저렴한\s*순|낮은\s*순|싼\s*순|비싼\s*순|높은\s*순|최저가순|최고가순)/g,(_,part)=>{
 q.sort=/비싼|높은|최고/.test(part)?'price_desc':'price_asc';
-label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순');return ' ';
+label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순',_);return ' ';
 });
 s=s.replace(/가장\s*(저렴한|싼|비싼)/g,(_,term)=>{
 q.sort=term==='비싼'?'price_desc':'price_asc';
-label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순');return ' ';
+label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순',_);return ' ';
 });
 const moneyPattern=/(?:(대출(?:\s*(?:가능)?\s*(?:금액|한도|액)?)?|일반(?:거래)?가|하한가|상한가|시세|가격|매매가)(?:가|이|는|은)?)?\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(?:(?:~|부터|에서|-)\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)(?:까지|사이)?)?\s*(이하|이상|미만|초과|까지|부터|이내|대|정확히)?/g;
 s=s.replace(moneyPattern,(m,f,v,end,op)=>{
@@ -1856,10 +1894,10 @@ if(!end&&!op&&!f&&!v.includes('억')&&!v.includes('원'))return m;
 if(end||op==='대'){
 const upper=end?amount(end):n+(v.includes('억')?10000:1000);
 test(field,'이상',n);test(field,end?'이하':'미만',upper);
-label(field+' '+money(n)+(end?'~'+money(upper):'대'));
+label(field+' '+money(n)+(end?'~'+money(upper):'대'),m);
 }else{
 const mode=({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
-test(field,mode,n);label(field+' '+money(n)+' '+mode);
+test(field,mode,n);label(field+' '+money(n)+' '+mode,m);
 }
 return ' ';
 });
@@ -1872,7 +1910,7 @@ const span=mode==='대'?10:number.includes('.')?0:1;
 if(!span&&!end)test(field,'정확히',n);
 else {test(field,'이상',n);test(field,end?'이하':'미만',end?+end:n+span);}
 }else test(field,mode,n);
-label(field.slice(0,2)+' '+n+(end?'~'+end:'')+unit+(mode||''));return ' ';
+label(field.slice(0,2)+' '+n+(end?'~'+end:'')+unit+(mode||''),m);return ' ';
 });
 const request=/(찾아\s*줘|보여\s*줘|알려\s*줘|찾아주세요|보여주세요|검색해\s*줘|추천해\s*줘)/;
 if(!q.labels.length&&!request.test(s))return null;
@@ -1959,24 +1997,59 @@ const examples=[
 ['시세 변동','남양주시 지난주보다 가격이 하락한 아파트'],
 ['즐겨찾기','내 즐겨찾기 중에서 가장 많이 오른 아파트 알려줘']
 ];
+const draft=document.getElementById('smartDraft'),chips=document.getElementById('smartParts'),
+hint=document.getElementById('smartHint'),history=document.getElementById('smartHistory');
+function analyze(){
+const text=draft.value.trim(),q=parseSmartQuery(text);
+const parts=(q?q.terms:text.split(/\s+/)).filter(Boolean).map(t=>[t,t]);
+if(q)q.sources.forEach((raw,i)=>parts.push([q.labels[i],raw]));
+chips.replaceChildren();
+hint.textContent=q?.error||(q?.fav&&!canFavorite()?'즐겨찾기 권한이 필요합니다.':text?(q?'인식한 조건 · 눌러서 삭제':'기본 키워드 · 눌러서 삭제'):'지역과 가격, 면적 등을 함께 입력해 보세요.');
+hint.classList.toggle('invalid',!!q?.error);
+if(text)chips.append(searchButton('전체삭제','query-clear',()=>edit(''),'입력한 검색 조건 전체삭제'));
+parts.forEach(([label],i)=>{
+const remove=()=>edit(parts.filter((_,j)=>j!==i).map(p=>p[1]).join(' '));
+chips.append(searchButton(label+' ×','query-part',remove,label+' 조건 삭제'));
+});
+}
+function edit(value){
+draft.value=value;analyze();dialog.scrollTop=0;draft.focus();
+draft.setSelectionRange(value.length,value.length);
+}
+function showHistory(){
+history.hidden=!recentSearches.length;
+drawSearchChips(history,edit,showHistory);
+const more=document.getElementById('smartMore');
+more.hidden=recentSearches.length<=3;
+more.setAttribute('aria-expanded',String(history.classList.contains('expanded')));
+more.textContent=history.classList.contains('expanded')?'접기':'더보기 ('+recentSearches.length+')';
+more.onclick=()=>{history.classList.toggle('expanded');showHistory();};
+}
+function submit(){
+if(!canSmartSearch()||!accessValid())return;
+const value=draft.value.trim().replace(/[\r\n]+/g,' ');
+const q=parseSmartQuery(value);
+if(q?.error){draft.focus();return;}
+clearTimeout(searchDebounceTimer);
+input.value=value;dialog.close();applyFilters();
+if(value)saveRecentSearch(value);
+renderRecentSearchUI();aptMotion.enter(document.getElementById('listBody'));
+}
+draft.oninput=analyze;
+draft.onkeydown=e=>{
+if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();submit();}
+};
+document.getElementById('smartRun').onclick=submit;
 function open(){
 if(!canSmartSearch()||!accessValid()||dialog.open)return;
 const list=dialog.querySelector('.smart-examples');
 list.replaceChildren();
-dialog.querySelector('.smart-current').textContent=smartQuery?[...smartQuery.terms,...smartQuery.labels].join(' · '):'';
 for(const [name,query] of examples){
 if(name==='즐겨찾기'&&!canFavorite())continue;
-const btn=document.createElement('button'),tag=document.createElement('span');
-btn.type='button';tag.textContent=name;btn.append(tag,query);
-btn.onclick=()=>{
-if(!canSmartSearch()||!accessValid())return;
-clearTimeout(searchDebounceTimer);
-input.value=query;
-dialog.close();applyFilters();saveRecentSearch(query);renderRecentSearchUI();
-aptMotion.enter(document.getElementById('listBody'));
-};
-list.append(btn);
+const btn=searchButton(query,'',()=>edit(query)),tag=document.createElement('span');
+tag.textContent=name;btn.prepend(tag);list.append(btn);
 }
+history.classList.remove('expanded');draft.value=input.value;analyze();showHistory();
 dialog.showModal();dialog.scrollTop=0;
 }
 dialog.querySelector('.dismiss').onclick=()=>dialog.close();
@@ -2532,15 +2605,12 @@ if(!canFavorite())return;
 try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); backupChanged(); } catch { showToast('이 기기에 즐겨찾기를 저장할 수 없습니다.'); }
 }
 function recentSlot(){
-return window._isShareRecipient ? [sessionStorage,'_shr_recent'] : [localStorage,RECENT_KEY];
+if(!window._isShareRecipient)return [localStorage,RECENT_KEY];
+return [localStorage,RECENT_KEY+':'+appDir+':'+(window._isDeputy?'deputy':'general')];
 }
 function loadRecentSearches() {
 try {
 const [store,key]=recentSlot();
-if(window._isShareRecipient && !store.getItem('_shr_rc_cleared')){
-store.setItem(key,'[]');
-store.setItem('_shr_rc_cleared','1');
-}
 const prior=readSlot(store,key);
 recentSearches=Array.isArray(prior)?prior.filter(t=>typeof t==='string').slice(0,RECENT_MAX):[];
 } catch { recentSearches=[]; }
@@ -2555,45 +2625,47 @@ store.setItem(key,JSON.stringify(next));
 renderRecentSearchUI();
 }
 function saveRecentSearch(term) {
-if(!term)return;
+if(!term||term.length>256)return;
 updateRecentSearches([term,...recentSearches.filter(t=>t!==term)].slice(0,RECENT_MAX));
 }
 function removeRecentSearch(term) {
 updateRecentSearches(recentSearches.filter(t=>t!==term));
 }
-function renderRecentSearchUI() {
-const container = document.getElementById('recentSearchWrap');
-if (!container) return;
-const searchInput = document.getElementById('searchInput');
-const currentVal = searchInput ? searchInput.value.trim() : '';
-if (currentVal || recentSearches.length === 0) {
-container.style.display = 'none';
-return;
+function searchButton(text,cls,fn,aria){
+const btn=document.createElement('button');
+btn.type='button';btn.className=cls;btn.textContent=text;btn.onclick=fn;
+if(aria)btn.setAttribute('aria-label',aria);
+return btn;
 }
-container.style.display = 'flex';
-container.innerHTML = `
-        <span class="recent-label">최근 검색</span>
-        <div class="recent-chips">
-            ${recentSearches.map(t => `
-                <span class="recent-chip">
-                    <button class="recent-chip-text" data-term="${t}">${t}</button>
-                    <button class="recent-chip-del" data-del="${t}" aria-label="삭제">✕</button>
-                </span>`).join('')}
-        </div>`;
-container.querySelectorAll('.recent-chip-text').forEach(btn => {
-btn.addEventListener('click', () => {
-const inp = document.getElementById('searchInput');
-if (inp) { inp.value = btn.dataset.term; }
-applyFilters();
-aptMotion.enter(document.getElementById("listBody"));
-renderRecentSearchUI();
-});
-});
-container.querySelectorAll('.recent-chip-del').forEach(btn => {
-btn.addEventListener('click', (e) => {
-e.stopPropagation();
-removeRecentSearch(btn.dataset.del);
-});
+function drawSearchChips(container,choose,refresh){
+container.replaceChildren();
+if(!recentSearches.length)return;
+const list=document.createElement('div');
+list.className='recent-chips';
+container.append(searchButton('전체삭제','query-clear',()=>{
+updateRecentSearches([]);refresh?.();
+},'최근 검색어 전체삭제'),list);
+for(const text of recentSearches){
+const pair=document.createElement('span');
+pair.className='recent-chip';
+const pick=searchButton(text,'recent-chip-text',()=>choose(text));
+pick.title=text;
+pair.append(pick,searchButton('×','recent-chip-del',()=>{
+removeRecentSearch(text);refresh?.();
+},text+' 삭제'));
+list.append(pair);
+}
+}
+function renderRecentSearchUI(){
+const container=document.getElementById('recentSearchWrap'),inp=document.getElementById('searchInput');
+if(!container)return;
+const visible=!inp.value.trim()&&recentSearches.length;
+container.style.display=visible?'flex':'none';
+if(!visible){container.replaceChildren();return;}
+drawSearchChips(container,text=>{
+clearTimeout(searchDebounceTimer);
+inp.value=text;saveRecentSearch(text);applyFilters();
+aptMotion.enter(document.getElementById('listBody'));
 });
 }
 function getTodayKey() {
