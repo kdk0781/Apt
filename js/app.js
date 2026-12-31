@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.29';
+const APP_VERSION = 'v14.30';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -1605,6 +1605,8 @@ const oldPrices=live?aptMotion.snapshot():null;
 if(live)document.getElementById('csvUpdateBanner')?.remove();
 const dateLabel = document.getElementById('baseDateLabel');
 if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
+const startDate=t=>Date.parse((t||'').slice(0,10).replaceAll('.','-'));
+hasWeeklyBase=startDate(baseDateText)-startDate(compCache?.dateText)===7*86400000;
 if (compCache) {
 const pm = compCache.p;
 for (const row of flatData) {
@@ -1919,11 +1921,38 @@ const [head,tail]=v.replace(/[원\s]/g,'').split('억');
 return Math.round(tail===undefined?parseFloat(head):Number(head)*10000+(parseFloat(tail)||0));
 };
 s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,m=>{q.fav=true;label('즐겨찾기',m);return ' ';});
+q.weekly=/(?:지난\s*주|전주(?=\s*(?:대비|보다)))/.test(s);
+s=s.replace(/(\d+\s*억\s*~\s*\d+\s*억)\s+(?=\d+\s*만)/g,'$1 그리고 ')
+.replace(/(\d+)\s*백\s*만/g,(_,n)=>(+n*100)+'만');
+const movement=String.raw`(상승(?:한|순|액|폭)?|오른|올랐던|올라간|하락(?:한|순|액|폭)?|내린|떨어진|하락된)`;
+const cash=String.raw`(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)`;
+const bounds=String.raw`${cash}\s*(?:(?:~|부터|-)\s*${cash}(?:까지|사이)?)?\s*(이상|이하|초과|미만|정확히|이내|까지|부터)?`;
+function delta(word,lo,hi,op){
+if(q.change)q.error='등락 조건은 한 번에 하나씩 지정해 주세요.';
+q.change=/^(상승|오른|올)/.test(word)?'up':'down';
+const direction=q.change==='up'?'상승':'하락';
+if(word.endsWith('순'))q.sort=q.change==='up'?'diff_up':'diff_down';
+const n=amount(lo),end=hi?amount(hi):null;
+if(end!==null&&end<n)q.error='변동액 범위는 작은 금액부터 입력해 주세요.';
+const mode=({'까지':'이하','이내':'이하','부터':'이상'})[op]||op||'정확히';
+q.delta=end===null?[[mode,n]]:[['이상',n],['이하',end]];
+const text=money(n)+(end===null?' '+mode:'~'+money(end))+' '+direction+(word.endsWith('순')?'순':'');
+const period=q.weekly?'지난주 대비 ':'';
+label(period+'일반가 '+text,period+text);
+return ' ';
+}
+s=s.replace(new RegExp(bounds+String.raw`\s*`+movement,'g'),(m,lo,hi,op,word,offset,raw)=>{
+const before=raw.slice(0,offset);
+if(/(?:대출|주담대|한도|매매가|하한가|상한가|현재가|현재\s*시세)\s*$/.test(before))return m;
+return delta(word,lo,hi,op);
+});
+s=s.replace(new RegExp(movement+String.raw`(?:이|가|은|는)?\s*`+bounds,'g'),(m,word,lo,hi,op)=>delta(word,lo,hi,op));
+if(q.delta)s=s.replace(/(?:일반가|시세|가격)(?:가|이|는|은)?(?!\s*\d)(?=\s|$)/g,' ');
 s=s.replace(/(?:가장\s*많이\s*)?(오른|올랐던|상승(?:한|순)?|내린|떨어진|하락(?:한|순)?|보합)(?=만|한|인|아파트|단지|\s|[?.!]|$)/g,(m,word)=>{
 const dir=/^(오른|올랐|상승)/.test(word)?'up':word==='보합'?'same':'down';
 if(q.change&&q.change!==dir)q.error='등락 조건은 하나씩 선택해 주세요.';
 q.change=dir;
-label('일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''),m);
+label((q.weekly?'지난주 대비 ':'')+'일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''),(q.weekly?'지난주 대비 ':'')+m);
 if(m.includes('가장')||word.endsWith('순'))q.sort=dir==='up'?'diff_up':dir==='down'?'diff_down':'';
 return ' ';
 });
@@ -1988,7 +2017,7 @@ const request=/(찾아\s*줘|보여\s*줘|알려\s*줘|찾아주세요|보여주
 if(!q.labels.length&&!request.test(s))return null;
 if(!q.labels.length)label('지역·단지');
 s=s.replace(request,' ').replace(/[?!.,]/g,' ').replace(/(에서|에\s*있는|에\s*위치한)(?=\s|$)/g,' ')
-.replace(/(?:지난\s*주|전주|이전|직전)(?:보다|\s*대비)?/g,' ')
+.replace(/(?:지난\s*주|전주(?=\s*(?:대비|보다))|이전|직전)(?:보다|\s*대비)?/g,' ')
 .replace(/아파트(?:들)?(?:만|를|가|중)?/g,' ');
 const skip=/^(단지|단지만|단지를|중|중에서|중에|인|인곳|인거|만|의|가|이|이고|이고요|인만큼|그리고|인것|이면서|시세가?|가격이?|일반가|기준|한|지역|매매|좀|위주로|전국|내|에|에서|과|와|으로|인곳만|있는|곳|곳만|매물|목록|아파트|단지들|순으로)$/;
 q.terms=s.trim().split(/\s+/).filter(t=>t&&!skip.test(t)).map(t=>{
@@ -2012,6 +2041,7 @@ return !!compact&&!!g.compactKey&&g.compactKey.includes(compact);
 }
 function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
 function smartResults(groups,q){
+if(q.weekly&&q.change&&typeof hasWeeklyBase!=='undefined'&&!hasWeeklyBase)q.error='지난주 기준 시세가 기기에 없어 비교할 수 없습니다. 지난주와 이번 주의 시세 자료가 모두 필요합니다.';
 if(q.fav&&!canFavorite())q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';
 if(q.error)return [];
 const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
@@ -2034,6 +2064,7 @@ if(!q.change)return true;
 eligible=true;
 if(row.diffMid==null||!row.일반가Raw||row.일반가Raw-row.diffMid<=0)return false;
 comparable=true;
+if(q.delta&&!q.delta.every(([op,n])=>compare(Math.abs(row.diffMid),op,n)))return false;
 return q.change==='up'?row.diffMid>0:q.change==='down'?row.diffMid<0:row.diffMid===0;
 });
 if(!rows.length)continue;
@@ -2050,6 +2081,7 @@ else if(q.change&&eligible&&!comparable)q.error='비교할 이전 시세가 없�
 return result;
 }
 let smartQuery=null;
+let hasWeeklyBase=false;
 function canSmartSearch(){
 return isAdmin()||!!window._isDeputy||!window._isShareRecipient||window._shareSmart!==false;
 }
@@ -2064,6 +2096,8 @@ firstBtn.setAttribute('aria-pressed',String(firstHomeFor(q)));
 firstBtn.title=q?.firstHome?'검색어에 생애최초 적용 중':activeFirstHome?'생애최초 LTV 해제':'생애최초 LTV 적용';
 }
 const bar=document.getElementById('smartStatus');
+document.getElementById('smartShareBtn').hidden=!allowed;
+document.getElementById('smartShareNote').hidden=!allowed||!q;
 bar.hidden=!allowed||!q;
 if(bar.hidden){bar.textContent='';return;}
 const text=[...q.terms,...q.labels,q.loan&&!q.firstHome?(activeFirstHome?'생애최초 적용':'일반 조건'):''].filter(Boolean).join(' · ');
@@ -2090,6 +2124,16 @@ const examples=[
 ['등락','상승 단지','서울 가장 많이 오른 아파트'],
 ['즐겨찾기','예산 내 단지','내 즐겨찾기 5억 이하']
 ];
+const additions=[
+['가격','서울 송파구 12억~18억','경기 수원시 7억 이하','인천 연수구 5억대','서울 강서구 9억 이하','경기 고양시 4억~7억','부산 해운대구 8억 이하','대전 유성구 6억 이하','대구 수성구 5억~10억'],
+['면적','서울 마포구 전용 84㎡','경기 성남시 30평대','인천 서구 전용 59㎡','서울 노원구 20평대','경기 용인시 전용 84㎡ 9억 이하','부산 동래구 30평대','광주 북구 전용 84㎡','대전 서구 20평대'],
+['대출','서울 강남구 대출 4억','경기 하남시 생애최초 5억','인천 부평구 대출 2억 이상','서울 성동구 1층 대출 3억','경기 부천시 대출 3억~4억','대구 달서구 대출 2억 이상','부산 남구 대출 3억','울산 남구 1층 대출 2억'],
+['등락','남양주시 지난주보다 가격이 5천만원 이상 상승한 아파트','경기도 지난주보다 5,000만원 이상 상승한 아파트','서울 강남구 지난주 대비 1억 이상 하락','인천 연수구 500만원 이상 상승','경기 고양시 1천만원 이상 하락','대전 유성구 500만원 이상 상승','부산 해운대구 1천만원 이상 하락','광주 서구 500만원 이상 상승'],
+['즐겨찾기','내 즐겨찾기 서울 강동구 10억 이하','내 즐겨찾기 경기 남양주시 30평대','내 즐겨찾기 인천 전용 84㎡','내 즐겨찾기 서울 대출 3억','내 즐겨찾기 경기 500만원 이상 상승','내 즐겨찾기 부산 낮은 순','내 즐겨찾기 대구 5억 이하','내 즐겨찾기 대전 30평대']
+];
+for(const [topic,...queries] of additions){
+queries.forEach((query,i)=>examples.push([topic,query.split(' ')[0]==='내'?query.split(' ')[2]:query.split(' ')[0],query,i>=5]));
+}
 function recommend(){
 const topics=dialog.querySelector('.query-topics'),list=dialog.querySelector('.smart-examples');
 const suggestions=[];
@@ -2102,6 +2146,11 @@ const money=n=>n>=10000?Math.floor(n/10000)+'억'+(n%10000?' '+(n%10000)+'만원
 const options=[
 ['단지명',area+' '+g.아파트+' 매매가 '+money(row.일반가Raw)+' 이하'],
 ['전용면적',area+' 전용 '+size+'㎡'],
+['일반가',area+' 일반가 '+money(row.일반가Raw)+' 정확히'],
+['공급면적',area+' 공급 '+Math.floor(parseFloat(row.공급면적))+'㎡'],
+['가격순',area+' 낮은 순'],
+['전용면적과 가격',area+' 전용 '+size+'㎡ 매매가 '+money(row.일반가Raw)+' 이하'],
+['가격과 면적',area+' 매매가 '+money(row.일반가Raw)+' 이상 전용 '+size+'㎡'],
 ['예상 대출',area+(smartQuery?.firstHome?' 생애최초':'')+' 대출 '+money(amount)+' 이상']
 ];
 for(const [name,text] of options){
@@ -2109,7 +2158,8 @@ const query=parseSmartQuery(text);
 if(query&&!query.error&&smartResults([g],query).length)suggestions.push(['현재 결과',name,text]);
 }
 }
-const rows=examples.concat(suggestions).filter(([topic])=>topic!=='즐겨찾기'||canFavorite());
+const rows=examples.concat(suggestions).filter(([topic,,,outside])=>
+(!outside||getScope()==='nationwide')&&(topic!=='즐겨찾기'||canFavorite()));
 function select(active){
 for(const item of topics.children)item.setAttribute('aria-pressed',String(item.textContent===active));
 list.replaceChildren();

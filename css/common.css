@@ -2522,3 +2522,9 @@ dialog.mobile-ui {
         bottom:calc(152px + var(--apt-bottom,0px));
     }
 }
+
+#smartShareBtn:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:46px;min-width:0;border:1px solid var(--border-color);border-radius:12px;background:var(--badge-bg);color:var(--badge-text);font-size:clamp(12px,3.5vw,14px);font-weight:750;opacity:1;cursor:default;padding:0 3px}
+#smartShareBtn small,.share-notice small,#smartShareNote small{font-size:11px;font-weight:600;white-space:nowrap}
+.smart-body .share-notice{padding:9px 12px;border-radius:12px;background:var(--badge-bg);color:var(--badge-text);margin:4px 0 10px;line-height:1.55}
+.share-notice small,#smartShareNote small{display:inline-block;padding:1px 6px;border-radius:10px;color:var(--text-main);background:var(--card-bg)}
+#smartShareNote{font-size:12px;line-height:1.5;font-weight:600;margin-top:5px;color:var(--text-muted);word-break:keep-all}
