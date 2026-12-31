@@ -2534,3 +2534,6 @@ dialog.mobile-ui {
 
 .smart-examples{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
 @media(max-width:400px){.smart-body{padding-inline:13px}.smart-examples button{padding:9px 11px}}
+
+.accordion-btn:focus-visible{outline:2px solid var(--badge-text);outline-offset:-3px}
+.accordion-btn,.region-chip,.saved-tab{touch-action:manipulation}

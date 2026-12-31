@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.27
+/* 아파트 시세표 v14.28
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.27';
+const APP_VERSION = 'v14.28';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -56,6 +56,7 @@ const aptMotion=(()=>{
         running.get(panel)?.cancel();
         panel.style.display='';
         item.classList.toggle('active',open);
+        item.querySelector('.accordion-btn')?.setAttribute('aria-expanded',String(open));
         if(!enabled()||!panel.animate||document.hidden)return;
         if(!open)panel.style.display='block';
         const frame=height=>({height:height+'px',overflow:'hidden',opacity:height?1:0});
@@ -867,7 +868,7 @@ let activeSort     = 'default';
 let areaUnit       = 'sqm';
 let loadedCount    = 0;
 const LOAD_STEP    = 20;
-let searchDebounceTimer = null;
+let searchDebounceTimer = null, lastAppliedSearch = '';
 let scrollObserver = null;
 
 /* ── 즐겨찾기 상태 ── */
@@ -1091,6 +1092,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const item = btn.closest('.group-item');
         if (!item) return;
         const wasActive = item.classList.contains('active');
+        if(searchDebounceTimer)selectedKey=wasActive?null:filteredGroups[Number(item.dataset.groupIndex)]?.favoriteKey;
         document.querySelectorAll('.group-item.active').forEach(el => {
             if (el !== item) aptMotion.accordion(el,false);
         });
@@ -1130,15 +1132,54 @@ document.addEventListener('DOMContentLoaded', async () => {
     _si.addEventListener('keydown',e=>{
         if(e.key==='Escape' && !e.isComposing && _si.value) clearSearch();
     });
-    _si.addEventListener('input', () => {
+    let composing=false,held=null,selectedKey=null;
+    const list=document.getElementById('listBody');
+    function commitInput(){
         clearTimeout(searchDebounceTimer);
-        searchDebounceTimer = setTimeout(() => {
-            applyFilters();
-            aptMotion.enter(document.getElementById("listBody"));
-            renderRecentSearchUI();
-        }, 160);
+        searchDebounceTimer=null;
+        if(composing)return;
+        if(held!==null){searchDebounceTimer=setTimeout(commitInput,60);return;}
+        if(lastAppliedSearch===_si.value.trim().toLowerCase())return;
+        const key=selectedKey;
+        selectedKey=null;
+        applyFilters();
+        if(key){
+            const idx=filteredGroups.findIndex(g=>g.favoriteKey===key);
+            if(idx>=0&&idx<loadedCount){
+                const target=list.querySelector('[data-group-index="'+idx+'"]');
+                if(target){
+                    const panel=target.querySelector('.accordion-content');
+                    panel.innerHTML=createGroupDetails(filteredGroups[idx]);
+                    panel.dataset.ready='1';
+                    target.classList.add('active');
+                    target.querySelector('.accordion-btn').setAttribute('aria-expanded','true');
+                }
+            }
+        }else aptMotion.enter(list);
+        renderRecentSearchUI();
+    }
+    function queueInput(){
+        clearTimeout(searchDebounceTimer);selectedKey=null;
+        searchDebounceTimer=composing?null:setTimeout(commitInput,160);
+    }
+    _si.addEventListener('compositionstart',()=>{composing=true;queueInput();});
+    _si.addEventListener('compositionend',()=>{composing=false;queueInput();});
+    _si.addEventListener('input',queueInput);
+    // Don't replace the element between pointerdown and the resulting click.
+    list.addEventListener('pointerdown',e=>{if(e.isPrimary)held=e.pointerId;});
+    function release(e){
+        if(held!==e.pointerId)return;
+        held=null;
+        if(searchDebounceTimer){clearTimeout(searchDebounceTimer);searchDebounceTimer=setTimeout(commitInput,90);}
+    }
+    window.addEventListener('pointerup',release,true);
+    window.addEventListener('pointercancel',release,true);
+    window.addEventListener('blur',()=>{held=null;});
+    list.addEventListener('keydown',e=>{
+        if((e.key==='Enter'||e.key===' ')&&e.target.matches('.accordion-btn')&&!e.repeat){
+            e.preventDefault();e.target.click();
+        }
     });
-
     /* 최근 검색어 저장 시점: Enter 확정 또는 포커스 아웃 */
     const _saveSearchTerm = () => {
         const v = _si.value.trim();
@@ -1146,6 +1187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     _si.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
+            if(composing||e.isComposing||e.keyCode===229)return;
             const v = _si.value.trim();
 
             /* ── 관리자 모드 활성화 (비밀번호 입력 필요) ── */
@@ -1217,6 +1259,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 requestPushPermission();
                 return;
             }
+            commitInput();
             _saveSearchTerm();
             _si.blur(); /* 모바일 키보드 닫기 → 결과 즉시 확인 가능 */
             renderRecentSearchUI();
@@ -1224,8 +1267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     _si.addEventListener('blur', () => {
         _saveSearchTerm();
-        /* 포커스 아웃 시 최근검색 힌트 표시 딜레이 (클릭 이벤트와 충돌 방지) */
-        setTimeout(renderRecentSearchUI, 150);
+
     });
 
     /* 정렬 */
@@ -1287,6 +1329,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 panel.innerHTML = createGroupDetails(filteredGroups[_anchorIdx]);
                 panel.dataset.ready = '1';
                 reopened.classList.add('active');
+                reopened.querySelector('.accordion-btn').setAttribute('aria-expanded','true');
             }
         }
 
@@ -1903,6 +1946,9 @@ async function parseAndRender(csv, live=false) {
         if (g.minPrice === Infinity) g.minPrice = 0;
         g.favoriteKey = `${g.지역}|${g.아파트}`;
         g.searchKey = `${g.지역} ${g.아파트}`.toLowerCase();
+        const province=SHORT[g.시도]||g.시도;
+        g.compactKey=[g.searchKey,province+g.시군구+g.동+g.아파트,province+g.동+g.아파트]
+            .join('|').toLowerCase().normalize('NFC').replace(/[\s()·-]/g,'');
         return g;
     });
 
@@ -2241,6 +2287,16 @@ function parseSmartQuery(input){
         q.firstHome=true;
         return ' ';
     });
+    s=s.replace(/전용\s*(\d+(?:\.\d+)?)\s*(?:타입|형)(?=\s|$)/g,'전용 $1㎡ ')
+        .replace(/(공급|전용)\s*(\d{2,3})(?=\s+(?:대출|주담대|생초|생애|매매가|시세)|$)/g,'$1 $2㎡')
+        .replace(/(\d+)\s*평형대/g,'$1평대')
+        .replace(/주택\s*담보\s*대출|주담대|담보\s*대출|대출금(?:액)?/g,'대출')
+        .replace(/대출\s*(?:가능\s*)?(?:한도|금액|액)?\s*(?:이|가)?\s*정확히\s*(\d+(?:\.\d+)?\s*억(?:\s*\d+\s*만)?원?)/g,'대출 $1 정확히')
+        .replace(/(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(이상|이하|미만|초과)\s*대출(?=\s*(?:가능|되는|나오|$))/g,'대출 $1 $2')
+        .replace(/(1층|일반층)\s*(?:기준\s*)?(?=대출)/g,(_,floor)=>{
+            if(q.floor&&q.floor!==floor)q.error='대출 기준은 한 번에 하나만 선택해 주세요.';
+            q.floor=floor;label(floor+' 기준',floor);return ' ';
+        });
     if(q.firstHome||/대출/.test(s)){
         s=s.replace(/(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만원?))\s*대출(?=\s*(?:가능|되는|나오|$))/g,'대출 $1')
            .replace(/대출\s*가능액/g,'대출')
@@ -2252,15 +2308,15 @@ function parseSmartQuery(input){
         const field=(f?.startsWith('대출')||(!f&&implicitLoan))?'대출':f==='하한가'||f==='상한가'?f:'일반가';
         const n=amount(v);
         if(!end&&!op&&!f&&!v.includes('억')&&!v.includes('원'))return m;
-        const firstLoan=q.firstHome&&field==='대출';
-        const source=firstLoan&&!f?'대출 '+m.trim():m;
+        const loanField=field==='대출';
+        const source=loanField&&!f?'대출 '+m.trim():m;
         if(end||op==='대'){
             const upper=end?amount(end):n+(v.includes('억')?10000:1000);
             test(field,'이상',n);test(field,end?'이하':'미만',upper);
             label(field+' '+money(n)+(end?'~'+money(upper):'대'),source);
         }else{
-            const mode=firstLoan&&(!op||op==='까지')?'이상':({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
-            test(field,mode,n);label(field+' '+money(n)+' '+mode,firstLoan&&(!op||op==='까지')?'대출 '+money(n)+' 이상':source);
+            const mode=loanField&&(!op||op==='까지')?'이상':({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
+            test(field,mode,n);label(field+' '+money(n)+' '+mode,loanField&&(!op||op==='까지')?'대출 '+money(n)+' 이상':source);
         }
         return ' ';
     });
@@ -2297,6 +2353,11 @@ function parseSmartQuery(input){
     return q;
 }
 
+function matchesKeyword(g,t){
+    if(g.searchKey.includes(t))return true;
+    const compact=t.replace(/[\s()·-]/g,'');
+    return !!compact&&!!g.compactKey&&g.compactKey.includes(compact);
+}
 function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
 function smartResults(groups,q){
     if(q.fav&&!canFavorite())q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';
@@ -2307,12 +2368,12 @@ function smartResults(groups,q){
     let comparable=false,eligible=false;
     for(const g of groups){
         if(q.fav&&!favSet.has(g.favoriteKey))continue;
-        if(!q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):g.searchKey.includes(t)))continue;
+        if(!q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):matchesKeyword(g,t)))continue;
         if(!q.tests.length&&!q.change){result.push(g);continue;}
         const rows=g.rows.filter(row=>{
             for(const {field,op,n} of q.tests){
                 let v;
-                if(field==='대출')v=getLoanLimit(row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
+                if(field==='대출')v=getLoanLimit(q.floor==='1층'?row.하한가Raw:row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
                 else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slice(0,2)+(field.endsWith('평')?'평형':'면적')]);
                 else v=row[field+'Raw'];
                 if(!(v>0)||!compare(v,op,n))return false;
@@ -2364,6 +2425,9 @@ function bindSmartSearch(){
         ['가격','가격 상한','서울 강남구 15억 이하'],
         ['면적','공급면적','경기 30평대 5억 이하 아파트 찾아줘'],
         ['면적','전용면적','인천 전용 84㎡ 3억~6억'],
+        ['대출','대출 가능액','서울 장안동 대출 4억'],
+        ['대출','1층 기준','서울 장안동 1층 대출 4억'],
+        ['면적','단지와 대출','서울 장안동 래미안 30평대 대출 4억'],
         ['대출','생애최초 대출','갈매동 생애최초 대출 6억'],
         ['대출','대출 예상액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],
         ['가격','낮은 가격순','서울 래미안 낮은 순'],
@@ -2377,7 +2441,24 @@ function bindSmartSearch(){
     ];
     function recommend(){
         const topics=dialog.querySelector('.query-topics'),list=dialog.querySelector('.smart-examples');
-        const rows=examples.filter(([topic])=>topic!=='즐겨찾기'||canFavorite());
+        const suggestions=[];
+        const g=filteredGroups[0],row=g?.rows.find(r=>r.일반가Raw>0);
+        if(row){
+            const area=[SHORT[g.시도]||g.시도,g.시군구,g.동].join(' ').trim();
+            const amount=getLoanLimit(row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(smartQuery));
+            const size=Math.floor(parseFloat(row.전용면적));
+            const money=n=>n>=10000?Math.floor(n/10000)+'억'+(n%10000?' '+(n%10000)+'만원':''):n+'만원';
+            const options=[
+                ['단지명',area+' '+g.아파트+' 매매가 '+money(row.일반가Raw)+' 이하'],
+                ['전용면적',area+' 전용 '+size+'㎡'],
+                ['예상 대출',area+(smartQuery?.firstHome?' 생애최초':'')+' 대출 '+money(amount)+' 이상']
+            ];
+            for(const [name,text] of options){
+                const query=parseSmartQuery(text);
+                if(query&&!query.error&&smartResults([g],query).length)suggestions.push(['현재 결과',name,text]);
+            }
+        }
+        const rows=examples.concat(suggestions).filter(([topic])=>topic!=='즐겨찾기'||canFavorite());
         function select(active){
             for(const item of topics.children)item.setAttribute('aria-pressed',String(item.textContent===active));
             list.replaceChildren();
@@ -2399,12 +2480,25 @@ function bindSmartSearch(){
         const text=draft.value.trim(),q=parseSmartQuery(text);
         const parts=(q?q.terms:text.split(/\s+/)).filter(Boolean).map(t=>[t,t]);
         if(q)q.sources.forEach((raw,i)=>parts.push([q.labels[i],raw]));
+        // Keep the floor modifier with the loan it qualifies after editing other chips.
+        if(q?.floor){
+            const floor=parts.findIndex(([label])=>label===q.floor+' 기준');
+            if(floor>=0){
+                const [tag]=parts.splice(floor,1);
+                const loan=parts.findIndex(([label])=>label.startsWith('대출 '));
+                if(loan>=0)parts.splice(loan,0,tag);
+            }
+        }
         chips.replaceChildren();
         hint.textContent=q?.error||(q?.fav&&!canFavorite()?'즐겨찾기 권한이 필요합니다.':text?(q?'인식한 조건 · 눌러서 삭제':'기본 키워드 · 눌러서 삭제'):'지역과 가격, 면적 등을 함께 입력해 보세요.');
         hint.classList.toggle('invalid',!!q?.error);
         if(text)chips.append(searchButton('전체삭제','query-clear',()=>edit(''),'입력한 검색 조건 전체삭제'));
         parts.forEach(([label],i)=>{
-            const remove=()=>edit(parts.filter((_,j)=>j!==i).map(p=>p[1]).join(' '));
+            const remove=()=>{
+                const next=parts.filter((_,j)=>j!==i);
+                const keepFloor=next.some(([name])=>name.startsWith('대출 '));
+                edit(next.filter(([name])=>keepFloor||name!==q?.floor+' 기준').map(p=>p[1]).join(' '));
+            };
             chips.append(searchButton(label+' ×','query-part',remove,label+' 조건 삭제'));
         });
     }
@@ -2452,6 +2546,9 @@ function bindSmartSearch(){
 
 function applyFilters(keepScroll=false) {
     const raw   = document.getElementById('searchInput').value.trim().toLowerCase();
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer=null;
+    lastAppliedSearch=raw;
     const terms = raw ? raw.split(/\s+/) : [];
 
     let result = allGroups;
@@ -2479,7 +2576,7 @@ function applyFilters(keepScroll=false) {
 
     smartQuery=canSmartSearch()?parseSmartQuery(raw):null;
     if(smartQuery)result=smartResults(result,smartQuery);
-    else if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
+    else if (terms.length > 0) result = result.filter(g => terms.every(t => matchesKeyword(g,t)));
 
     switch (smartQuery?.sort||activeSort) {
         case 'name':      result = [...result].sort((a,b) => a.아파트.localeCompare(b.아파트,'ko')); break;
@@ -2565,7 +2662,7 @@ function createGroupHTML(g, index) {
     <div data-group-index="${index}" class="group-item${g.regZone?' has-reg zone-'+g.regZone:''}">
         <div class="group-item-header">
             ${_starHTML}
-            <div class="accordion-btn">
+            <div class="accordion-btn" role="button" tabindex="0" aria-expanded="false">
                 <div class="group-title-wrap">
                     <span class="group-apt">${htmlSafe(g.아파트)}</span>
                     <span class="group-region">${htmlSafe(g.지역)}</span>
@@ -4048,6 +4145,7 @@ function restoreCsvView(view){
         panel.innerHTML=createGroupDetails(filteredGroups[expanded]);
         panel.dataset.ready='1';
         open.classList.add('active');
+        open.querySelector('.accordion-btn').setAttribute('aria-expanded','true');
     }
     for(const [tab,left] of view.tabs)tab.scrollLeft=left;
     const node=item(pos);
