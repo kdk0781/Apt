@@ -2450,3 +2450,30 @@ dialog.mobile-ui {
 :root[data-motion=off],:root[data-motion=off] *:not(.kb-track),:root[data-motion=off] *::before,:root[data-motion=off] *::after,:root[data-motion=off] dialog::backdrop{
     animation:none!important;transition:none!important;scroll-behavior:auto!important;
 }
+
+/* v14.24 · one search field for names and combined conditions. */
+#smartGuide[hidden],#smartStatus[hidden],#shareSmartWrap[hidden],.search-box.smart-on .search-icon{display:none}
+.mobile-search #smartGuide{
+ position:absolute;inset:0 auto 0 0;min-height:0;width:40px;padding:0;
+ font-size:21px;background:transparent;color:var(--badge-text);line-height:1;
+}
+.search-box.smart-on input{padding-left:39px}
+#smartStatus{
+ display:block;max-width:100%;margin:7px 0 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+ border:1px solid var(--border-color);border-radius:16px;background:var(--badge-bg);color:var(--badge-text);
+ padding:6px 11px;font:inherit;font-weight:700;font-size:12px;text-align:left;cursor:pointer;
+}
+#smartStatus::before{content:"✦  "}
+#smartHelp{overscroll-behavior:contain}
+.smart-body{padding:14px 20px calc(20px + var(--apt-bottom));word-break:keep-all;overflow-wrap:anywhere}
+.smart-body p{font-size:13px;line-height:1.6;color:var(--text-muted);margin:8px 0 12px}
+.smart-body .smart-current{color:var(--badge-text);font-weight:700}
+.smart-current:empty{display:none}
+.smart-examples{display:grid;gap:7px}
+.smart-examples button,.smart-again{
+ text-align:left;font-size:14px;line-height:1.45;color:var(--text-main);border:1px solid var(--border-color);
+ background:var(--card-bg);border-radius:13px;padding:10px 13px;word-break:keep-all;cursor:pointer;
+}
+.smart-examples span{display:block;font-weight:750;font-size:12px;color:var(--badge-text);margin-bottom:2px}
+.smart-examples button:is(:focus-visible,:hover){border-color:var(--primary-dark)}
+.smart-again{display:block;margin:15px auto}

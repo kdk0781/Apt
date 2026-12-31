@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.23
+/* 아파트 시세표 v14.24
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.23';
+const APP_VERSION = 'v14.24';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -419,7 +419,7 @@ function ordinaryProfile(profile) {
         const data=shareDecrypt(profile.t);
         if(!data || data.deputy || data.destroyOnInstall || !Number.isFinite(data.exp)
             || ![undefined,'capital','nationwide'].includes(data.scope)
-            || ['deputy','allowPwa','includeFavs','showRates','destroyOnInstall'].some(k=>data[k]!==undefined && typeof data[k]!=='boolean'))return null;
+            || ['deputy','allowPwa','includeFavs','showRates','smart','destroyOnInstall'].some(k=>data[k]!==undefined && typeof data[k]!=='boolean'))return null;
         return data;
     }catch{return null;}
 }
@@ -739,6 +739,7 @@ function checkShareLink() {
         window._shareOrigUrl      = origUrl;
         window._isShareRecipient  = true;
         window._shareShowRates = decoded.showRates !== false;
+        window._shareSmart = decoded.smart !== false;
         window._shareIncludeFavs  = !!decoded.includeFavs;
         window._shareAllowPwa     = allowPwa;
         window._shareExp          = decoded.exp;
@@ -897,7 +898,7 @@ function getRegulationZone(sido, sgg) {
    @param regZone   'A' | 'B' | null
    @param midRaw    정책 한도 판정용 일반가 (만원)
 ════════════════════════════════════════════ */
-function getLoanLimit(priceRaw, regZone, midRaw) {
+function getLoanLimit(priceRaw, regZone, midRaw, numeric=false) {
     if (!priceRaw || priceRaw <= 0) return null;
 
     const isReg = regZone === 'A' || regZone === 'B';
@@ -926,6 +927,7 @@ function getLoanLimit(priceRaw, regZone, midRaw) {
 
     /* 두 기준 중 낮은 값 */
     const finalAmt   = Math.min(ltvAmt, policyLimit);
+    if(numeric)return finalAmt;
     const isLtvLimit = finalAmt === ltvAmt && ltvAmt < policyLimit;
 
     function fmtAmt(man) {
@@ -1041,7 +1043,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             starBtn.setAttribute('aria-label',starBtn.title);
             updateFavoriteCount();
             /* 즐겨찾기 뷰에서 해제 시만 재렌더링 */
-            if (activeFavOnly && !isNowFav) applyFilters();
+            if ((activeFavOnly||smartQuery?.fav) && !isNowFav) applyFilters();
             return; /* accordion 코드 절대 실행 안됨 */
         }
 
@@ -1078,6 +1080,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     /* 검색 */
+    bindSmartSearch();
     const _si = document.getElementById('searchInput');
     const clearSearch = () => {
         clearTimeout(searchDebounceTimer);
@@ -1234,6 +1237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.classList.toggle('active', activeFirstHome);
         btn.title = activeFirstHome ? '생애최초 LTV 해제' : '생애최초 LTV 적용';
 
+        if(smartQuery?.loan){applyFilters(true);return;}
         renderInitial(true);
         if (_openItem && _anchorIdx >= 0) {
             const reopened = document.querySelectorAll('#listBody .group-item')[_anchorIdx];
@@ -2150,6 +2154,185 @@ function buildRegionChips(regions) {
 /* ════════════════════════════════════════════
    필터 + 정렬
 ════════════════════════════════════════════ */
+// Local Korean query grammar. Monetary values stay in CSV units (만원).
+function parseSmartQuery(input){
+    if(!input||input.length>256)return null;
+    let s=input.toLowerCase().normalize('NFC').replace(/(\d),(?=\d{3})/g,'$1')
+        .replace(/(\d+)\s*억\s*(\d{4})(?=\s*(?:이상|이하|초과|미만|원))/g,'$1억 $2만')
+        .replace(/(\d+)\s*만\s*원/g,'$1만원')
+        .replace(/(\d+)\s*억\s*원/g,'$1억')
+        .replace(/제곱미터|m²|m2/g,'㎡').replace(/[∼～]/g,'~')
+        .replace(/(\d+)\s*~\s*(\d+(?:\.\d+)?)\s*(억|만|평|㎡)/g,'$1$3~$2$3')
+        .replace(/(\d+)\s*억\s*(\d+)\s*천(?:만)?/g,(_,a,b)=>(+a*10000 + +b*1000)+'만')
+        .replace(/(\d+)\s*천\s*만/g,(_,a)=>(+a*1000)+'만');
+    const q={tests:[],labels:[],terms:[],fav:false,change:'',sort:'',error:''};
+    const label=t=>q.labels.push(t);
+    const test=(field,op,n)=>{
+        q.tests.push({field,op,n});
+        if(field==='대출')q.loan=true;
+    };
+    const money=n=>n>=10000?Math.floor(n/10000)+'억'+(n%10000?(n%10000).toLocaleString('ko-KR')+'만':''):n.toLocaleString('ko-KR')+'만';
+    const amount=v=>{
+        const [head,tail]=v.replace(/[원\s]/g,'').split('억');
+        return Math.round(tail===undefined?parseFloat(head):Number(head)*10000+(parseFloat(tail)||0));
+    };
+    s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,()=>{q.fav=true;label('즐겨찾기');return ' ';});
+    s=s.replace(/(?:가장\s*많이\s*)?(오른|올랐던|상승(?:한|순)?|내린|떨어진|하락(?:한|순)?|보합)(?=만|한|인|아파트|단지|\s|[?.!]|$)/g,(m,word)=>{
+        const dir=/^(오른|올랐|상승)/.test(word)?'up':word==='보합'?'same':'down';
+        if(q.change&&q.change!==dir)q.error='등락 조건은 하나씩 선택해 주세요.';
+        q.change=dir;
+        label('일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''));
+        if(m.includes('가장')||word.endsWith('순'))q.sort=dir==='up'?'diff_up':dir==='down'?'diff_down':'';
+        return ' ';
+    });
+    s=s.replace(/(?:가격|시세)?\s*(저렴한\s*순|낮은\s*순|싼\s*순|비싼\s*순|높은\s*순|최저가순|최고가순)/g,(_,part)=>{
+        q.sort=/비싼|높은|최고/.test(part)?'price_desc':'price_asc';
+        label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순');return ' ';
+    });
+    s=s.replace(/가장\s*(저렴한|싼|비싼)/g,(_,term)=>{
+        q.sort=term==='비싼'?'price_desc':'price_asc';
+        label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순');return ' ';
+    });
+    const moneyPattern=/(?:(대출(?:\s*(?:가능)?\s*(?:금액|한도|액)?)?|일반(?:거래)?가|하한가|상한가|시세|가격|매매가)(?:가|이|는|은)?)?\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(?:(?:~|부터|에서|-)\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)(?:까지|사이)?)?\s*(이하|이상|미만|초과|까지|부터|이내|대|정확히)?/g;
+    s=s.replace(moneyPattern,(m,f,v,end,op)=>{
+        const field=f?.startsWith('대출')?'대출':f==='하한가'||f==='상한가'?f:'일반가';
+        const n=amount(v);
+        if(!end&&!op&&!f&&!v.includes('억')&&!v.includes('원'))return m;
+        if(end||op==='대'){
+            const upper=end?amount(end):n+(v.includes('억')?10000:1000);
+            test(field,'이상',n);test(field,end?'이하':'미만',upper);
+            label(field+' '+money(n)+(end?'~'+money(upper):'대'));
+        }else{
+            const mode=({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
+            test(field,mode,n);label(field+' '+money(n)+' '+mode);
+        }
+        return ' ';
+    });
+    s=s.replace(/(공급|전용)?\s*(?:면적)?\s*(\d+(?:\.\d+)?)\s*(㎡|평)(?:형)?\s*(?:(?:~|부터|-)\s*(\d+(?:\.\d+)?)\s*(?:㎡|평)(?:까지)?)?\s*(이하|이상|미만|초과|대|까지|부터)?/g,(m,kind,number,unit,end,op)=>{
+        const field=(kind||(unit==='평'?'공급':'전용'))+unit,n=Number(number);
+        if(end&&m.split(unit).length!==3)q.error='범위 양쪽에 같은 면적 단위를 사용해 주세요.';
+        const mode=op==='까지'?'이하':op==='부터'?'이상':op;
+        if(end||!mode||mode==='대'){
+            const span=mode==='대'?10:number.includes('.')?0:1;
+            if(!span&&!end)test(field,'정확히',n);
+            else {test(field,'이상',n);test(field,end?'이하':'미만',end?+end:n+span);}
+        }else test(field,mode,n);
+        label(field.slice(0,2)+' '+n+(end?'~'+end:'')+unit+(mode||''));return ' ';
+    });
+    const request=/(찾아\s*줘|보여\s*줘|알려\s*줘|찾아주세요|보여주세요|검색해\s*줘|추천해\s*줘)/;
+    if(!q.labels.length&&!request.test(s))return null;
+    if(!q.labels.length)label('지역·단지');
+    s=s.replace(request,' ').replace(/[?!.,]/g,' ').replace(/(에서|에\s*있는|에\s*위치한)(?=\s|$)/g,' ')
+        .replace(/(?:지난\s*주|전주|이전|직전)(?:보다|\s*대비)?/g,' ')
+        .replace(/아파트(?:들)?(?:만|를|가|중)?/g,' ');
+    const skip=/^(단지|단지만|단지를|중|중에서|중에|인|인곳|인거|만|의|가|이|이고|이고요|인만큼|그리고|인것|이면서|시세가?|가격이?|일반가|기준|한|지역|매매|좀|위주로|전국|내|에|에서|과|와|으로|인곳만|있는|곳|곳만|매물|목록|아파트|단지들|순으로)$/;
+    q.terms=s.trim().split(/\s+/).filter(t=>t&&!skip.test(t)).map(t=>{
+        if(/^(서울|인천|대전|부산|울산|대구|세종)시$/.test(t))return t.slice(0,-1);
+        if(/^(강원|제주|전북)도$/.test(t))return t.slice(0,-1);
+        return t.replace(/([시군구동읍면])에$/,'$1');
+    });
+    if(q.terms.some(t=>/대출|이상|이하|초과|미만|이내|한도|평형|만원|^\d+억|또는/.test(t)))q.error='금액과 단위를 확인해 주세요. 예시에서 검색 문장을 선택할 수 있어요.';
+    for(const {field} of q.tests){
+        const tests=q.tests.filter(t=>t.field===field);
+        const low=Math.max(0,...tests.filter(t=>['이상','초과','정확히'].includes(t.op)).map(t=>t.n));
+        const high=Math.min(Infinity,...tests.filter(t=>['이하','미만','정확히'].includes(t.op)).map(t=>t.n));
+        if(low>high||(low===high&&tests.some(t=>t.n===low&&['초과','미만'].includes(t.op))))q.error='검색 조건이 서로 겹치지 않습니다. 범위를 확인해 주세요.';
+    }
+    return q;
+}
+
+function smartResults(groups,q){
+    if(q.fav&&!canFavorite())q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';
+    if(q.error)return [];
+    const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
+    const compare=(v,op,n)=>op==='이상'?v>=n:op==='이하'?v<=n:op==='초과'?v>n:op==='미만'?v<n:v===n;
+    const result=[];
+    let comparable=false,eligible=false;
+    for(const g of groups){
+        if(q.fav&&!favSet.has(g.favoriteKey))continue;
+        if(!q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):g.searchKey.includes(t)))continue;
+        if(!q.tests.length&&!q.change){result.push(g);continue;}
+        const rows=g.rows.filter(row=>{
+            for(const {field,op,n} of q.tests){
+                let v;
+                if(field==='대출')v=getLoanLimit(row.일반가Raw,g.regZone,row.일반가Raw,true);
+                else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slice(0,2)+(field.endsWith('평')?'평형':'면적')]);
+                else v=row[field+'Raw'];
+                if(!(v>0)||!compare(v,op,n))return false;
+            }
+            if(!q.change)return true;
+            eligible=true;
+            if(row.diffMid==null||!row.일반가Raw||row.일반가Raw-row.diffMid<=0)return false;
+            comparable=true;
+            return q.change==='up'?row.diffMid>0:q.change==='down'?row.diffMid<0:row.diffMid===0;
+        });
+        if(!rows.length)continue;
+        if(rows.length===g.rows.length){result.push(g);continue;}
+        let minPrice=Infinity,maxPrice=0,maxUp=0,maxDown=0;
+        for(const row of rows){
+            if(row.일반가Raw>0){minPrice=Math.min(minPrice,row.일반가Raw);maxPrice=Math.max(maxPrice,row.일반가Raw);}
+            maxUp=Math.max(maxUp,row.diffMid||0);maxDown=Math.min(maxDown,row.diffMid||0);
+        }
+        result.push({...g,rows,minPrice:minPrice===Infinity?0:minPrice,maxPrice,maxUp,maxDown});
+    }
+    if(q.fav&&!favSet.size)q.error='별표를 눌러 관심 단지를 먼저 등록해 주세요.';
+    else if(q.change&&eligible&&!comparable)q.error='비교할 이전 시세가 없습니다. 같은 단지·면적의 두 기준일 자료가 필요합니다.';
+    return result;
+}
+
+let smartQuery=null;
+function canSmartSearch(){
+    return isAdmin()||!!window._isDeputy||!window._isShareRecipient||window._shareSmart!==false;
+}
+function smartStatus(){
+    const allowed=canSmartSearch(),q=smartQuery;
+    document.getElementById('smartGuide').hidden=!allowed;
+    document.querySelector('.search-box').classList.toggle('smart-on',allowed);
+    const bar=document.getElementById('smartStatus');
+    bar.hidden=!allowed||!q;
+    if(bar.hidden){bar.textContent='';return;}
+    const text=[...q.terms,...q.labels,q.loan?(activeFirstHome?'생애최초 적용':'일반 조건'):''].filter(Boolean).join(' · ');
+    bar.textContent=filteredGroups.length.toLocaleString()+'개 단지  ·  '+text;
+    bar.title=text;
+}
+function bindSmartSearch(){
+    const dialog=document.getElementById('smartHelp'),input=document.getElementById('searchInput');
+    const examples=[
+        ['지역 + 가격','서울 강남구 15억 이하'],
+        ['면적 + 가격','경기 30평대 5억 이하 아파트 찾아줘'],
+        ['전용면적','인천 전용 84㎡ 3억~6억'],
+        ['대출 가능액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],
+        ['단지 + 정렬','서울 래미안 낮은 순'],
+        ['시세 변동','남양주시 지난주보다 가격이 하락한 아파트'],
+        ['즐겨찾기','내 즐겨찾기 중에서 가장 많이 오른 아파트 알려줘']
+    ];
+    function open(){
+        if(!canSmartSearch()||!accessValid()||dialog.open)return;
+        const list=dialog.querySelector('.smart-examples');
+        list.replaceChildren();
+        dialog.querySelector('.smart-current').textContent=smartQuery?[...smartQuery.terms,...smartQuery.labels].join(' · '):'';
+        for(const [name,query] of examples){
+            if(name==='즐겨찾기'&&!canFavorite())continue;
+            const btn=document.createElement('button'),tag=document.createElement('span');
+            btn.type='button';tag.textContent=name;btn.append(tag,query);
+            btn.onclick=()=>{
+                if(!canSmartSearch()||!accessValid())return;
+                clearTimeout(searchDebounceTimer);
+                input.value=query;
+                dialog.close();applyFilters();saveRecentSearch(query);renderRecentSearchUI();
+                aptMotion.enter(document.getElementById('listBody'));
+            };
+            list.append(btn);
+        }
+        dialog.showModal();dialog.scrollTop=0;
+    }
+    dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+    dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+    document.getElementById('smartGuide').onclick=open;
+    document.getElementById('smartStatus').onclick=open;
+    smartStatus();
+}
+
 function applyFilters(keepScroll=false) {
     const raw   = document.getElementById('searchInput').value.trim().toLowerCase();
     const terms = raw ? raw.split(/\s+/) : [];
@@ -2177,9 +2360,11 @@ function applyFilters(keepScroll=false) {
         result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
     }
 
-    if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
+    smartQuery=canSmartSearch()?parseSmartQuery(raw):null;
+    if(smartQuery)result=smartResults(result,smartQuery);
+    else if (terms.length > 0) result = result.filter(g => terms.every(t => g.searchKey.includes(t)));
 
-    switch (activeSort) {
+    switch (smartQuery?.sort||activeSort) {
         case 'name':      result = [...result].sort((a,b) => a.아파트.localeCompare(b.아파트,'ko')); break;
         case 'price_asc': result = [...result].sort((a,b) => (a.minPrice||Infinity)-(b.minPrice||Infinity)); break;
         case 'price_desc':result = [...result].sort((a,b) => b.maxPrice-a.maxPrice); break;
@@ -2191,7 +2376,8 @@ function applyFilters(keepScroll=false) {
             break;
     }
 
-    filteredGroups = activeFavOnly ? arrangeFavorites(result) : result;
+    filteredGroups = activeFavOnly && !smartQuery?.sort ? arrangeFavorites(result) : result;
+    smartStatus();
     requestAnimationFrame(syncScrollPadding);
     renderInitial(keepScroll);
 }
@@ -2373,7 +2559,11 @@ function renderInitial(keepScroll) {
     }
 
     if (total === 0) {
-        if(activeFavOnly && !visibleFavorites().length){
+        if(smartQuery){
+            listBody.innerHTML='<div class="empty-state"><span class="empty-icon">✦</span><p></p><small>필터와 조회 지역을 확인하거나 검색 예시를 선택해 주세요.</small><button class="smart-again" type="button">검색 예시 보기</button></div>';
+            listBody.querySelector('p').textContent=smartQuery.error||'조건을 모두 만족하는 평형이 없습니다.';
+            listBody.querySelector('button').onclick=()=>document.getElementById('smartGuide').click();
+        } else if(activeFavOnly && !visibleFavorites().length){
             listBody.innerHTML = '<div class="empty-state"><span class="empty-icon">⭐</span><p>현재 조회 범위에 즐겨찾기한 단지가 없습니다.</p><small>‘전체 목록’을 누른 뒤 단지 왼쪽의 ☆를 눌러 추가하세요.</small></div>';
         } else if(activeFavOnly){
             listBody.innerHTML='<div class="empty-state"><span class="empty-icon">🔍</span><p>조건에 맞는 즐겨찾기가 없습니다.</p><small>지역 탭, 검색어 또는 정렬 조건을 변경해 보세요.</small></div>';
@@ -2476,13 +2666,14 @@ function setupScrollTopBtn() {
 ════════════════════════════════════════════ */
 function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
     const showRates=deputy || document.getElementById('shareRatesToggle').checked;
-    const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,destroyOnInstall:false};
+    const smart=deputy||document.getElementById('shareSmartToggle').checked;
+    const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,smart,destroyOnInstall:false};
     const url=appLink(shareEncrypt(payload));
     const d=new Date(exp);
     const flags=deputy ? ['👤 부관리자 링크','사용 기간 제한 없음','설치·즐겨찾기·금리 허용'] : [
         '만료 '+d.toLocaleDateString('ko-KR')+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}),
         allowPwa && '📲 PWA 설치 허용',includeFavs && '⭐ 즐겨찾기 허용',
-        showRates?'금리 표시':'금리 숨김',window._isDeputy && '👤 부관리자 발행'
+        showRates?'금리 표시':'금리 숨김',smart?'스마트 검색 허용':'기본 검색만',window._isDeputy && '👤 부관리자 발행'
     ];
     document.getElementById('shareExpLabel').textContent=[...flags,scopeName(scope)].filter(Boolean).join('  ·  ');
     document.getElementById('shareLinkInput').value=SHARE_COPY_TEMPLATE(url,scope);
@@ -2501,7 +2692,7 @@ function openShareModal(modal){
 function bindShareOptions(modal,closeBtn){
     const deputy=document.getElementById('shareDeputyToggle');
     const sync=()=>{
-        document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
+        document.getElementById('shareSmartWrap').hidden=document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
         document.getElementById('shareResultBox').style.display='none';
         document.getElementById('shareUrlOnlyBtn').dataset.url='';
         document.getElementById('shareLinkInput').value='';
@@ -2843,7 +3034,10 @@ function updateFavoriteCount(){
 }
 function syncFavoriteAccess(){
     if(!allGroups.length || window._accessExpired)return;
-    if(!!document.querySelector('#regionFilter .fav-chip')===canFavorite())return;
+    if(!!document.querySelector('#regionFilter .fav-chip')===canFavorite()){
+        if(document.getElementById('smartGuide').hidden===canSmartSearch())applyFilters();
+        return;
+    }
     loadFavorites();
     buildRegionChips(currentRegions());
     applyFilters();
@@ -4527,7 +4721,7 @@ async function setupAppLayout(){
         if(region.parentNode!==target)target.prepend(region);
         star.hidden=style!=='B'||!canFavorite()||active;
         menu.title=active?'즐겨찾기 설정':activeRegion==='전체'?'메뉴':activeRegion;
-        input.placeholder=style!=='B'?'지역 또는 아파트명 검색':
+        input.placeholder=style!=='B'?(canSmartSearch()?'지역, 단지 또는 조건 검색':'지역 또는 아파트명 검색'):
             activeRegion==='전체'?'지역, 아파트 검색':(SHORT[activeRegion]||activeRegion)+' 내 검색';
     }
     new MutationObserver(syncStar).observe(region,{attributes:true,attributeFilter:['class'],childList:true});
