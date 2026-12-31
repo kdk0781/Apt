@@ -2543,3 +2543,8 @@ dialog.mobile-ui {
 .price-view summary:before{content:'＋';float:right}
 .price-view details[open] summary:before{content:'−'}
 @media(max-width:450px){.price-view{padding:10px}}
+.diff-period{padding:8px 14px;background:var(--badge-bg);color:var(--badge-text);font-size:12px;line-height:1.5;text-align:center;font-weight:650;word-break:keep-all}
+#listBody .empty-state small{display:block;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+#listBody .smart-again{min-height:44px;max-width:100%;white-space:normal;touch-action:manipulation}
+#listBody .group-item{overflow-anchor:none}
+#listBody .best-move{background:var(--primary-color);color:#172032;font-weight:750}
