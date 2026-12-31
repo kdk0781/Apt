@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.28';
+const APP_VERSION = 'v14.29';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -893,7 +893,6 @@ sessionStorage.setItem('_shr_pwa_prompt_shown', '1');
 }
 } catch (_) {}
 }
-document.getElementById('hardRefreshBtn').addEventListener('click', reloadAppCache);
 document.getElementById('listBody').addEventListener('click', (e) => {
 const starBtn = e.target.closest('.fav-star-btn');
 if (starBtn) {
@@ -2431,17 +2430,23 @@ if (sentinel) scrollObserver.observe(sentinel);
 }
 const SCROLL_TOP_THRESHOLD = 300;
 function setupScrollTopBtn() {
-const btn = document.getElementById('scrollTopBtn');
-if (!btn) return;
-window.addEventListener('scroll', () => {
-if (window.scrollY > SCROLL_TOP_THRESHOLD) {
-btn.classList.add('visible');
-} else {
-btn.classList.remove('visible');
+const top=document.getElementById('scrollTopBtn');
+const refresh=document.getElementById('hardRefreshBtn');
+let preventRepeatUntil=0;
+function sync(){
+const hide=window.scrollY<=SCROLL_TOP_THRESHOLD;
+if(top.hidden!==hide)top.hidden=hide;
 }
-}, { passive: true });
-btn.addEventListener('click', () => {
-window.scrollTo({ top: 0, behavior: aptMotion.enabled()?'smooth':'instant' });
+window.addEventListener('scroll',sync,{passive:true});
+window.addEventListener('pageshow',sync);
+sync();
+refresh.addEventListener('click',e=>{
+if(e.detail && performance.now()<preventRepeatUntil)return;
+void reloadAppCache();
+});
+top.addEventListener('click',()=>{
+preventRepeatUntil=performance.now()+650;
+window.scrollTo({top:0,behavior:aptMotion.enabled()?'smooth':'instant'});
 });
 }
 function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){

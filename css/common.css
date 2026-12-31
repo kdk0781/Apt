@@ -729,50 +729,27 @@ body.pyeong-mode .u-sqm    { display: none !important; }
 .group-item.has-reg.zone-B { border-left: 3px solid rgba(234, 88, 12, 0.45); }
 
 
-/* ══════════════════════════════════════
-   맨위로 버튼
-   ─────────────────────────────────────
-   - 우하단 고정 (fixed)
-   - 기본 숨김 → .visible 클래스로 표시
-   - opacity + translateY 트랜지션으로 자연스럽게 등장/소멸
-══════════════════════════════════════ */
-.scroll-top-btn {
-    position: fixed;
-    bottom: 28px;
-    right: 20px;
-    z-index: 200;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-
-    background: var(--chip-active-bg);
-    color: var(--chip-active-text);
-    border: none;
-    border-radius: 50%;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-    cursor: pointer;
-
-    /* 기본 숨김 상태 */
-    opacity: 0;
-    transform: translateY(12px);
-    pointer-events: none; /* 숨겨진 동안 클릭 막기 */
-    transition: opacity 0.28s ease, transform 0.28s ease;
+/* The gap belongs to this container so taps cannot reach a card underneath. */
+.floating-actions {
+    position:fixed;z-index:200;display:flex;flex-direction:column;gap:20px;
+    right:calc(20px + var(--apt-right,0px));
+    bottom:max(28px,calc(10px + var(--apt-bottom,0px)));
 }
-
-/* app.js 에서 .visible 추가 시 등장 */
-.scroll-top-btn.visible {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
+.floating-actions button {
+    display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;
+    padding:0;border:0;border-radius:50%;cursor:pointer;touch-action:manipulation;
+    background:var(--chip-active-bg);color:var(--chip-active-text);
+    box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .15s ease;
 }
-
-.scroll-top-btn:active {
-    transform: scale(0.92);
+.floating-actions .floating-refresh{background:#ffcf19;color:#142033}
+.floating-actions button[hidden]{display:none}
+.floating-actions button:disabled{opacity:.65;cursor:wait}
+.floating-actions button:active:not(:disabled){transform:scale(.92)}
+.floating-actions button:focus-visible{outline:3px solid var(--badge-text);outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+    .floating-actions .scroll-top-btn:not([hidden]){animation:top-appear .18s ease-out}
+    @keyframes top-appear{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
 }
-
 /* ── 무한스크롤 센티넬 ── */
 @media screen and (max-width: 768px) {
     .accordion-btn { padding: 18px 16px; }
@@ -2295,8 +2272,8 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
 .sheet-body .scope-switch span{padding:9px 14px;color:var(--text-main)}
 .sheet-body .scope-switch[aria-checked=false] span:first-child,.sheet-body .scope-switch[aria-checked=true] span:last-child{background:#ffcf19;color:#172132}
 .sheet-regions .fav-chip{display:none}
-.sheet-actions{margin:12px 0}
-.sheet-actions #hardRefreshBtn,.sheet-actions #shareBtnOpen{display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;min-width:0;flex:1;width:auto;height:46px;padding:0 4px;border-radius:12px}
+.sheet-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.sheet-actions #shareBtnOpen{display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;min-width:0;flex:1;width:auto;height:46px;padding:0 4px;border-radius:12px}
 
 .sheet-meta{background:var(--card-bg);border:1px solid var(--border-color);padding:10px;border-radius:15px}
 .sheet-meta :is(.meta-row,.date-action-row){display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:5px 0;margin:0}
@@ -2406,10 +2383,7 @@ dialog.mobile-ui {
     max-height:min(95dvh,calc(100dvh - var(--apt-top) - 8px));
     max-width:calc(100% - var(--apt-left) - var(--apt-right));
 }
-.scroll-top-btn {
-    right:calc(20px + var(--apt-right));
-    bottom:max(28px,calc(10px + var(--apt-bottom)));
-}
+
 
 /* v14.23 · only animate user-facing controls, never an entire CSV list of cards. */
 #motionSwitch {
@@ -2537,3 +2511,14 @@ dialog.mobile-ui {
 
 .accordion-btn:focus-visible{outline:2px solid var(--badge-text);outline-offset:-3px}
 .accordion-btn,.region-chip,.saved-tab{touch-action:manipulation}
+
+/* Keep the final card and status notices clear of the floating buttons. */
+.container{padding-bottom:calc(146px + var(--apt-bottom,0px))}
+@media(max-width:720px){
+    .apt-toast{
+        bottom:calc(88px + var(--apt-bottom,0px));
+    }
+    body:has(#scrollTopBtn:not([hidden])) .apt-toast{
+        bottom:calc(152px + var(--apt-bottom,0px));
+    }
+}

@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.28
+/* 아파트 시세표 v14.29
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.28';
+const APP_VERSION = 'v14.29';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -1053,7 +1053,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (_) {}
     }
 
-    document.getElementById('hardRefreshBtn').addEventListener('click', reloadAppCache);
+
 
     /* ─────────────────────────────────────────
        listBody 클릭 위임
@@ -2839,21 +2839,24 @@ const SCROLL_TOP_THRESHOLD = 300;
  * 클릭 시 window.scrollTo smooth 로 상단 이동.
  */
 function setupScrollTopBtn() {
-    const btn = document.getElementById('scrollTopBtn');
-    if (!btn) return;
-
-    /* 스크롤 이벤트: 임계값 초과 시 버튼 노출 */
-    window.addEventListener('scroll', () => {
-        if (window.scrollY > SCROLL_TOP_THRESHOLD) {
-            btn.classList.add('visible');
-        } else {
-            btn.classList.remove('visible');
-        }
-    }, { passive: true }); /* passive: true → 스크롤 성능 최적화 */
-
-    /* 클릭 이벤트: 부드러운 상단 이동 */
-    btn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: aptMotion.enabled()?'smooth':'instant' });
+    const top=document.getElementById('scrollTopBtn');
+    const refresh=document.getElementById('hardRefreshBtn');
+    let preventRepeatUntil=0;
+    function sync(){
+        const hide=window.scrollY<=SCROLL_TOP_THRESHOLD;
+        if(top.hidden!==hide)top.hidden=hide;
+    }
+    window.addEventListener('scroll',sync,{passive:true});
+    window.addEventListener('pageshow',sync);
+    sync();
+    refresh.addEventListener('click',e=>{
+        if(e.detail && performance.now()<preventRepeatUntil)return;
+        void reloadAppCache();
+    });
+    top.addEventListener('click',()=>{
+        // A second tap in the same spot after scrolling up must not reload the app.
+        preventRepeatUntil=performance.now()+650;
+        window.scrollTo({top:0,behavior:aptMotion.enabled()?'smooth':'instant'});
     });
 }
 
