@@ -82,7 +82,7 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1433">
+    <link rel="stylesheet" href="css/common.css?v=1434">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
@@ -94,9 +94,11 @@
       <button type="button" id="smartRun">검색</button>
     </div>
     <p id="smartHint" aria-live="polite"></p>
-    <div id="smartParts"></div>
+    <div id="draftPeriod" class="period-help" role="status" hidden></div>
+      <div id="smartParts"></div>
     <details class="query-guide">
       <summary>검색 가이드 <small>지역 + 면적 + 가격</small></summary>
+      <p class="period-help"><b>처음 접속하셨나요?</b><br>지난주 자료를 자동으로 받은 뒤부터 등락을 볼 수 있어요. 자료를 받지 못하면 메뉴의 ‘등락 비교’에서 ‘다시 확인’을 누르세요. 기기 저장일 비교는 이 기기에 이전 시세가 남아 있을 때만 사용할 수 있어요.</p>
       <ol>
         <li>지역이나 단지명을 먼저 적으세요. 예를 들어 <b>서울 강남구</b>로 시작해 보세요.</li>
         <li><b>30평대 15억 이하</b>처럼 원하는 조건을 붙이세요. 가격 범위는 <b>10억~15억</b>처럼 씁니다.</li>
@@ -229,6 +231,7 @@
             </select>
         </div>
 
+        <div id="sortHelp" class="period-help" role="status" hidden></div>
         </div>
         <div class="mobile-line sheet-theme">화면 테마
                 <div class="theme-switch" role="group" aria-label="화면 테마">
@@ -471,7 +474,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1433" defer></script>
-<script src="js/ticker.js?v=1433" defer></script>
+<script src="js/app.js?v=1434" defer></script>
+<script src="js/ticker.js?v=1434" defer></script>
 </body>
 </html>

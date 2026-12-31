@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.33';
+const APP_VERSION = 'v14.34';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -950,7 +950,7 @@ window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: aptMo
 });
 bindSmartSearch();
 document.getElementById('compareMode').onchange=e=>selectBasis(e.target.value);
-document.getElementById('weekRetry').onclick=()=>ensureWeekly();
+document.getElementById('weekRetry').onclick=()=>{ensureWeekly();if(smartQuery?.waiting||['diff_up','diff_down'].includes(activeSort))applyFilters(true);};
 const _si = document.getElementById('searchInput');
 const clearSearch = () => {
 clearTimeout(searchDebounceTimer);
@@ -1622,10 +1622,61 @@ const d=compareMode==='device'?baseline.local:baseline.week?.dateText;
 if(!d)return baseline.loading?'지난주 시세 확인 중':'지난주 비교 자료 없음';
 return (compareMode==='device'?'기기 저장일 ':'지난주 ')+d.slice(0,10)+' 대비';
 }
+function weeklyNotice(draftQuery){
+const state=baseline;
+if(!state)return;
+const message=(q)=>{
+if(!q?.weekly&&compareMode==='device')return compareHint()+' · 메뉴에서 지난주 비교로 바꿀 수 있어요.';
+if(state.week)return '지난주 '+state.week.dateText.slice(0,10)+' 대비 · 같은 평형의 일반가로 비교합니다.'+(state.failed?' 저장된 주간 자료를 사용 중입니다.':'');
+return state.loading?'지난주 시세를 불러오고 있어요. 처음 접속해도 자료가 준비되면 결과가 자동으로 표시됩니다.':
+'지난주 자료를 받지 못해 등락을 확인할 수 없어요. 인터넷 연결 후 다시 확인해 주세요.';
+};
+const sort=document.getElementById('sortHelp');
+const mode=smartQuery?.sort||activeSort;
+sort.hidden=!['diff_up','diff_down','price_asc','price_desc'].includes(mode);
+if(!sort.hidden)sort.textContent=mode.startsWith('price_')?
+'현재 일반가 순서입니다. 지난주와 비교하려면 상승순 또는 하락순을 선택하세요.':message(smartQuery);
+const hint=document.getElementById('draftPeriod');
+if(draftQuery===undefined){
+if(!document.getElementById('smartHelp').open)return;
+draftQuery=parseSmartQuery(document.getElementById('smartDraft').value.trim());
+}
+hint.hidden=!draftQuery?.change||!!draftQuery.error;
+if(!hint.hidden)hint.textContent=message(draftQuery);
+}
+function comparisonUnavailable(list,count){
+const state=baseline;
+const title=state.loading?'지난주 시세 확인 중':'지난주 시세를 확인할 수 없어요';
+if(count)count.textContent=state.loading?title:'비교 자료 필요';
+const panel=document.createElement('section');
+panel.id='comparisonNotice';
+panel.setAttribute('role','status');
+panel.innerHTML='<strong></strong><p></p><small></small><div></div>';
+panel.querySelector('strong').textContent=title;
+panel.querySelector('p').textContent=state.loading?
+'첫 접속에도 지난주 자료를 자동으로 불러옵니다. 준비되면 지금 선택한 조건으로 결과를 보여 드려요.':
+'등락을 보려면 두 주의 시세가 필요합니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. 현재 시세는 계속 볼 수 있어요.';
+panel.querySelector('small').textContent='이번 주 '+state.date.slice(0,10)+' · 지난주 '+new Date(priceDay(state.date)-weekMs).toISOString().slice(0,10).replaceAll('-','.');
+function action(title,click){
+const btn=document.createElement('button');
+btn.type='button';btn.textContent=title;btn.onclick=click;
+panel.querySelector('div').append(btn);
+}
+if(!state.loading)action('지난주 다시 확인',()=>{ensureWeekly();applyFilters();});
+if(state.local)action('기기 저장일 '+state.local.slice(0,10)+' 대비 검색',searchSavedDate);
+if(smartQuery?.change)action('검색 조건 수정',()=>document.getElementById('smartGuide').click());
+else action('기본순으로 보기',()=>{
+activeSort='default';
+document.getElementById('sortSelect').value=activeSort;
+applyFilters();
+});
+list.replaceChildren(panel);
+}
 function showBasis(){
 const state=baseline;
 if(!state)return;
 const select=document.getElementById('compareMode');
+weeklyNotice();
 const option=select.options[1];
 option.disabled=!state.local;
 option.textContent=state.local?'기기 저장일 · '+state.local.slice(0,10):'기기 저장 자료 없음';
@@ -1661,6 +1712,8 @@ state.loading=true;
 state.failed=false;
 state.checked=Date.now();
 showBasis();
+const panel=document.getElementById('comparisonNotice');
+if(panel)comparisonUnavailable(panel.parentElement,document.getElementById('resultCount'));
 findWeek(state).catch(()=>null).then(entry=>{
 function finish(){
 if(state!==baseline||!accessValid())return;
@@ -2360,6 +2413,7 @@ const draft=document.getElementById('smartDraft'),chips=document.getElementById(
 hint=document.getElementById('smartHint'),history=document.getElementById('smartHistory');
 function analyze(){
 const text=draft.value.trim(),q=parseSmartQuery(text);
+weeklyNotice(q);
 const parts=(q?q.terms:text.split(/\s+/)).filter(Boolean).map(t=>[t,t]);
 if(q)q.sources.forEach((raw,i)=>parts.push([q.labels[i],raw]));
 if(q?.floor){
@@ -2490,6 +2544,7 @@ result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시�
 }
 if(smartQuery)result=smartResults(result,smartQuery);
 else if (terms.length > 0) result = result.filter(g => terms.every(t => matchesKeyword(g,t)));
+if(smartQuery&&!smartQuery.error&&['diff_up','diff_down'].includes(smartQuery.sort||activeSort)&&compareMode==='week'&&!hasWeeklyBase)smartQuery.waiting=true;
 if(smartQuery?.waiting&&!baseline?.failed)ensureWeekly();
 switch (smartQuery?.sort||activeSort) {
 case 'name': result = [...result].sort((a,b) => a.아파트.localeCompare(b.아파트,'ko')); break;
@@ -2503,6 +2558,7 @@ result = result.filter(g => g.maxDown < 0).sort((a,b) => a.maxDown-b.maxDown);
 break;
 }
 filteredGroups = activeFavOnly && !smartQuery?.sort ? arrangeFavorites(result) : result;
+weeklyNotice();
 smartStatus();
 requestAnimationFrame(syncScrollPadding);
 renderInitial(keepScroll);
@@ -2656,22 +2712,14 @@ countEl.textContent = isFiltered
 : `전체 ${allGroups.length.toLocaleString()}개 단지`;
 }
 if (total === 0) {
-if(!smartQuery&&['diff_up','diff_down'].includes(activeSort)&&compareMode==='week'&&!hasWeeklyBase){
-listBody.innerHTML='<div class="empty-state"><p></p></div>';
-listBody.querySelector('p').textContent=baseline?.loading?'지난주 시세 확인 중':'지난주 자료 없음 · 메뉴에서 다시 확인해 주세요.';
+if(smartQuery?.waiting||(!smartQuery&&['diff_up','diff_down'].includes(activeSort)&&compareMode==='week'&&!hasWeeklyBase)){
+comparisonUnavailable(listBody,countEl);
 }else if(smartQuery){
-if(smartQuery.waiting&&countEl)countEl.textContent=baseline?.loading?'지난주 시세 확인 중':'지난주 시세 확인 필요';
 listBody.innerHTML='<div class="empty-state"><span class="empty-icon">✦</span><p></p><small>필터와 조회 지역을 확인하거나 검색 예시를 선택해 주세요.</small><button class="smart-again" type="button">검색 예시 보기</button></div>';
 listBody.querySelector('p').textContent=smartQuery.error||'조건을 모두 만족하는 평형이 없습니다.';
 listBody.querySelector('button').onclick=()=>document.getElementById('smartGuide').click();
 const small=listBody.querySelector('small'),q=smartQuery;
-if(q.waiting&&baseline){
-listBody.querySelector('p').textContent=baseline.loading?'지난주 시세를 확인하고 있어요.':'지난주 시세를 불러오지 못했어요.';
-small.textContent='이번 주 '+baseline.date.slice(0,10)+' · 지난주 '+new Date(priceDay(baseline.date)-weekMs).toISOString().slice(0,10).replaceAll('-','.');
-const action=(title,click)=>{const btn=document.createElement('button');btn.type='button';btn.className='smart-again';btn.textContent=title;btn.onclick=click;small.after(btn);};
-if(!baseline.loading)action('지난주 다시 확인',()=>{ensureWeekly();applyFilters();});
-if(baseline.local)action('기기 저장일 '+baseline.local.slice(0,10)+' 대비 검색',searchSavedDate);
-}else if(q.compared&&!q.error&&q.delta){
+if(q.compared&&!q.error&&q.delta){
 small.textContent=compareHint(q)+' · '+q.compared+'개 평형 확인 · 일반가 최대 '+(q.change==='up'?'상승액 '+q.maxRise.toLocaleString():'하락액 '+q.maxFall.toLocaleString())+'만 원';
 const maximum=q.change==='up'?q.maxRise:q.maxFall;
 if(maximum>0&&q.delta.length===1&&q.delta[0][0]==='이상'&&maximum<q.delta[0][1]&&q.deltaSource!=null){
