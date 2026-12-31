@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.32';
+const APP_VERSION = 'v14.33';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -949,6 +949,8 @@ window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: aptMo
 }
 });
 bindSmartSearch();
+document.getElementById('compareMode').onchange=e=>selectBasis(e.target.value);
+document.getElementById('weekRetry').onclick=()=>ensureWeekly();
 const _si = document.getElementById('searchInput');
 const clearSearch = () => {
 clearTimeout(searchDebounceTimer);
@@ -1088,7 +1090,8 @@ renderRecentSearchUI();
 requestPushPermission();
 return;
 }
-commitInput();
+if(v&&lastAppliedSearch===v.toLowerCase())applyFilters(false,true);
+else commitInput();
 _saveSearchTerm();
 _si.blur();
 renderRecentSearchUI();
@@ -1590,21 +1593,13 @@ return decodeCsv(await new Blob(parts).arrayBuffer());
 async function findWeek(state){
 const {date,scope}=state;
 const key='week:'+scope;
-const saved=await dbGet(key);
-if(priorWeek(date,saved))return saved;
-if(scope==='capital'){
-const national=await dbGet('prices:nationwide');
-for(const entry of [national?.curr,national?.prev]){
-if(priorWeek(date,entry))return {dateText:entry.dateText,p:Object.fromEntries(
-Object.entries(entry.p).filter(([k])=>CAPITAL_REGIONS.has(k.split('|')[0])))};
-}
-}
 const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
 try{
-const commits=await historyPacket('https://api.github.com/repos/kdk0781/Apt/commits?path=excel%2Fmap.csv&per_page=6',ctrl.signal,true);
-for(const {sha} of commits.slice(0,6)){
+const commits=await historyPacket('https://api.github.com/repos/kdk0781/Apt/commits?path=excel%2Fmap.csv&per_page=12',ctrl.signal,true);
+for(const {sha} of commits.slice(0,12)){
 if(state!==baseline||!accessValid())return;
 if(!/^[0-9a-f]{40}$/.test(sha))continue;
+if(state.week?.sha===sha)return state.week;
 const text=await historyPacket('https://raw.githubusercontent.com/kdk0781/Apt/'+sha+'/excel/map.csv',ctrl.signal,false,date);
 const d=csvPeriod(text.slice(0,4096).split(/\r?\n/));
 if(priceDay(d)<priceDay(date)-weekMs)break;
@@ -1613,44 +1608,96 @@ const {baseDateText,flatData}=parsePriceRows(text);
 if(state!==baseline||scope!==getScope()||!flatData.length)break;
 const snapshot=buildCachePayload(baseDateText,flatData);
 if(priorWeek(date,snapshot)){
+snapshot.sha=sha;
 void dbPut(key,snapshot);
 return snapshot;
 }
 }
 }finally{clearTimeout(timer);}
 }
-function ensureWeekly(){
+let compareMode='week';
+function compareHint(){
+if(!baseline)return '';
+const d=compareMode==='device'?baseline.local:baseline.week?.dateText;
+if(!d)return baseline.loading?'지난주 시세 확인 중':'지난주 비교 자료 없음';
+return (compareMode==='device'?'기기 저장일 ':'지난주 ')+d.slice(0,10)+' 대비';
+}
+function showBasis(){
 const state=baseline;
-if(!state||state.loading||state.failed||hasWeeklyBase)return;
-state.loading=true;
-findWeek(state).catch(()=>null).then(entry=>{
-if(state!==baseline||!accessValid())return;
-state.loading=false;
-if(priorWeek(state.date,entry)){
-if(!state.local){
-state.local=entry.dateText;
+if(!state)return;
+const select=document.getElementById('compareMode');
+const option=select.options[1];
+option.disabled=!state.local;
+option.textContent=state.local?'기기 저장일 · '+state.local.slice(0,10):'기기 저장 자료 없음';
+select.options[0].textContent='지난주 · '+new Date(priceDay(state.date)-weekMs).toISOString().slice(0,10).replaceAll('-','.');
+select.value=compareMode;
+const status=document.getElementById('weekStatus');
+status.textContent=state.loading?'지난주 확인 중':state.failed?(state.week?'저장된 주간 자료':'지난주 자료 없음'):state.week?'GitHub 확인 완료':'';
+document.getElementById('weekRetry').hidden=!state.failed;
+const sort=document.getElementById('sortSelect');
+for(const [v,name] of [['diff_up','🔺 상승순'],['diff_down','🔽 하락순']])
+sort.querySelector('[value="'+v+'"]').textContent=name+(compareMode==='device'?' · 기기':' · 주간');
+}
+function applyBasis(){
+const state=baseline;
+if(!state)return;
+const snapshot=compareMode==='device'?state.device:state.week;
+showBasis();
+if(state.applied===snapshot)return;
+state.applied=snapshot;
 for(const g of allGroups){
 g.maxUp=g.maxDown=0;
 for(const r of g.rows){
-setPriceDiff(r,entry.p[buildPriceKey(r)]);
+setPriceDiff(r,snapshot?.p[buildPriceKey(r)]);
 g.maxUp=Math.max(g.maxUp,r.diffMid||0);
 g.maxDown=Math.min(g.maxDown,r.diffMid||0);
 }
 }
 }
+function ensureWeekly(){
+const state=baseline;
+if(!state||state.loading||!accessValid())return;
+state.loading=true;
+state.failed=false;
+state.checked=Date.now();
+showBasis();
+findWeek(state).catch(()=>null).then(entry=>{
+function finish(){
+if(state!==baseline||!accessValid())return;
+if(csvPointer||csvComposing||searchDebounceTimer||document.hidden||Date.now()<csvIdleAfter){
+state.timer=setTimeout(finish,document.hidden?1800:350);return;
+}
+state.loading=false;
+if(priorWeek(state.date,entry)){
 state.week=entry;
 hasWeeklyBase=true;
 }else state.failed=true;
-const input=document.getElementById('searchInput');
-if(smartQuery?.waiting&&input.value.trim().toLowerCase()===lastAppliedSearch)applyFilters();
+showBasis();
+if(compareMode==='device')return;
+if(state.applied===state.week&&!smartQuery?.waiting&&!['diff_up','diff_down'].includes(activeSort)){
+for(const label of document.querySelectorAll('#listBody .diff-period'))label.textContent=compareHint()+' · 일반가로 등락 검색';
+return;
+}
+const view=csvView();
+applyBasis();
+applyFilters(true);
+restoreCsvView(view);
+}
+finish();
 });
 }
-function comparisonDate(q){
-return q?.change&&q.weekly?baseline?.week?.dateText:baseline?.local||baseline?.week?.dateText;
+function selectBasis(mode){
+if(!baseline||mode==='device'&&!baseline.device)return;
+compareMode=mode;
+if(mode==='device'&&smartQuery?.weekly&&smartQuery.change){
+const input=document.getElementById('searchInput');
+input.value=input.value.replace(/(?:지난\s*주|저번\s*주|일주일\s*전|1주일?\s*전|전주(?=\s*(?:대비|보다)))(?:\s*(?:보다|대비|에\s*비해|와\s*비교해))?/g,' ').replace(/\s+/g,' ').trim();
+lastAppliedSearch=input.value.trim().toLowerCase();
 }
-function compareHint(q){
-const date=comparisonDate(q);
-return date?(priceDay(baseline.date)-priceDay(date)===weekMs?'지난주 ':'기기 저장일 ')+date.slice(0,10)+' 대비':'';
+const view=csvView();
+applyBasis();
+applyFilters(true);
+restoreCsvView(view);
 }
 function csvPeriod(lines){
 let baseDateText = '';
@@ -1718,11 +1765,8 @@ return {flatData,baseDateText};
 async function parseAndRender(csv,live=false){
 const {flatData,baseDateText}=parsePriceRows(csv);
 if (!flatData.length || !baseDateText) throw new Error('CSV 형식 또는 기준일 오류');
-let compCache = await syncPriceCache(baseDateText, flatData);
-if(!compCache){
-const saved=await dbGet('week:'+getScope());
-if(priorWeek(baseDateText,saved))compCache=saved;
-}
+const [device,saved]=await Promise.all([syncPriceCache(baseDateText,flatData),dbGet('week:'+getScope())]);
+const week=priorWeek(baseDateText,saved)?saved:null;
 if (!accessValid()) return;
 if(live && csvBusy())return false;
 const view=live?csvView():null;
@@ -1730,9 +1774,10 @@ const oldPrices=live?aptMotion.snapshot():null;
 if(live)document.getElementById('csvUpdateBanner')?.remove();
 const dateLabel = document.getElementById('baseDateLabel');
 if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
-hasWeeklyBase=priorWeek(baseDateText,compCache);
-baseline={date:baseDateText,scope:getScope(),local:compCache?.dateText||'',week:hasWeeklyBase?compCache:null};
-if(compCache?.p)for(const row of flatData)setPriceDiff(row,compCache.p[buildPriceKey(row)]);
+clearTimeout(baseline?.timer);
+if(!device?.p)compareMode='week';
+hasWeeklyBase=!!week;
+baseline={date:baseDateText,scope:getScope(),local:device?.dateText||'',device,week};
 const map = new Map();
 for (const row of flatData) {
 const key = `${row.시도}|${row.시군구}|${row.동}|${row.아파트}`;
@@ -1768,6 +1813,8 @@ const regions = currentRegions();
 if (!regions.includes(activeRegion)) activeRegion = '전체';
 buildRegionChips(regions);
 requestAnimationFrame(syncScrollPadding);
+applyBasis();
+ensureWeekly();
 applyFilters(live);
 if(view){restoreCsvView(view);aptMotion.prices(oldPrices);}
 }
@@ -1942,7 +1989,7 @@ const _showFavChip = canFavorite();
 if (!_showFavChip) activeFavOnly = false;
 const regionSet = new Set(regions);
 const ordered = capitalOnly
-? CAPITAL_CHIPS
+? ['전체',...CAPITAL_CHIPS]
 : REGION_ORDER.filter(r => regionSet.has(r));
 if (!capitalOnly) regions.forEach(r => { if (!ordered.includes(r)) ordered.push(r); });
 wrap.innerHTML = [
@@ -1961,23 +2008,25 @@ wrap.dataset.bound = '1';
 wrap.addEventListener('click', (e) => {
 const chip = e.target.closest('.region-chip');
 if (!chip || !accessValid()) return;
+const exiting=temporaryFav;
+if(exiting){
+leaveSearchFavorites();
+document.getElementById('searchInput').value='';
+renderRecentSearchUI();
+}
 if (chip.dataset.fav) {
 if (!canFavorite()) return;
-activeFavOnly = !activeFavOnly;
+activeFavOnly = !exiting&&!activeFavOnly;
 if(!activeFavOnly)rememberFavoriteView();
 wrap.scrollLeft=0;
 activeRegion = '전체';
 } else {
 const region = chip.dataset.region;
-if (!region || !allowedRegion(region)) return;
+if (!region || (region!=='전체'&&!allowedRegion(region))) return;
 activeFavOnly = false;
 activeRegion = getScope()==='capital' && activeRegion===region ? '전체' : region;
 }
-wrap.querySelectorAll('.region-chip').forEach(c => {
-const selected = c.dataset.fav ? activeFavOnly : !activeFavOnly && c.dataset.region===activeRegion;
-c.classList.toggle('active',selected);
-c.setAttribute('aria-pressed',String(selected));
-});
+markCategory();
 applyFilters();
 });
 let isDragging = false;
@@ -2042,6 +2091,7 @@ const amount=v=>{
 const [head,tail]=v.replace(/[원\s]/g,'').split('억');
 return Math.round(tail===undefined?parseFloat(head):Number(head)*10000+(parseFloat(tail)||0));
 };
+s=s.replace(/즐겨\s*찾기|관심\s*단지|관심\s*아파트/g,'즐겨찾기');
 s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,m=>{q.fav=true;label('즐겨찾기',m);return ' ';});
 q.weekly=/(?:지난\s*주|전주(?=\s*(?:대비|보다)))/.test(s);
 s=s.replace(/(\d+\s*억\s*~\s*\d+\s*억)\s+(?=\d+\s*만)/g,'$1 그리고 ')
@@ -2164,11 +2214,11 @@ return !!compact&&!!g.compactKey&&g.compactKey.includes(compact);
 }
 function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
 function smartResults(groups,q){
-if(!q.error&&q.weekly&&q.change&&typeof hasWeeklyBase!=='undefined'&&!hasWeeklyBase){
+if(!q.error&&q.change&&(q.weekly||(typeof compareMode!=='undefined'&&compareMode==='week'))&&typeof hasWeeklyBase!=='undefined'&&!hasWeeklyBase){
 q.waiting=true;
 q.error='지난주 시세를 확인할 수 없습니다.';
 }
-if(q.fav&&!canFavorite())q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';
+if(q.fav&&!canFavorite()){q.waiting=false;q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';}
 if(q.error)return [];
 const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
 const compare=(v,op,n)=>op==='이상'?v>=n:op==='이하'?v<=n:op==='초과'?v>n:op==='미만'?v<n:v===n;
@@ -2179,11 +2229,7 @@ for(const g of groups){
 if(q.fav&&!favSet.has(g.favoriteKey))continue;
 if(!q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):matchesKeyword(g,t)))continue;
 if(!q.tests.length&&!q.change){result.push(g);continue;}
-const alt=typeof baseline!=='undefined'&&baseline?.week&&(q.weekly&&q.change||!baseline.local)&&baseline.local!==baseline.week.dateText;
-const candidates=alt?g.rows.map(r=>{
-const copy={...r};setPriceDiff(copy,baseline.week.p[buildPriceKey(r)]);return copy;
-}):g.rows;
-const rows=candidates.filter(row=>{
+const rows=g.rows.filter(row=>{
 for(const {field,op,n} of q.tests){
 let v;
 if(field==='대출')v=getLoanLimit(q.floor==='1층'?row.하한가Raw:row.일반가Raw,g.regZone,row.일반가Raw,true,firstHomeFor(q));
@@ -2202,7 +2248,7 @@ if(q.delta&&!q.delta.every(([op,n])=>compare(Math.abs(row.diffMid),op,n)))return
 return q.change==='up'?row.diffMid>0:q.change==='down'?row.diffMid<0:row.diffMid===0;
 });
 if(!rows.length)continue;
-if(!alt&&rows.length===g.rows.length){result.push(g);continue;}
+if(rows.length===g.rows.length){result.push(g);continue;}
 let minPrice=Infinity,maxPrice=0,maxUp=0,maxDown=0;
 for(const row of rows){
 if(row.일반가Raw>0){minPrice=Math.min(minPrice,row.일반가Raw);maxPrice=Math.max(maxPrice,row.일반가Raw);}
@@ -2356,7 +2402,7 @@ const value=draft.value.trim().replace(/[\r\n]+/g,' ');
 const q=parseSmartQuery(value);
 if(q?.error){draft.focus();return;}
 clearTimeout(searchDebounceTimer);
-input.value=value;dialog.close();applyFilters();
+input.value=value;dialog.close();applyFilters(false,true);
 if(value)saveRecentSearch(value);
 renderRecentSearchUI();aptMotion.enter(document.getElementById('listBody'));
 }
@@ -2378,15 +2424,47 @@ document.getElementById('smartGuide').onclick=open;
 document.getElementById('smartStatus').onclick=open;
 smartStatus();
 }
-function searchSavedDate(){
-const input=document.getElementById('searchInput');
-input.value=input.value.replace(/(?:지난\s*주|저번\s*주|일주일\s*전|1주일?\s*전|전주(?=\s*(?:대비|보다)))(?:\s*(?:보다|대비|에\s*비해|와\s*비교해))?/g,' ').replace(/\s+/g,' ').trim();
-applyFilters();
+function searchSavedDate(){selectBasis('device');}
+let temporaryFav=false;
+function markCategory(){
+const wrap=document.getElementById('regionFilter');
+wrap.querySelectorAll('.region-chip').forEach(c=>{
+const selected=c.dataset.fav?activeFavOnly:!activeFavOnly&&c.dataset.region===activeRegion;
+c.classList.toggle('active',selected);
+c.setAttribute('aria-pressed',String(selected));
+});
+if(activeFavOnly||activeRegion==='전체')wrap.scrollLeft=0;
 }
-function applyFilters(keepScroll=false) {
+function leaveSearchFavorites(){
+if(!temporaryFav)return;
+temporaryFav=false;
+restoreFavoriteView();
+activeFavOnly=false;
+}
+function applyFilters(keepScroll=false,submitted=false) {
 const raw = document.getElementById('searchInput').value.trim().toLowerCase();
 clearTimeout(searchDebounceTimer);
 searchDebounceTimer=null;
+const newSearch=submitted||lastAppliedSearch!==raw;
+smartQuery=canSmartSearch()?parseSmartQuery(raw):null;
+if(newSearch&&raw){
+const wantsFav=!!smartQuery?.fav&&canFavorite();
+if(!wantsFav)leaveSearchFavorites();
+activeRegion='전체';
+activeFavOnly=wantsFav;
+if(wantsFav){
+temporaryFav=true;
+favoriteCity=favoriteDong='';
+}
+markCategory();
+}else if(temporaryFav&&(!raw||!smartQuery?.fav||!canFavorite())){
+leaveSearchFavorites();
+markCategory();
+}
+if(smartQuery?.weekly&&smartQuery.change&&compareMode!=='week'){
+compareMode='week';
+applyBasis();
+}
 lastAppliedSearch=raw;
 const terms = raw ? raw.split(/\s+/) : [];
 let result = allGroups;
@@ -2401,7 +2479,7 @@ else favChip.removeAttribute('aria-label');
 }
 if(activeFavOnly){
 result=favoriteSelection();
-rememberFavoriteView();
+if(!temporaryFav)rememberFavoriteView();
 }else{
 renderFavoriteTabs('favoriteCities',[],'');
 renderFavoriteTabs('favoriteDongs',[],'');
@@ -2410,10 +2488,9 @@ syncBackupUI();
 if (!activeFavOnly && activeRegion !== '전체') {
 result = result.filter(g => (getScope() === 'capital' ? capitalRegionKey(g.시도) : g.시도) === activeRegion);
 }
-smartQuery=canSmartSearch()?parseSmartQuery(raw):null;
 if(smartQuery)result=smartResults(result,smartQuery);
 else if (terms.length > 0) result = result.filter(g => terms.every(t => matchesKeyword(g,t)));
-if(smartQuery?.waiting)ensureWeekly();
+if(smartQuery?.waiting&&!baseline?.failed)ensureWeekly();
 switch (smartQuery?.sort||activeSort) {
 case 'name': result = [...result].sort((a,b) => a.아파트.localeCompare(b.아파트,'ko')); break;
 case 'price_asc': result = [...result].sort((a,b) => (a.minPrice||Infinity)-(b.minPrice||Infinity)); break;
@@ -2579,7 +2656,10 @@ countEl.textContent = isFiltered
 : `전체 ${allGroups.length.toLocaleString()}개 단지`;
 }
 if (total === 0) {
-if(smartQuery){
+if(!smartQuery&&['diff_up','diff_down'].includes(activeSort)&&compareMode==='week'&&!hasWeeklyBase){
+listBody.innerHTML='<div class="empty-state"><p></p></div>';
+listBody.querySelector('p').textContent=baseline?.loading?'지난주 시세 확인 중':'지난주 자료 없음 · 메뉴에서 다시 확인해 주세요.';
+}else if(smartQuery){
 if(smartQuery.waiting&&countEl)countEl.textContent=baseline?.loading?'지난주 시세 확인 중':'지난주 시세 확인 필요';
 listBody.innerHTML='<div class="empty-state"><span class="empty-icon">✦</span><p></p><small>필터와 조회 지역을 확인하거나 검색 예시를 선택해 주세요.</small><button class="smart-again" type="button">검색 예시 보기</button></div>';
 listBody.querySelector('p').textContent=smartQuery.error||'조건을 모두 만족하는 평형이 없습니다.';
@@ -2589,7 +2669,7 @@ if(q.waiting&&baseline){
 listBody.querySelector('p').textContent=baseline.loading?'지난주 시세를 확인하고 있어요.':'지난주 시세를 불러오지 못했어요.';
 small.textContent='이번 주 '+baseline.date.slice(0,10)+' · 지난주 '+new Date(priceDay(baseline.date)-weekMs).toISOString().slice(0,10).replaceAll('-','.');
 const action=(title,click)=>{const btn=document.createElement('button');btn.type='button';btn.className='smart-again';btn.textContent=title;btn.onclick=click;small.after(btn);};
-if(!baseline.loading)action('지난주 다시 확인',()=>{baseline.failed=false;applyFilters();});
+if(!baseline.loading)action('지난주 다시 확인',()=>{ensureWeekly();applyFilters();});
 if(baseline.local)action('기기 저장일 '+baseline.local.slice(0,10)+' 대비 검색',searchSavedDate);
 }else if(q.compared&&!q.error&&q.delta){
 small.textContent=compareHint(q)+' · '+q.compared+'개 평형 확인 · 일반가 최대 '+(q.change==='up'?'상승액 '+q.maxRise.toLocaleString():'하락액 '+q.maxFall.toLocaleString())+'만 원';
@@ -2607,7 +2687,7 @@ btn.onclick=()=>{document.getElementById('searchInput').value=term;applyFilters(
 small.after(btn);
 }
 }
-if(q.weekly&&baseline?.local&&baseline.local!==baseline.week?.dateText){
+if(compareMode==='week'&&baseline?.local&&baseline.local!==baseline.week?.dateText){
 const old=document.createElement('button');
 old.className='smart-again';old.textContent='기기 저장일 '+baseline.local.slice(0,10)+' 대비 검색';
 old.onclick=searchSavedDate;(listBody.querySelector('.best-move')||small).after(old);
@@ -3031,7 +3111,7 @@ container.style.display=visible?'flex':'none';
 if(!visible){container.replaceChildren();return;}
 drawSearchChips(container,text=>{
 clearTimeout(searchDebounceTimer);
-inp.value=text;saveRecentSearch(text);applyFilters();
+inp.value=text;saveRecentSearch(text);applyFilters(false,true);
 aptMotion.enter(document.getElementById('listBody'));
 });
 }
@@ -3768,11 +3848,13 @@ if(document.hidden){csvPointer=csvComposing=false;clearTimeout(csvRetryTimer);}
 });
 setInterval(checkCsvRevision, POLL_INTERVAL);
 const resume = () => {
-if (!document.hidden) { lastRevisionCheck = 0; void checkCsvRevision(); }
+if (!document.hidden) { lastRevisionCheck = 0; void checkCsvRevision();
+if(baseline&&Date.now()-baseline.checked>(baseline.failed?60000:1800000))ensureWeekly();
+}
 };
 document.addEventListener('visibilitychange', resume);
 window.addEventListener('focus', resume);
-window.addEventListener('online', resume);
+window.addEventListener('online',()=>{resume();if(baseline?.failed)ensureWeekly();});
 window.addEventListener('pageshow', resume);
 }
 function showAdminPinModal() {
@@ -4422,7 +4504,7 @@ if(region.parentNode!==target)target.prepend(region);
 star.hidden=style!=='B'||!canFavorite()||active;
 menu.title=active?'즐겨찾기 설정':activeRegion==='전체'?'메뉴':activeRegion;
 input.placeholder=style!=='B'?(canSmartSearch()?'지역, 단지 또는 조건 검색':'지역 또는 아파트명 검색'):
-activeRegion==='전체'?'지역, 아파트 검색':(SHORT[activeRegion]||activeRegion)+' 내 검색';
+'지역, 아파트 검색';
 }
 new MutationObserver(syncStar).observe(region,{attributes:true,attributeFilter:['class'],childList:true});
 region.addEventListener('click',syncStar);
@@ -4446,7 +4528,7 @@ function preview(code){
 draft=code;
 const fav=canFavorite();
 const rate=code==='C'?'<div class="sample-rate">주택담보 · 금융채 5년 변동형</div>':'';
-const tabs=code==='B'?'':`<div class="sample-tabs">${fav?'<b>☆ 즐겨찾기</b>':''}${getScope()==='capital'?'':'<b>전체</b>'}<b>서울</b><b>경기</b><b>인천</b></div>`;
+const tabs=code==='B'?'':`<div class="sample-tabs">${fav?'<b>☆ 즐겨찾기</b>':''}${'<b>전체</b>'}<b>서울</b><b>경기</b><b>인천</b></div>`;
 $('#styleSample').innerHTML=rate+'<div class="mobile-line"><span>지역 또는 아파트명 검색</span>'+(fav&&code==='B'?'☆':'')+'<b>메뉴 ﹀</b></div>'+tabs+
 '<div class="sample-card">'+(fav?'☆　':'')+'논현한빛　·　서울 강남구 논현동</div><div class="sample-card">공덕센트럴　·　서울 마포구 공덕동</div>';
 $('#styleName').textContent=layoutNames[code];

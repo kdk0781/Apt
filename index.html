@@ -82,7 +82,7 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1432">
+    <link rel="stylesheet" href="css/common.css?v=1433">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
@@ -112,7 +112,7 @@
     <div class="query-topics" role="group" aria-label="추천 검색 주제"></div>
     <div class="smart-examples"></div>
 
-    <p>대출은 일반가와 생애최초 설정에 따른 앱의 예상액입니다. 실제 승인 한도와 다를 수 있습니다. 등락은 기기에 저장된 직전 기준일과 비교합니다.</p>
+    <p>대출은 일반가와 생애최초 설정에 따른 앱의 예상액입니다. 실제 승인 한도와 다를 수 있습니다. 등락은 지난주 기준입니다. 메뉴에서 기기 저장일로 바꿀 수 있습니다. 새 검색은 전체 지역에서 시작하며 즐겨찾기 검색은 저장된 단지만 조회합니다.</p>
   </div>
 </dialog>
 
@@ -178,6 +178,11 @@
           <button type="button" class="dismiss" aria-label="닫기">×</button>
         </div>
         <div class="mobile-line scope-area">조회 범위<div id="scopeControl"></div></div>
+        <section class="basis-panel">
+          <label for="compareMode">등락 비교</label>
+          <select id="compareMode"><option value="week">지난주</option><option value="device" disabled>기기 저장 자료 없음</option></select>
+          <div><span id="weekStatus" role="status"></span><button type="button" hidden id="weekRetry">다시 확인</button></div>
+        </section>
         <div class="sheet-regions"></div>
         <div class="sheet-actions">
                 <button id="shareBtnOpen" class="share-btn" title="임시 공유 링크 생성" aria-label="공유">
@@ -466,7 +471,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1432" defer></script>
-<script src="js/ticker.js?v=1432" defer></script>
+<script src="js/app.js?v=1433" defer></script>
+<script src="js/ticker.js?v=1433" defer></script>
 </body>
 </html>
