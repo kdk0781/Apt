@@ -111,13 +111,6 @@ body {
     letter-spacing: 0.5px;
 }
 
-.spinner {
-    width: 44px; height: 44px;
-    border: 4px solid var(--border-color);
-    border-top-color: var(--primary-dark);
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-}
 .splash-text  { font-size: 1rem; font-weight: 700; color: var(--text-main); }
 .splash-error {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -357,11 +350,6 @@ body {
 }
 .group-item.active .accordion-content {
     display: block;
-    animation: slideDown 0.28s ease-out forwards;
-}
-@keyframes slideDown {
-    from { opacity: 0; transform: translateY(-4px); }
-    to   { opacity: 1; transform: translateY(0); }
 }
 
 .content-header {
@@ -2347,7 +2335,6 @@ dialog.layout-sheet{margin:auto auto 0;border-radius:24px 24px 0 0}
 .layout-icon:after{content:'';height:10px;background:#536780;border-radius:3px}
 .mobile-ui .layout-go{width:100%;height:52px;font-size:16px}
 @media(prefers-reduced-motion:no-preference){
- .layout-sheet[open]{animation:apt-sheet-in .18s ease-out}
  @keyframes apt-sheet-in{from{transform:translateY(65%);opacity:.4}}
 }
 @media(max-height:490px){[data-layout].sticky-header{max-height:46dvh;overflow:auto}}
@@ -2422,4 +2409,44 @@ dialog.mobile-ui {
 .scroll-top-btn {
     right:calc(20px + var(--apt-right));
     bottom:max(28px,calc(10px + var(--apt-bottom)));
+}
+
+/* v14.23 · only animate user-facing controls, never an entire CSV list of cards. */
+#motionSwitch {
+    display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 0;
+    color:inherit;background:none;border:0;font-size:14px;font-weight:700;text-align:left;
+}
+#motionSwitch small{margin-left:auto;color:var(--text-muted);font-weight:500;word-break:keep-all}
+#motionSwitch span{position:relative;width:42px;height:25px;background:var(--text-muted);border-radius:20px;flex:none}
+#motionSwitch span:before{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;background:white;border-radius:50%;box-shadow:0 1px 4px #0003}
+#motionSwitch[aria-checked=true] span{background:#ffcf19}
+#motionSwitch[aria-checked=true] span:before{transform:translateX(17px);background:#172132}
+#motionSwitch:disabled{cursor:default}
+.apt-start-icon{border-radius:14px;box-shadow:0 5px 15px #0f172a14;margin-bottom:12px}
+.sticky-header.elevated{box-shadow:0 6px 12px -10px #0f172a77}
+.sheet-body .scope-switch{display:grid;grid-template-columns:1fr 1fr;position:relative;isolation:isolate}
+.sheet-body .scope-switch:before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);background:#ffcf19;border-radius:20px;z-index:-1}
+.sheet-body .scope-switch[aria-checked=true]:before{transform:translateX(100%)}
+.sheet-body .scope-switch[aria-checked=false] span:first-child,.sheet-body .scope-switch[aria-checked=true] span:last-child{background:transparent}
+.layout-sheet[data-leaving]{pointer-events:none}
+.apt-tab-glide{position:fixed;z-index:2;border-radius:30px;pointer-events:none;background:var(--primary-color)}
+@keyframes apt-arrive{from{opacity:.1;transform:translateY(8px) scale(.97)}}
+@keyframes apt-shade{from{opacity:0}}
+@keyframes apt-chip{from{transform:translateY(2px) scale(.95)}}
+@media(prefers-reduced-motion:no-preference){
+    :root[data-motion=on] .apt-start-icon{animation:apt-arrive .35s ease-out}
+    :root[data-motion=on] .layout-sheet[open]{animation:apt-sheet-in .28s cubic-bezier(.2,.8,.2,1)}
+    :root[data-motion=on] dialog[open]::backdrop{animation:apt-shade .2s ease-out}
+    :root[data-motion=on] dialog[open]:not(.layout-sheet){animation:apt-arrive .2s ease-out}
+    :root[data-motion=on] .layout-sheet[data-leaving]::backdrop{opacity:0;transition:opacity .16s}
+    :root[data-motion=on] :is(.region-chip.active,.saved-tab[aria-pressed=true]){animation:apt-chip .2s ease-out}
+    :root[data-motion=on] :is(.scope-switch,#motionSwitch span)::before{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+    :root[data-motion=on] :is(.sheet-body button:not(.scope-switch),.layout-go,.layout-option){transition:transform .14s,background-color .22s,color .22s}
+    :root[data-motion=on] :is(.sheet-body button:not(.scope-switch),.layout-go,.layout-option):active{transform:scale(.975)}
+    :root[data-motion=on], :root[data-motion=on] :is(body,.mobile-ui,.sticky-header,.sheet-meta,.region-chip,.saved-tab,.kb-strip,#searchInput),:root[data-motion=on] body::before{
+        transition:background-color .26s,color .26s,border-color .26s,box-shadow .2s;
+    }
+}
+:root[data-motion=off],:root[data-motion=off] *:not(.kb-track),:root[data-motion=off] *::before,:root[data-motion=off] *::after,:root[data-motion=off] dialog::backdrop{
+    animation:none!important;transition:none!important;scroll-behavior:auto!important;
 }

@@ -47,7 +47,9 @@
     button.textContent = value ? '▶' : 'Ⅱ';
     button.setAttribute('aria-label',value?'금리 흐름 재생':'금리 흐름 일시정지');
   }
-  pause(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function followMotion(){pause(document.documentElement.dataset.motion==='off');}
+  followMotion();
+  window.addEventListener('apt-motion',followMotion);
   // Seek within one period of the existing animation, including across the seam.
   let gesture = null;
   let resumeTimer;

@@ -75,13 +75,20 @@
         }, {once: true});
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1422">
+    <script>
+    (() => {
+        let on=true;
+        try{on=localStorage.getItem('apt:motion:'+new URL('./',location.href).pathname)!=='off';}catch{}
+        document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
+    })();
+    </script>
+    <link rel="stylesheet" href="css/common.css?v=1423">
 </head>
 <body>
 
 <!-- 스플래시 -->
 <div id="splashOverlay" class="splash-overlay">
-    <div class="spinner"></div>
+    <img class="apt-start-icon" src="ico/map192.png" width="52" height="52" alt="">
     <div class="splash-text">시세 데이터를 불러오는 중...</div>
     <div class="splash-progress-bar">
         <div id="splashProgressFill" class="splash-progress-fill" style="width:0%"></div>
@@ -212,6 +219,9 @@
                     </button>
                 </div>
         </div>
+        <button id="motionSwitch" type="button" role="switch" aria-label="화면 애니메이션" aria-checked="true">
+            화면 애니메이션 <small>켜짐</small><span aria-hidden="true"></span>
+        </button>
         <button type="button" class="layout-change" aria-haspopup="dialog">상단 디자인 <b></b></button>
         <div class="sheet-admin"></div>
       </div>
@@ -411,7 +421,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1422" defer></script>
-<script src="js/ticker.js?v=1422" defer></script>
+<script src="js/app.js?v=1423" defer></script>
+<script src="js/ticker.js?v=1423" defer></script>
 </body>
 </html>

@@ -1,5 +1,152 @@
-const APP_VERSION = 'v14.22';
+const APP_VERSION = 'v14.23';
 const ASSET_VERSION = APP_VERSION;
+const aptMotion=(()=>{
+const root=document.documentElement;
+const key='apt:motion:'+new URL('./',location.href).pathname;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const toggle=document.getElementById('motionSwitch');
+const running=new Map();
+const enabled=()=>root.dataset.motion==='on';
+const ease='cubic-bezier(.2,.75,.2,1)';
+function effect(node,frames,ms=210){
+if(!node?.animate||!enabled()||document.hidden)return;
+running.get(node)?.cancel();
+const a=node.animate(frames,{duration:ms,easing:ease});
+running.set(node,a);
+a.onfinish=a.oncancel=()=>{if(running.get(node)===a)running.delete(node);};
+return a;
+}
+function read(){try{return localStorage.getItem(key)!=='off';}catch{return true;}}
+let allowed=read();
+function sync(){
+const on=allowed&&!reduce.matches;
+root.dataset.motion=on?'on':'off';
+toggle.disabled=reduce.matches;
+toggle.setAttribute('aria-checked',String(on));
+toggle.querySelector('small').textContent=reduce.matches?'기기 동작 줄이기 적용 중':on?'켜짐':'꺼짐';
+if(!on){for(const a of running.values())a.cancel();running.clear();}
+window.dispatchEvent(new Event('apt-motion'));
+}
+toggle.onclick=()=>{
+allowed=!allowed;
+try{localStorage.setItem(key,allowed?'on':'off');}catch{showToast('이 화면에서만 설정을 적용합니다.');}
+sync();
+};
+if(reduce.addEventListener)reduce.addEventListener('change',sync);
+else reduce.addListener(sync);
+window.addEventListener('storage',e=>{if(e.key===key||!e.key){allowed=read();sync();}});
+sync();
+let elevated=false;
+const header=document.querySelector('.sticky-header');
+window.addEventListener('scroll',()=>{
+if(elevated===(scrollY>12))return;
+elevated=!elevated;
+header.classList.toggle('elevated',elevated);
+},{passive:true});
+function accordion(item,open){
+const panel=item.querySelector('.accordion-content');
+const h=panel.getBoundingClientRect().height;
+running.get(panel)?.cancel();
+panel.style.display='';
+item.classList.toggle('active',open);
+if(!enabled()||!panel.animate||document.hidden)return;
+if(!open)panel.style.display='block';
+const frame=height=>({height:height+'px',overflow:'hidden',opacity:height?1:0});
+const a=effect(panel,[frame(h),frame(open?panel.scrollHeight:0)],open?245:185);
+if(!open){
+const finish=()=>{
+if(!running.has(panel)||running.get(panel)===a)panel.style.display='';
+};
+a.finished.then(finish,finish);
+setTimeout(finish,280);
+}
+}
+document.addEventListener('click',e=>{
+if(!enabled())return;
+const tab=e.target.closest('.region-chip,.saved-tab');
+if(!tab)return;
+const nav=tab.parentElement,selector='[aria-pressed=true]';
+const prior=nav.querySelector(selector);
+if(!prior||prior===tab)return;
+const start=prior.getBoundingClientRect();
+requestAnimationFrame(()=>{
+const next=nav.querySelector(selector);
+if(!next||!next.offsetWidth||!enabled())return;
+const end=next.getBoundingClientRect();
+const ghost=document.createElement('span');
+ghost.className='apt-tab-glide';
+ghost.setAttribute('aria-hidden','true');
+Object.assign(ghost.style,{left:end.left+'px',top:end.top+'px',width:end.width+'px',height:end.height+'px'});
+(nav.closest('dialog')||document.body).append(ghost);
+const dx=start.left-end.left;
+const a=effect(ghost,[{transform:'translateX('+dx+'px) scaleX('+start.width/end.width+')',opacity:.32},{transform:'none',opacity:0}],215);
+if(a)a.finished.then(()=>ghost.remove(),()=>ghost.remove());else ghost.remove();
+});
+},true);
+function close(sheet){
+if(!sheet.open||sheet.dataset.leaving)return;
+const a=effect(sheet,[{transform:'translateY(0)'},{transform:'translateY(100%)'}],170);
+if(!a){sheet.close();return;}
+sheet.dataset.leaving='1';
+a.finished.catch(()=>{}).then(()=>{
+delete sheet.dataset.leaving;
+if(sheet.open)sheet.close();
+});
+}
+function enter(el){effect(el,[{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],155);}
+function reload(btn){
+btn.setAttribute('aria-checked',String(btn.getAttribute('aria-checked')!=='true'));
+if(enabled())setTimeout(()=>location.reload(),220);
+else location.reload();
+}
+function snapshot(){
+if(!enabled())return;
+const old=new Map();
+const top=header.getBoundingClientRect().bottom;
+const cards=document.getElementById('listBody').getElementsByClassName('group-item');
+let lo=0,hi=cards.length;
+while(lo<hi){
+const mid=(lo+hi)>>1;
+if(cards[mid].getBoundingClientRect().bottom<=top)lo=mid+1;else hi=mid;
+}
+for(let i=lo;i<cards.length&&cards[i].getBoundingClientRect().top<innerHeight;i++){
+const group=filteredGroups[cards[i].dataset.groupIndex];
+if(group)old.set(group.favoriteKey,group);
+}
+return old;
+}
+function flash(node,from,to){
+if(!node||!from||!to||from===to)return;
+const r=node.getBoundingClientRect();
+if(r.bottom<=header.getBoundingClientRect().bottom||r.top>=innerHeight)return;
+const color=to>from?'rgba(239,68,68,.34)':'rgba(59,130,246,.35)';
+effect(node,[{backgroundColor:color},{backgroundColor:getComputedStyle(node).backgroundColor}],1200);
+}
+function prices(old){
+if(!old?.size||!enabled())return;
+for(const [key,prev] of old){
+const index=filteredGroups.findIndex(g=>g.favoriteKey===key);
+if(index<0||index>=loadedCount)continue;
+const el=document.querySelector('#listBody [data-group-index="'+index+'"]');
+if(!el)continue;
+const g=filteredGroups[index];
+const low=g.minPrice-prev.minPrice,high=g.maxPrice-prev.maxPrice;
+if(low*high>=0){
+const price=el.querySelector('.price-range-badge');
+if(low)flash(price,prev.minPrice,g.minPrice);else flash(price,prev.maxPrice,g.maxPrice);
+}
+if(!el.classList.contains('active'))continue;
+const rows=new Map(prev.rows.map(row=>[buildPriceKey(row),row]));
+el.querySelectorAll('.inner-row').forEach((line,i)=>{
+const row=g.rows[i],before=row&&rows.get(buildPriceKey(row));
+if(!before)return;
+const fields=['하한가Raw','일반가Raw','상한가Raw'];
+line.querySelectorAll('.price-val').forEach((node,j)=>flash(node,before[fields[j]],row[fields[j]]));
+});
+}
+}
+return {enabled,effect,accordion,enter,close,reload,snapshot,prices};
+})();
 const CAPITAL_REGIONS = new Set(['서울특별시','경기도','인천광역시','서울','경기','인천']);
 const CAPITAL_CHIPS = ['서울특별시','경기도','인천광역시'];
 const capitalRegionKey = sido => ({서울:'서울특별시',경기:'경기도',인천:'인천광역시'}[sido] || sido);
@@ -717,6 +864,7 @@ wasFav ? favSet.delete(key) : favSet.add(key);
 saveFavorites();
 const isNowFav = favSet.has(key);
 starBtn.classList.toggle('active', isNowFav);
+aptMotion.effect(starBtn,isNowFav?[{transform:'scale(.8)'},{transform:'scale(1.27) rotate(9deg)',offset:.45},{transform:'none'}]:[{transform:'scale(.72)'},{transform:'none'}],isNowFav?300:175);
 starBtn.textContent = isNowFav ? '⭐' : '☆';
 starBtn.title = isNowFav ? '즐겨찾기 해제' : '즐겨찾기 추가';
 starBtn.setAttribute('aria-pressed',String(isNowFav));
@@ -731,7 +879,7 @@ const item = btn.closest('.group-item');
 if (!item) return;
 const wasActive = item.classList.contains('active');
 document.querySelectorAll('.group-item.active').forEach(el => {
-if (el !== item) el.classList.remove('active');
+if (el !== item) aptMotion.accordion(el,false);
 });
 if (!wasActive) {
 const g = filteredGroups[Number(item.dataset.groupIndex)];
@@ -741,14 +889,15 @@ panel.innerHTML = createGroupDetails(g);
 panel.dataset.ready = '1';
 }
 }
-item.classList.toggle('active', !wasActive);
+aptMotion.accordion(item,!wasActive);
 if (!wasActive) {
 setTimeout(() => {
+if(!item.isConnected||!item.classList.contains("active"))return;
 const hdr = document.querySelector('.sticky-header');
 const hBottom = hdr ? hdr.getBoundingClientRect().bottom : 120;
 const rect = item.getBoundingClientRect();
 if (rect.top < hBottom + 10) {
-window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: 'smooth' });
+window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: aptMotion.enabled()?'smooth':'instant' });
 }
 }, 320);
 }
@@ -769,6 +918,7 @@ _si.addEventListener('input', () => {
 clearTimeout(searchDebounceTimer);
 searchDebounceTimer = setTimeout(() => {
 applyFilters();
+aptMotion.enter(document.getElementById("listBody"));
 renderRecentSearchUI();
 }, 160);
 });
@@ -1364,6 +1514,7 @@ const compCache = await syncPriceCache(baseDateText, flatData);
 if (!accessValid()) return;
 if(live && csvBusy())return false;
 const view=live?csvView():null;
+const oldPrices=live?aptMotion.snapshot():null;
 if(live)document.getElementById('csvUpdateBanner')?.remove();
 const dateLabel = document.getElementById('baseDateLabel');
 if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.style.display = ''; }
@@ -1411,7 +1562,7 @@ if (!regions.includes(activeRegion)) activeRegion = '전체';
 buildRegionChips(regions);
 requestAnimationFrame(syncScrollPadding);
 applyFilters(live);
-if(view)restoreCsvView(view);
+if(view){restoreCsvView(view);aptMotion.prices(oldPrices);}
 }
 const REGION_ORDER = [
 '전체',
@@ -1856,7 +2007,7 @@ const _need = Math.min(Math.max(_estCount,previousCount), filteredGroups.length)
 while (loadedCount < _need) loadMore();
 } else {
 loadMore();
-window.scrollTo({ top: 0, behavior: 'smooth' });
+window.scrollTo({ top: 0, behavior: aptMotion.enabled()?'smooth':'instant' });
 }
 }
 function loadMore() {
@@ -1891,7 +2042,7 @@ btn.classList.remove('visible');
 }
 }, { passive: true });
 btn.addEventListener('click', () => {
-window.scrollTo({ top: 0, behavior: 'smooth' });
+window.scrollTo({ top: 0, behavior: aptMotion.enabled()?'smooth':'instant' });
 });
 }
 function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
@@ -1910,6 +2061,7 @@ document.getElementById('shareUrlOnlyBtn').dataset.url=url;
 document.getElementById('shareCopyBtn').disabled=false;
 document.getElementById('shareCopyMsg').style.display='none';
 document.getElementById('shareResultBox').style.display='flex';
+aptMotion.enter(document.getElementById('shareResultBox'));
 }
 function openShareModal(modal){
 modal.classList.add('open');
@@ -2243,6 +2395,7 @@ btn.addEventListener('click', () => {
 const inp = document.getElementById('searchInput');
 if (inp) { inp.value = btn.dataset.term; }
 applyFilters();
+aptMotion.enter(document.getElementById("listBody"));
 renderRecentSearchUI();
 });
 });
@@ -2705,7 +2858,7 @@ try{
 if(directInstall)localStorage.setItem('apt-direct-view:'+appDir,view);
 else if(window._isDeputy)localStorage.setItem(window._deputyViewKey,view);
 else generalViewStorage().setItem('apt-general-view:'+appDir,JSON.stringify({exp:window._shareExp,view}));
-location.reload();
+aptMotion.reload(button);
 }catch{
 button.disabled=false;
 showToast('지역 설정을 저장하지 못했습니다.');
@@ -2729,7 +2882,7 @@ const old=grant.viewScope;
 grant.viewScope=getScope()==='capital'?'nationwide':'capital';
 try{
 sessionStorage.setItem(adminTab,JSON.stringify(grant));
-location.reload();
+aptMotion.reload(toggle);
 }catch{
 grant.viewScope=old;toggle.disabled=false;
 showToast('지역 설정을 저장하지 못했습니다.');
@@ -2895,7 +3048,6 @@ if(open){
 const panel=open.querySelector('.accordion-content');
 panel.innerHTML=createGroupDetails(filteredGroups[expanded]);
 panel.dataset.ready='1';
-panel.style.animation='none';
 open.classList.add('active');
 }
 for(const [tab,left] of view.tabs)tab.scrollLeft=left;
@@ -3687,7 +3839,7 @@ modal.onclick=e=>{
 const btn=e.target.closest('[data-style]');
 if(btn)preview(btn.dataset.style);
 else if(e.target.closest('.layout-go')&&accessValid()){
-apply(draft);save(style);handoff();modal.close();
+apply(draft);save(style);handoff();modal.close();aptMotion.enter(header);
 }else if(!initial&&(e.target===modal||e.target.closest('.dismiss')))modal.close();
 };
 modal.onclose=()=>{modal.innerHTML='';resolve();};
@@ -3714,14 +3866,15 @@ if(e.target.closest('.layout-change')){
 sheet.close();
 reconcile();
 if(accessValid())choose(false);
-}else if(e.target===sheet||e.target.closest('.dismiss,.region-chip'))sheet.close();
+}else if(e.target===sheet||e.target.closest('.dismiss,.region-chip'))aptMotion.close(sheet);
 });
+sheet.addEventListener('cancel',e=>{if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
 let startY=null;
 sheet.addEventListener('touchstart',e=>{
 startY=e.target.closest('.sheet-grip,#sheetTitle')?e.touches[0].clientY:null;
 },{passive:true});
 sheet.addEventListener('touchend',e=>{
-if(startY!==null&&e.changedTouches[0].clientY-startY>55)sheet.close();
+if(startY!==null&&e.changedTouches[0].clientY-startY>55)aptMotion.close(sheet);
 startY=null;
 },{passive:true});
 if(first)await choose(true);
