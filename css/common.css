@@ -2630,10 +2630,22 @@ dialog.mobile-ui {
 #appLayoutDialog #smartShareBtn small{font-size:12px}
 #appLayoutDialog .sheet-meta{padding:9px 12px}
 #appLayoutDialog .settings-block{padding:0 13px;margin:14px 0;background:var(--card-bg);border:1px solid var(--border-color);border-radius:16px}
-#appLayoutDialog .settings-block>*{min-height:52px;margin:0;padding:6px 0;background:transparent;border:0;border-radius:0}
-#appLayoutDialog .settings-block>*+*{border-top:1px solid var(--border-color)}
-#appLayoutDialog :is(.layout-change b,.learn-row b){font-size:14px;font-weight:700}
-#appLayoutDialog .learn-row:not([hidden]){margin:8px 0;min-height:50px;padding:10px 13px}
+/* v14.46 design fix: grouped settings share one inset, one row height and one divider.
+   Independent learning rows below the card keep their own outer padding. */
+#appLayoutDialog .settings-block>:not([hidden]){
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ box-sizing:border-box;width:100%;min-width:0;min-height:58px;margin:0;padding:5px 0;
+ background:transparent;border:0;border-radius:0;text-align:start;word-break:keep-all
+}
+#appLayoutDialog .settings-block>:not([hidden])~:not([hidden]){border-top:1px solid var(--border-color)}
+#appLayoutDialog :is(.layout-change b,.learn-row b){
+ flex:0 1 auto;min-width:0;margin-inline-start:auto;text-align:end;
+ font-size:14px;font-weight:700;white-space:normal;word-break:keep-all;overflow-wrap:anywhere
+}
+#appLayoutDialog .sheet-body>.learn-row:not([hidden]){
+ box-sizing:border-box;min-width:0;gap:8px;margin:8px 0;min-height:50px;padding:10px 13px;
+ text-align:start;word-break:keep-all
+}
 #appLayoutDialog .sheet-admin:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-color)}
 #appLayoutDialog .sheet-admin button{font-size:14px;font-weight:700;background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;min-height:46px;padding:5px;word-break:keep-all}
 #appLayoutDialog .sheet-admin .ab-reset{grid-column:1/-1}
@@ -2647,6 +2659,9 @@ dialog.mobile-ui {
  #appLayoutDialog .sort-select{width:100%;min-height:40px}
  #appLayoutDialog .sheet-actions button:not([hidden]){font-size:13px}
  #appLayoutDialog :is(.sheet-theme,#motionSwitch){flex-wrap:wrap}
+ #appLayoutDialog .settings-block{padding-inline:11px}
+ #appLayoutDialog .sheet-body>.learn-row:not([hidden]){padding-inline:11px}
+ #appLayoutDialog :is(.layout-change b,.learn-row b){font-size:13px}
 }
 @media(max-width:310px){#appLayoutDialog :is(.sheet-actions,.basis-panel){grid-template-columns:1fr}}
 @media(max-height:490px){#appLayoutDialog .sheet-grip{padding:5px}#appLayoutDialog .menu-heading{padding-block:1px}}
@@ -2691,7 +2706,6 @@ dialog.mobile-ui {
 .install-guide-actions button{min-width:100px;flex:1;min-height:46px;border:1px solid var(--border-color);border-radius:11px;background:var(--hover-bg);color:var(--text-main);font:inherit;font-weight:700;font-size:14px;cursor:pointer;padding:8px}
 .install-guide-actions .install-native,.install-guide-actions .install-copy{background:var(--primary-dark);color:#111827}
 .install-copy-field{width:100%;box-sizing:border-box;border:1px solid var(--border-color);border-radius:8px;padding:10px;background:var(--card-bg);color:var(--text-main);font-size:14px}
-#installGuideOpen{margin-top:6px}
 @media(max-width:360px){.install-guide-body{padding:11px}#installGuideDialog header{padding:11px}.pic-example-visual{font-size:10px;padding:6px 4px}#installGuideDialog{width:calc(100% - 14px)}}
 
 /* v14.46: mandatory deputy permission switches remain visibly ON. */
