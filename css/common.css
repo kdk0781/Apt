@@ -2651,3 +2651,13 @@ dialog.mobile-ui {
 @media(max-width:310px){#appLayoutDialog :is(.sheet-actions,.basis-panel){grid-template-columns:1fr}}
 @media(max-height:490px){#appLayoutDialog .sheet-grip{padding:5px}#appLayoutDialog .menu-heading{padding-block:1px}}
 @media(hover:hover) and (pointer:fine){#appLayoutDialog .sheet-grip{padding:4px}}
+
+/* Device access screen */
+#deviceGate{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;box-sizing:border-box;background:var(--bg-color);color:var(--text-main)}
+#deviceGate section{width:min(100%,390px);min-width:0;box-sizing:border-box;padding:28px 20px;background:var(--card-bg);border-radius:22px;border:1px solid var(--border-color);text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+#deviceGate img{display:block;margin:0 auto 12px;border-radius:14px}
+#deviceGate strong{font-size:13px;color:var(--badge-text)}
+#deviceGate h1{margin:20px 0 10px;line-height:1.4;font-size:21px;letter-spacing:-.6px}
+#deviceGate p{margin:0 0 24px;line-height:1.65;font-size:15px}
+#deviceGate button{width:100%;min-height:48px;border-radius:12px;border:0;background:#ffcf19;color:#142033;font:inherit;font-weight:800;cursor:pointer}
+#deviceGate button:disabled{opacity:.65}

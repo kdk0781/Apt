@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.39
+/* 아파트 시세표 v14.40
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.39';
+const APP_VERSION = 'v14.40';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 // Motion is scoped to this installation. Keep at most one effect per target.
@@ -213,16 +213,90 @@ async function pinDigest(pin,salt){
         salt:enc.encode(salt),iterations:600000},key,256));
 }
 function denied(message){return Object.assign(Error(message),{status:403});}
-async function readPolicy(id){
+// Device policy precedes every entry point, including shared snapshots.
+const policySlot=deviceSlot+':access40';
+let deviceLocked=false,deviceStarted=false,policyRequest=null,gateWatching=false;
+function deviceDecision(config,id){
+    const map=config?.devices;
+    if(!map||typeof map!=='object'||Array.isArray(map))return 'unknown';
+    const value=Object.hasOwn(map,id)?map[id]:false;
+    if(value==='blocked')return 'blocked';
+    if(typeof value!=='boolean'||typeof config.adminEnabled!=='boolean'||
+        !Number.isSafeInteger(config.adminVersion)||config.adminVersion<1)return 'unknown';
+    return value===true&&config.adminEnabled?'admin':'ordinary';
+}
+function gateScreen(blocked){
+    const main=document.createElement('main');
+    main.id='deviceGate';
+    if(blocked)main.dataset.blocked='1';
+    main.innerHTML='<section role="status"><img width="52" height="52" src="ico/map192.png" alt=""><strong>아파트 시세표 · '+APP_VERSION+'</strong><h1></h1><p></p><button type="button">다시 확인</button></section>';
+    main.querySelector('h1').textContent=blocked?'이 기기의 이용이 제한되었습니다':'기기 상태를 확인할 수 없습니다';
+    main.querySelector('p').textContent=blocked?'관리자에게 기기 승인을 문의하세요. 이용 제한이 해제되면 다시 확인해 주세요.':'인터넷 연결과 기기 설정을 확인한 뒤 다시 시도해 주세요.';
+    const retry=main.querySelector('button');
+    retry.onclick=async()=>{
+        retry.disabled=true;
+        retry.textContent='확인 중…';
+        try{await refreshPolicy();}finally{retry.disabled=false;retry.textContent='다시 확인';}
+    };
+    document.body.replaceChildren(main);
+    document.title='기기 확인 · 아파트 시세표';
+    retry.focus({preventScroll:true});
+}
+function lockDevice(){
+    if(deviceLocked)return;
+    deviceLocked=true;
+    grant=null;
+    try{sessionStorage.removeItem(adminTab);localStorage.removeItem(rememberSlot);}catch{}
+    if(deviceStarted){
+        // A fresh document stops pending UI work, rate updates and result rendering.
+        document.documentElement.style.visibility='hidden';
+        document.body.inert=true;
+        document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+        location.reload();
+    }
+}
+window.addEventListener('storage',e=>{
+    if(e.key===policySlot&&e.newValue==='blocked')lockDevice();
+    else if(e.key===policySlot&&deviceLocked&&e.newValue==='allowed')void refreshPolicy();
+});
+async function fetchDevicePolicy(){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
-    let config;
-    try {
+    try{
+        const id=await deviceId();
         const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'omit',
             signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
         if(!res.ok)throw Error();
-        config=await res.json();
-    }catch{throw Object.assign(denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.'),{temporary:true});}
-    finally{clearTimeout(timer);}
+        const config=await res.json(),decision=deviceDecision(config,id);
+        if(id!==await deviceId()||decision==='unknown')throw Error();
+        const blocked=decision==='blocked';
+        if(blocked)lockDeviceAfterSave();
+        else{
+            localStorage.setItem(policySlot,'allowed');
+            if(decision==='ordinary'){
+                localStorage.removeItem(rememberSlot);
+                sessionStorage.removeItem(adminTab);
+            }
+        }
+        return {id,config,decision};
+    }catch{
+        let known;
+        try{known=localStorage.getItem(policySlot);}catch{}
+        return {decision:known==='blocked'?'blocked':known==='allowed'?'offline':'unknown'};
+    }finally{clearTimeout(timer);}
+}
+function lockDeviceAfterSave(){
+    try{localStorage.setItem(policySlot,'blocked');}catch{}
+    lockDevice();
+}
+function devicePolicy(){
+    if(!policyRequest)policyRequest=fetchDevicePolicy().finally(()=>{policyRequest=null;});
+    return policyRequest;
+}
+async function readPolicy(id,snapshot){
+    const policy=snapshot||await devicePolicy();
+    if(deviceLocked||policy.decision==='blocked')throw denied('이 기기의 이용이 제한되었습니다.');
+    if(!policy.config||id!==policy.id)throw Object.assign(denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.'),{temporary:true});
+    const {config}=policy;
     if(config?.adminEnabled!==true)throw denied('관리자 접속이 중지되었습니다.');
     if(!Number.isSafeInteger(config.adminVersion)||config.adminVersion<1)throw denied('adminVersion 값을 확인하세요.');
     if(config.devices?.[id]!==true)throw denied('미승인 또는 차단된 기기입니다. 기기 ID를 확인하세요.');
@@ -272,7 +346,7 @@ window.addEventListener('storage',e=>{
     if(!e.key||e.key===pinSlot||e.key===deviceSlot||(e.key===rememberSlot&&!e.newValue))
         revokeAdmin(true);
 });
-async function restoreTabGrant(){
+async function restoreTabGrant(snapshot){
     let marker;
     try{
         if(grant||window._isDeputy||!accessValid())return;
@@ -285,7 +359,7 @@ async function restoreTabGrant(){
         const prior=marker?JSON.parse(marker):tab;
         const id=await deviceId();
         if(id!==prior.id||(marker&&prior.salt!==JSON.parse(raw).salt))throw denied('기기 인증 변경');
-        const version=await readPolicy(id);
+        const version=await readPolicy(id,snapshot);
         if(prior.version!==version)throw denied('관리자 버전 변경');
         if(grant||!accessValid()||id!==await deviceId()||raw!==localStorage.getItem(pinSlot)||
            marker!==localStorage.getItem(rememberSlot)||!navigator.onLine)return;
@@ -340,12 +414,20 @@ async function checkAdmin(){
 }
 let policyReady=false,checkingPolicy=false;
 async function refreshPolicy(){
-    if(!policyReady||checkingPolicy||document.hidden||!navigator.onLine)return;
+    if(!gateWatching||checkingPolicy||document.hidden)return;
     checkingPolicy=true;
     try{
         if(grant){await checkAdmin();return;}
-        if(!localStorage.getItem(rememberSlot)||window._isDeputy||!accessValid())return;
-        await restoreTabGrant();
+        const policy=await devicePolicy();
+        if(!deviceStarted){
+            if(policy.decision==='ordinary'||policy.decision==='admin')location.reload();
+            else if(policy.decision==='blocked'&&!document.getElementById('deviceGate')?.dataset.blocked){
+                gateScreen(true);
+            }
+            return;
+        }
+        if(deviceLocked||!policyReady||policy.decision!=='admin'||!localStorage.getItem(rememberSlot)||window._isDeputy||!accessValid())return;
+        await restoreTabGrant(policy);
         if(grant){
             if(getScope()!==recipientScope()){location.reload();return;}
             syncRates();syncFavoriteAccess();showAdminBadge();rebindShareBtn();
@@ -888,25 +970,20 @@ function showExpiredAndBlock() {
 // Restore URLs carry no profile. Strip the fragment before any profile is saved.
 const restoreBase=location.origin+appDir+'#fav=';
 let initialRestore=location.hash.startsWith('#fav=')?location.hash.slice(5):null;
-if(initialRestore!==null)history.replaceState(null,'',location.pathname+location.search);
+
 let handoffOnly=false;
 if(initialRestore!==null&&!isPWAInstalled()){
     try{handoffOnly=/KAKAOTALK/i.test(navigator.userAgent)||!sessionStorage.getItem(tabSlot);}catch{handoffOnly=true;}
 }
 const priceView=new URLSearchParams(location.search).has('result');
-if(priceView){
-    document.addEventListener('DOMContentLoaded',showPriceView,{once:true});
-    window.addEventListener('hashchange',()=>location.reload());
-}
-const _shareValid = !priceView && !handoffOnly && checkShareLink();
-if(!priceView&&handoffOnly)document.addEventListener('DOMContentLoaded',showBackupHandoff);
+let _shareValid=false;
 function checkExpiredOnReturn(){
     if(!document.hidden && isPWAInstalled() && !window._accessExpired && !isAdmin())accessValid();
 }
 document.addEventListener('visibilitychange',checkExpiredOnReturn);
 window.addEventListener('pageshow',checkExpiredOnReturn);
 function accessValid() {
-    if (!_shareValid || window._accessExpired) return false;
+    if (deviceLocked || !_shareValid || window._accessExpired) return false;
     if (window._isShareRecipient && !window._isDeputy && Date.now() >= window._shareExp) {
         showExpiredAndBlock();
         return false;
@@ -1049,9 +1126,23 @@ function getLoanLimit(priceRaw, regZone, midRaw, numeric=false, firstHome=active
     return { amtStr, ltvPct, isLtvLimit, cls };
 }
 document.addEventListener('DOMContentLoaded', async () => {
+    const policy=await devicePolicy();
+    gateWatching=true;
+    if(deviceLocked||policy.decision==='blocked'||policy.decision==='unknown'){
+        gateScreen(deviceLocked||policy.decision==='blocked');
+        return;
+    }
+    deviceStarted=true;
+    if(initialRestore!==null)history.replaceState(null,'',location.pathname+location.search);
+    if(priceView){
+        window.addEventListener('hashchange',()=>location.reload());
+        return showPriceView();
+    }
+    if(handoffOnly)return showBackupHandoff();
+    _shareValid=checkShareLink();
     if (!accessValid()) return;
     if(isolatedLaunch)await recoverIsolatedLaunch();
-    await restoreTabGrant();
+    await restoreTabGrant(policy);
     if (!accessValid()) return;
     syncRates();
     if (window._isShareRecipient) {
@@ -5630,7 +5721,7 @@ async function showPriceView(){
     }catch{message('링크가 잘렸거나 올바르지 않아요. 전체 링크를 다시 받아 주세요.');}
 }
 
-// v14.39. IDs and vocabulary only. Search text never enters the network payload.
+// v14.40. IDs and vocabulary only. Search text never enters the network payload.
 const searchLab=(()=>{
     const $=id=>document.getElementById(id);
     const pref='apt:improve:1:'+appDir,cache='apt:dict:1:'+appDir;
