@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.44';
+const APP_VERSION = 'v14.45';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
@@ -2497,7 +2497,24 @@ let hasWeeklyBase=false;
 function canSmartSearch(){
 return isAdmin()||!!window._isDeputy||!window._isShareRecipient||window._shareSmart!==false;
 }
+function isFavoriteSearch(text){
+return /즐찾|찜\s*(?:한\s*)?(?:목록|단지|아파트|매물)|관심\s*(?:목록|매물)/.test(text)
+|| !!parseSmartQuery(text)?.fav;
+}
+function canOfferSmartSearch(text){return canFavorite()||!isFavoriteSearch(text);}
+function visibleRecentSearches(){return canFavorite()?recentSearches:recentSearches.filter(canOfferSmartSearch);}
+let lastSmartFavGuideAccess=null,redrawSmartGuideForAccess=null;
+function syncSmartFavoriteGuide(force=false){
+const allowed=canFavorite();
+const note=document.getElementById('smartFavGuide');
+if(note)note.hidden=!allowed;
+if(!force&&lastSmartFavGuideAccess===allowed)return;
+lastSmartFavGuideAccess=allowed;
+renderRecentSearchUI();
+redrawSmartGuideForAccess?.();
+}
 function smartStatus(){
+syncSmartFavoriteGuide();
 const allowed=canSmartSearch(),q=smartQuery;
 document.getElementById('smartGuide').hidden=!allowed;
 document.querySelector('.search-box').classList.toggle('smart-on',allowed);
@@ -2571,14 +2588,14 @@ const query=parseSmartQuery(text);
 if(query&&!query.error&&smartResults([g],query).length)suggestions.push(['현재 결과',name,text]);
 }
 }
-const rows=examples.concat(suggestions).filter(([topic,,,outside])=>
-(!outside||getScope()==='nationwide')&&(topic!=='즐겨찾기'||canFavorite()));
+const rows=examples.concat(suggestions).filter(([topic,,query,outside])=>
+(!outside||getScope()==='nationwide')&&(topic!=='즐겨찾기'||canFavorite())&&canOfferSmartSearch(query));
 function select(active){
 for(const item of topics.children)item.setAttribute('aria-pressed',String(item.textContent===active));
 list.replaceChildren();
 for(const [topic,name,query] of rows){
 if(active!=='전체'&&active!==topic)continue;
-const btn=searchButton(query,'',()=>edit(query)),tag=document.createElement('span');
+const btn=searchButton(query,'',()=>{if(canOfferSmartSearch(query))edit(query);}),tag=document.createElement('span');
 tag.textContent=name;btn.prepend(tag);list.append(btn);
 }
 }
@@ -2604,8 +2621,9 @@ if(loan>=0)parts.splice(loan,0,tag);
 }
 }
 chips.replaceChildren();
-hint.textContent=q?.error||(q?.fav&&!canFavorite()?'즐겨찾기 권한이 필요합니다.':text?(q?'인식한 조건 · 눌러서 삭제':'기본 키워드 · 눌러서 삭제'):'지역과 가격, 면적 등을 함께 입력해 보세요.');
-hint.classList.toggle('invalid',!!q?.error);
+const forbiddenFav=!canOfferSmartSearch(text);
+hint.textContent=forbiddenFav?'현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.':q?.error||(text?(q?'인식한 조건 · 눌러서 삭제':'기본 키워드 · 눌러서 삭제'):'지역과 가격, 면적 등을 함께 입력해 보세요.');
+hint.classList.toggle('invalid',forbiddenFav||!!q?.error);
 if(text)chips.append(searchButton('전체삭제','query-clear',()=>edit(''),'입력한 검색 조건 전체삭제'));
 parts.forEach(([label],i)=>{
 const remove=()=>{
@@ -2621,17 +2639,19 @@ draft.value=value;analyze();dialog.scrollTop=0;draft.focus();
 draft.setSelectionRange(value.length,value.length);
 }
 function showHistory(){
-history.hidden=!recentSearches.length;
-drawSearchChips(history,edit,showHistory);
+const shown=visibleRecentSearches();
+history.hidden=!shown.length;
+drawSearchChips(history,edit,showHistory,shown);
 const more=document.getElementById('smartMore');
-more.hidden=recentSearches.length<=3;
+more.hidden=shown.length<=3;
 more.setAttribute('aria-expanded',String(history.classList.contains('expanded')));
-more.textContent=history.classList.contains('expanded')?'접기':'더보기 ('+recentSearches.length+')';
+more.textContent=history.classList.contains('expanded')?'접기':'더보기 ('+shown.length+')';
 more.onclick=()=>{history.classList.toggle('expanded');showHistory();};
 }
 function submit(){
 if(!canSmartSearch()||!accessValid())return;
 const value=draft.value.trim().replace(/[\r\n]+/g,' ');
+if(!canOfferSmartSearch(value)){analyze();draft.focus();return;}
 const q=parseSmartQuery(value);
 if(q?.error){searchLab.rejected(value,q);draft.focus();return;}
 clearTimeout(searchDebounceTimer);
@@ -2646,6 +2666,7 @@ if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();submit()
 document.getElementById('smartRun').onclick=submit;
 function open(){
 if(!canSmartSearch()||!accessValid()||dialog.open)return;
+syncSmartFavoriteGuide();
 dialog.querySelector('.query-guide').open=false;
 recommend();
 history.classList.remove('expanded');draft.value=input.value;analyze();showHistory();
@@ -2655,6 +2676,9 @@ dialog.querySelector('.dismiss').onclick=()=>dialog.close();
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
 document.getElementById('smartGuide').onclick=open;
 document.getElementById('smartStatus').onclick=open;
+redrawSmartGuideForAccess=()=>{
+if(dialog.open){recommend();showHistory();analyze();}
+};
 smartStatus();
 }
 function searchSavedDate(){selectBasis('device');}
@@ -3257,6 +3281,7 @@ if(!el)return;
 el.textContent=visibleFavorites().length.toLocaleString('ko-KR');
 }
 function syncFavoriteAccess(){
+syncSmartFavoriteGuide();
 if(!allGroups.length || window._accessExpired)return;
 if(!!document.querySelector('#regionFilter .fav-chip')===canFavorite()){
 if(document.getElementById('smartGuide').hidden===canSmartSearch())applyFilters();
@@ -3300,7 +3325,7 @@ store.setItem(key,JSON.stringify(next));
 renderRecentSearchUI();
 }
 function saveRecentSearch(term) {
-if(!term||term.length>256)return;
+if(!term||term.length>256||!canOfferSmartSearch(term))return;
 if(recentSearches[0]===term){renderRecentSearchUI();return;}
 updateRecentSearches([term,...recentSearches.filter(t=>t!==term)].slice(0,RECENT_MAX));
 }
@@ -3313,18 +3338,18 @@ btn.type='button';btn.className=cls;btn.textContent=text;btn.onclick=fn;
 if(aria)btn.setAttribute('aria-label',aria);
 return btn;
 }
-function drawSearchChips(container,choose,refresh){
+function drawSearchChips(container,choose,refresh,terms=visibleRecentSearches()){
 container.replaceChildren();
-if(!recentSearches.length)return;
+if(!terms.length)return;
 const list=document.createElement('div');
 list.className='recent-chips';
 container.append(searchButton('전체삭제','query-clear',()=>{
-updateRecentSearches([]);refresh?.();
-},'최근 검색어 전체삭제'),list);
-for(const text of recentSearches){
+updateRecentSearches(recentSearches.filter(text=>!canOfferSmartSearch(text)));refresh?.();
+},'표시된 최근 검색어 전체삭제'),list);
+for(const text of terms){
 const pair=document.createElement('span');
 pair.className='recent-chip';
-const pick=searchButton(text,'recent-chip-text',()=>choose(text));
+const pick=searchButton(text,'recent-chip-text',()=>{if(canOfferSmartSearch(text))choose(text);});
 pick.title=text;
 pair.append(pick,searchButton('×','recent-chip-del',()=>{
 removeRecentSearch(text);refresh?.();
@@ -3335,14 +3360,15 @@ list.append(pair);
 function renderRecentSearchUI(){
 const container=document.getElementById('recentSearchWrap'),inp=document.getElementById('searchInput');
 if(!container)return;
-const visible=!inp.value.trim()&&recentSearches.length;
+const shown=visibleRecentSearches();
+const visible=!inp.value.trim()&&shown.length;
 container.style.display=visible?'flex':'none';
 if(!visible){container.replaceChildren();return;}
 drawSearchChips(container,text=>{
 clearTimeout(searchDebounceTimer);
 inp.value=text;saveRecentSearch(text);applyFilters(false,true);searchLab.commit();
 aptMotion.enter(document.getElementById('listBody'));
-});
+},undefined,shown);
 }
 function getTodayKey() {
 const d = new Date();
@@ -3973,7 +3999,7 @@ image.onload=()=>{image.hidden=false;};
 image.alt=entry.label+' 설치 안내: '+entry.steps.map(step=>step.title).join(' → ');
 image.width=760;
 image.height=29+203*entry.steps.length;
-image.src='img/install/'+selected+'.png?v=1444';
+image.src='img/install/'+selected+'.png?v=1445';
 image.hidden=false;
 dialog.querySelector('.install-steps').replaceChildren(...entry.steps.map(step=>{
 const li=document.createElement('li');const b=document.createElement('strong');b.textContent=step.title;li.append(b,document.createTextNode(step.body));return li;
@@ -5289,6 +5315,7 @@ function accept(doc,force=false){
 const next=checkDoc(doc);
 if(!force&&next.revision<=dict.revision)return;
 dict=next;
+if(!canFavorite())syncSmartFavoriteGuide(true);
 try{localStorage.setItem(cache,JSON.stringify({revision:next.revision,terms:next.terms}));}catch{}
 }
 async function sync(){
