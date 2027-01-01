@@ -2662,7 +2662,7 @@ dialog.mobile-ui {
 #deviceGate button{width:100%;min-height:48px;border-radius:12px;border:0;background:#ffcf19;color:#142033;font:inherit;font-weight:800;cursor:pointer}
 #deviceGate button:disabled{opacity:.65}
 
-/* v14.42 · browser-specific installation diagrams */
+/* v14.43 · browser-specific installation diagrams */
 .pic-example{display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:65px;padding:9px;margin:9px 0;background:var(--hover-bg);border:1px solid var(--border-color);border-radius:12px;color:var(--text-main);font:inherit;cursor:pointer}
 .pic-example>span:nth-child(2){min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 .pic-example strong{font-size:14px}.pic-example small{font-size:12px;line-height:1.45;color:var(--text-muted);overflow-wrap:anywhere}

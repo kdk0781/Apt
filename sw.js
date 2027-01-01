@@ -1,11 +1,11 @@
-/* v14.42: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v14.43: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const RELEASE='v14.42';
+const RELEASE='v14.43';
 const CACHE = CACHE_PREFIX + RELEASE;
-const INTEGRITY = ["sha256-20WM1IImUvHxOum9tln/r8l39l5YJNFzkNrScdtCAf4=","sha256-ks/cmf0rCOJatGKd464pEg4K5tSNI95ZN6lydCiDQ+k=","sha256-NPIGs4JjnNjvBLWKTYCHTk60yhjxwPjeLbFgNPtSLHI=","sha256-r1n6HAvzdQZasSiJE5+tV+FpBE5Ge0KDfdngfnqIilk=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
-const STATIC = ['./index.html','./css/common.css?v=1442','./js/app.js?v=1442','./js/ticker.js?v=1442','./manifest.json'];
+const INTEGRITY = ["sha256-uGkL+AxxhlHysjbIoiPW8nn9MzrYwKaAQkjsAUsfv8s=","sha256-206vY9oR/tiDIGxROwGPAQYpFssIHM5w7S5ccs6TDR4=","sha256-YN9liKRSTfXrkEF86rPObU49qGLoSSB98S12qdiR+n8=","sha256-r1n6HAvzdQZasSiJE5+tV+FpBE5Ge0KDfdngfnqIilk=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
+const STATIC = ['./index.html','./css/common.css?v=1443','./js/app.js?v=1443','./js/ticker.js?v=1443','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 async function refreshShell(){
@@ -79,7 +79,7 @@ self.addEventListener('message',e=>{
     if(e.data?.type==='APP_READY' && e.source?.url?.startsWith(self.registration.scope)){
         e.source.postMessage?.({type:'APP_RELEASE',version:RELEASE});
         // A late request from the outgoing worker may reopen its own cache.
-        if(e.data.version===RELEASE)e.waitUntil(caches.delete(CACHE_PREFIX+'v14.41'));
+        if(e.data.version===RELEASE)e.waitUntil(caches.delete(CACHE_PREFIX+'v14.42'));
     }
     if(e.data?.type==='CHECK_CSV') e.waitUntil(tellVisibleClients());
 });
