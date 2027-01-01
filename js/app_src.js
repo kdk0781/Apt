@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.40
+/* 아파트 시세표 v14.41
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.40';
+const APP_VERSION = 'v14.41';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 // Motion is scoped to this installation. Keep at most one effect per target.
@@ -96,6 +96,7 @@ const aptMotion=(()=>{
     },true);
     function close(sheet){
         if(!sheet.open||sheet.dataset.leaving)return;
+        if(sheet.id==='appLayoutDialog')window.saveAptTicker?.();
         const a=effect(sheet,[{transform:'translateY(0)'},{transform:'translateY(100%)'}],170);
         if(!a){sheet.close();return;}
         sheet.dataset.leaving='1';
@@ -170,7 +171,7 @@ let directInstall=false;
 const hasScopeControl=()=>directInstall || !!window._isShareRecipient;
 let sharedView='nationwide';
 const recipientScope=()=>originalScope()==='capital'?'capital':sharedView;
-const getScope=()=>grant?.viewScope || recipientScope();
+const getScope=()=>(grant&&adminViewScope) || recipientScope();
 function generalViewStorage(){return isPWAInstalled()?localStorage:sessionStorage;}
 function restoreSharedView(){
     if(originalScope()!=='nationwide')return;
@@ -190,6 +191,35 @@ const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMI
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
 let grant=null;
 const deviceSlot='apt-device:'+appDir;
+// A view preference is local UI state, and never grants administrator access.
+const adminViewSlot=deviceSlot+':view41';
+let adminViewScope;
+const validAdminView=value=>value==='capital'||value==='nationwide';
+function migrateAdminView(id){
+    if(grant)return;
+    try{
+        const stored=localStorage.getItem(adminViewSlot);
+        if(validAdminView(stored)){adminViewScope=stored;return;}
+        // Adopt the selected view from a pre-v14.41 installation before approval can be cleared.
+        for(const [store,key] of [[sessionStorage,adminTab],[localStorage,rememberSlot]]){
+            const prior=readSlot(store,key);
+            if(prior?.id===id&&validAdminView(prior.viewScope)){
+                adminViewScope=prior.viewScope;
+                localStorage.setItem(adminViewSlot,adminViewScope);
+                return;
+            }
+        }
+    }catch{}
+}
+function saveAdminView(scope){
+    if(!validAdminView(scope))throw Error('scope');
+    localStorage.setItem(adminViewSlot,scope);
+    adminViewScope=scope;
+}
+function resetAdminView(){
+    localStorage.removeItem(adminViewSlot);
+    adminViewScope=undefined;
+}
 const adminHex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
 function deviceKey(){
     let key=localStorage.getItem(deviceSlot);
@@ -245,6 +275,7 @@ function gateScreen(blocked){
 function lockDevice(){
     if(deviceLocked)return;
     deviceLocked=true;
+    window.saveAptTicker?.();
     grant=null;
     try{sessionStorage.removeItem(adminTab);localStorage.removeItem(rememberSlot);}catch{}
     if(deviceStarted){
@@ -263,6 +294,7 @@ async function fetchDevicePolicy(){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
     try{
         const id=await deviceId();
+        migrateAdminView(id);
         const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'omit',
             signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
         if(!res.ok)throw Error();
@@ -332,8 +364,8 @@ async function adminRequest(op,{pin,next}={}){
 // Persist prior approval only. The device policy must still be fetched before every restore.
 const rememberSlot=deviceSlot+':remember39';
 function remembered(g){
-    const {id,version,viewScope}=g;
-    return JSON.stringify({id,version,viewScope,salt:JSON.parse(g.record).salt});
+    const {id,version}=g;
+    return JSON.stringify({id,version,salt:JSON.parse(g.record).salt});
 }
 function saveTabGrant(){
     try{
@@ -363,9 +395,8 @@ async function restoreTabGrant(snapshot){
         if(prior.version!==version)throw denied('관리자 버전 변경');
         if(grant||!accessValid()||id!==await deviceId()||raw!==localStorage.getItem(pinSlot)||
            marker!==localStorage.getItem(rememberSlot)||!navigator.onLine)return;
-        const chosen=tab?.record===raw&&tab.version===version?tab.viewScope:prior.viewScope;
-        grant={id,version,record:raw,until:Date.now()+1800000,
-            viewScope:['capital','nationwide'].includes(chosen)?chosen:undefined};
+        migrateAdminView(id);
+        grant={id,version,record:raw,until:Date.now()+1800000};
         saveTabGrant();
     }catch(e){
         if(!grant)try{
@@ -4442,14 +4473,12 @@ function showAdminBadge() {
     toggle.onclick=async()=>{
         toggle.disabled=true;
         if(!await checkAdmin())return;
-        const old=grant.viewScope;
-        grant.viewScope=getScope()==='capital'?'nationwide':'capital';
+        const next=getScope()==='capital'?'nationwide':'capital';
         try{
-            sessionStorage.setItem(adminTab,JSON.stringify({...grant,remembered:true}));
-            localStorage.setItem(rememberSlot,remembered(grant));
+            saveAdminView(next);
             aptMotion.reload(toggle);
         }catch{
-            grant.viewScope=old;toggle.disabled=false;
+            toggle.disabled=false;
             showToast('지역 설정을 저장하지 못했습니다.');
         }
     };
@@ -4461,7 +4490,7 @@ function showAdminBadge() {
             localStorage.setItem(installSlot,JSON.stringify({direct:true}));
             localStorage.removeItem(pendingSlot);
             for(const k of [tabSlot,'_shr_t','_shr_u','_shr_blocked','_shr_sess_alive'])sessionStorage.removeItem(k);
-            delete grant.viewScope;saveTabGrant();
+            resetAdminView();saveTabGrant();
             location.replace(appDir);
         };
         bar.insertBefore(reset,bar.querySelector('.ab-off'));
@@ -4818,7 +4847,12 @@ function showAdminPinModal() {
             if(closed||!accessValid()){
                 return;
             }
-            grant=result;saveTabGrant();close();syncRates();syncFavoriteAccess();
+            const previousScope=getScope();
+            migrateAdminView(result.id);
+            grant=result;saveTabGrant();close();
+            // Regional data and favorite tabs must be rebuilt for the restored admin view.
+            if(getScope()!==previousScope){location.reload();return;}
+            syncRates();syncFavoriteAccess();
             document.querySelector('.link-options')?.close();
             showAdminBadge();rebindShareBtn();
             if(!window._isShareRecipient)reclassifyToDirectVisit();
@@ -4926,7 +4960,7 @@ function showChangePinModal() {
         try{
             const result=await adminRequest('change',{pin:cur,next:nw});
             if(old!==grant){return;}
-            grant={...result,viewScope:old.viewScope};saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
+            grant=result;saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
         }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin(!!e.temporary);}
         finally{btn.disabled=false;}
     };
@@ -5006,7 +5040,7 @@ function applyBackup(b,keys,prefs,dirty){
             const {scope,theme,unit}=b.preferences;
             put(localStorage,'apt:theme:'+appDir,theme);
             put(localStorage,'apt-unit:'+appDir,unit);
-            if(isAdmin())put(sessionStorage,adminTab,JSON.stringify({...grant,remembered:true,viewScope:scope}));
+            if(isAdmin())put(localStorage,adminViewSlot,scope);
             else if(originalScope()==='nationwide'&&hasScopeControl()){
                 if(directInstall)put(localStorage,'apt-direct-view:'+appDir,scope);
                 else if(window._isDeputy)put(localStorage,window._deputyViewKey,scope);
@@ -5405,7 +5439,10 @@ async function setupAppLayout(){
         header.dataset.layout=style;
         syncStar();
         const rateParent=style==='C'?header:sheetRates;
-        if(strip.parentNode!==rateParent)rateParent.prepend(strip);
+        if(strip.parentNode!==rateParent){
+            window.saveAptTicker?.(true);
+            rateParent.prepend(strip);
+        }
         $('.layout-change b').textContent=layoutNames[style]+'　›';
         requestAnimationFrame(()=>{syncScrollPadding();window.fitAptTicker?.();});
     }
@@ -5436,6 +5473,7 @@ async function setupAppLayout(){
     });
     function reconcile(){if(changedElsewhere&&!sheet.open&&!modal.open)syncWindow();}
     modal.addEventListener('close',reconcile);
+    sheet.addEventListener('beforetoggle',e=>{if(e.newState==='closed')window.saveAptTicker?.(strip.parentNode===sheetRates);});
     sheet.addEventListener('close',()=>{menu.setAttribute('aria-expanded',String(sheet.open));reconcile();});
     star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
     new ResizeObserver(syncScrollPadding).observe(header);
@@ -5518,6 +5556,7 @@ async function setupAppLayout(){
         window.fitAptTicker?.();
     };
     sheet.addEventListener('click',e=>{
+        window.saveAptTicker?.();
         if(e.target.closest('.sheet-actions button,.sheet-admin button'))sheet.close();
     },true);
     sheet.addEventListener('click',e=>{
@@ -5530,7 +5569,7 @@ async function setupAppLayout(){
     const fitMenu=()=>{if(sheet.open)sheet.style.setProperty('--menu-height',Math.floor(window.visualViewport?.height||innerHeight)+'px');};
     window.visualViewport?.addEventListener('resize',fitMenu);
     window.addEventListener('resize',fitMenu);
-    sheet.addEventListener('cancel',e=>{if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
+    sheet.addEventListener('cancel',e=>{window.saveAptTicker?.();if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
     let startY=null;
     sheet.addEventListener('touchstart',e=>{
         startY=sheet.scrollTop<=0&&e.target.closest('.sheet-grip')?e.touches[0].clientY:null;
@@ -5721,7 +5760,7 @@ async function showPriceView(){
     }catch{message('링크가 잘렸거나 올바르지 않아요. 전체 링크를 다시 받아 주세요.');}
 }
 
-// v14.40. IDs and vocabulary only. Search text never enters the network payload.
+// v14.41. IDs and vocabulary only. Search text never enters the network payload.
 const searchLab=(()=>{
     const $=id=>document.getElementById(id);
     const pref='apt:improve:1:'+appDir,cache='apt:dict:1:'+appDir;

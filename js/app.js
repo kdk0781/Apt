@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.40';
+const APP_VERSION = 'v14.41';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
@@ -88,6 +88,7 @@ if(a)a.finished.then(()=>ghost.remove(),()=>ghost.remove());else ghost.remove();
 },true);
 function close(sheet){
 if(!sheet.open||sheet.dataset.leaving)return;
+if(sheet.id==='appLayoutDialog')window.saveAptTicker?.();
 const a=effect(sheet,[{transform:'translateY(0)'},{transform:'translateY(100%)'}],170);
 if(!a){sheet.close();return;}
 sheet.dataset.leaving='1';
@@ -159,7 +160,7 @@ let directInstall=false;
 const hasScopeControl=()=>directInstall || !!window._isShareRecipient;
 let sharedView='nationwide';
 const recipientScope=()=>originalScope()==='capital'?'capital':sharedView;
-const getScope=()=>grant?.viewScope || recipientScope();
+const getScope=()=>(grant&&adminViewScope) || recipientScope();
 function generalViewStorage(){return isPWAInstalled()?localStorage:sessionStorage;}
 function restoreSharedView(){
 if(originalScope()!=='nationwide')return;
@@ -177,6 +178,33 @@ const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMI
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
 let grant=null;
 const deviceSlot='apt-device:'+appDir;
+const adminViewSlot=deviceSlot+':view41';
+let adminViewScope;
+const validAdminView=value=>value==='capital'||value==='nationwide';
+function migrateAdminView(id){
+if(grant)return;
+try{
+const stored=localStorage.getItem(adminViewSlot);
+if(validAdminView(stored)){adminViewScope=stored;return;}
+for(const [store,key] of [[sessionStorage,adminTab],[localStorage,rememberSlot]]){
+const prior=readSlot(store,key);
+if(prior?.id===id&&validAdminView(prior.viewScope)){
+adminViewScope=prior.viewScope;
+localStorage.setItem(adminViewSlot,adminViewScope);
+return;
+}
+}
+}catch{}
+}
+function saveAdminView(scope){
+if(!validAdminView(scope))throw Error('scope');
+localStorage.setItem(adminViewSlot,scope);
+adminViewScope=scope;
+}
+function resetAdminView(){
+localStorage.removeItem(adminViewSlot);
+adminViewScope=undefined;
+}
 const adminHex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
 function deviceKey(){
 let key=localStorage.getItem(deviceSlot);
@@ -230,6 +258,7 @@ retry.focus({preventScroll:true});
 function lockDevice(){
 if(deviceLocked)return;
 deviceLocked=true;
+window.saveAptTicker?.();
 grant=null;
 try{sessionStorage.removeItem(adminTab);localStorage.removeItem(rememberSlot);}catch{}
 if(deviceStarted){
@@ -247,6 +276,7 @@ async function fetchDevicePolicy(){
 const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
 try{
 const id=await deviceId();
+migrateAdminView(id);
 const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'omit',
 signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
 if(!res.ok)throw Error();
@@ -315,8 +345,8 @@ return {id,version,record:stored,until:Date.now()+1800000};
 }
 const rememberSlot=deviceSlot+':remember39';
 function remembered(g){
-const {id,version,viewScope}=g;
-return JSON.stringify({id,version,viewScope,salt:JSON.parse(g.record).salt});
+const {id,version}=g;
+return JSON.stringify({id,version,salt:JSON.parse(g.record).salt});
 }
 function saveTabGrant(){
 try{
@@ -346,9 +376,8 @@ const version=await readPolicy(id,snapshot);
 if(prior.version!==version)throw denied('관리자 버전 변경');
 if(grant||!accessValid()||id!==await deviceId()||raw!==localStorage.getItem(pinSlot)||
 marker!==localStorage.getItem(rememberSlot)||!navigator.onLine)return;
-const chosen=tab?.record===raw&&tab.version===version?tab.viewScope:prior.viewScope;
-grant={id,version,record:raw,until:Date.now()+1800000,
-viewScope:['capital','nationwide'].includes(chosen)?chosen:undefined};
+migrateAdminView(id);
+grant={id,version,record:raw,until:Date.now()+1800000};
 saveTabGrant();
 }catch(e){
 if(!grant)try{
@@ -3783,14 +3812,12 @@ const toggle=scope.querySelector('.scope-switch');
 toggle.onclick=async()=>{
 toggle.disabled=true;
 if(!await checkAdmin())return;
-const old=grant.viewScope;
-grant.viewScope=getScope()==='capital'?'nationwide':'capital';
+const next=getScope()==='capital'?'nationwide':'capital';
 try{
-sessionStorage.setItem(adminTab,JSON.stringify({...grant,remembered:true}));
-localStorage.setItem(rememberSlot,remembered(grant));
+saveAdminView(next);
 aptMotion.reload(toggle);
 }catch{
-grant.viewScope=old;toggle.disabled=false;
+toggle.disabled=false;
 showToast('지역 설정을 저장하지 못했습니다.');
 }
 };
@@ -3802,7 +3829,7 @@ if(!confirm('이 기기의 공유 설정을 제거하고 기본 주소 설치 �
 localStorage.setItem(installSlot,JSON.stringify({direct:true}));
 localStorage.removeItem(pendingSlot);
 for(const k of [tabSlot,'_shr_t','_shr_u','_shr_blocked','_shr_sess_alive'])sessionStorage.removeItem(k);
-delete grant.viewScope;saveTabGrant();
+resetAdminView();saveTabGrant();
 location.replace(appDir);
 };
 bar.insertBefore(reset,bar.querySelector('.ab-off'));
@@ -4103,7 +4130,11 @@ const result=await adminRequest('login',{pin});
 if(closed||!accessValid()){
 return;
 }
-grant=result;saveTabGrant();close();syncRates();syncFavoriteAccess();
+const previousScope=getScope();
+migrateAdminView(result.id);
+grant=result;saveTabGrant();close();
+if(getScope()!==previousScope){location.reload();return;}
+syncRates();syncFavoriteAccess();
 document.querySelector('.link-options')?.close();
 showAdminBadge();rebindShareBtn();
 if(!window._isShareRecipient)reclassifyToDirectVisit();
@@ -4192,7 +4223,7 @@ btn.disabled=true;
 try{
 const result=await adminRequest('change',{pin:cur,next:nw});
 if(old!==grant){return;}
-grant={...result,viewScope:old.viewScope};saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
+grant=result;saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
 }catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin(!!e.temporary);}
 finally{btn.disabled=false;}
 };
@@ -4269,7 +4300,7 @@ put(localStorage,favoriteViewKey(s),JSON.stringify({active,city,dong}));
 const {scope,theme,unit}=b.preferences;
 put(localStorage,'apt:theme:'+appDir,theme);
 put(localStorage,'apt-unit:'+appDir,unit);
-if(isAdmin())put(sessionStorage,adminTab,JSON.stringify({...grant,remembered:true,viewScope:scope}));
+if(isAdmin())put(localStorage,adminViewSlot,scope);
 else if(originalScope()==='nationwide'&&hasScopeControl()){
 if(directInstall)put(localStorage,'apt-direct-view:'+appDir,scope);
 else if(window._isDeputy)put(localStorage,window._deputyViewKey,scope);
@@ -4663,7 +4694,10 @@ style=allowed().includes(value)?value:'A';
 header.dataset.layout=style;
 syncStar();
 const rateParent=style==='C'?header:sheetRates;
-if(strip.parentNode!==rateParent)rateParent.prepend(strip);
+if(strip.parentNode!==rateParent){
+window.saveAptTicker?.(true);
+rateParent.prepend(strip);
+}
 $('.layout-change b').textContent=layoutNames[style]+'　›';
 requestAnimationFrame(()=>{syncScrollPadding();window.fitAptTicker?.();});
 }
@@ -4692,6 +4726,7 @@ else syncWindow();
 });
 function reconcile(){if(changedElsewhere&&!sheet.open&&!modal.open)syncWindow();}
 modal.addEventListener('close',reconcile);
+sheet.addEventListener('beforetoggle',e=>{if(e.newState==='closed')window.saveAptTicker?.(strip.parentNode===sheetRates);});
 sheet.addEventListener('close',()=>{menu.setAttribute('aria-expanded',String(sheet.open));reconcile();});
 star.onclick=()=>{if(canFavorite())$('#regionFilter .fav-chip')?.click();};
 new ResizeObserver(syncScrollPadding).observe(header);
@@ -4773,6 +4808,7 @@ sheet.style.setProperty('--menu-height',Math.floor(window.visualViewport?.height
 window.fitAptTicker?.();
 };
 sheet.addEventListener('click',e=>{
+window.saveAptTicker?.();
 if(e.target.closest('.sheet-actions button,.sheet-admin button'))sheet.close();
 },true);
 sheet.addEventListener('click',e=>{
@@ -4785,7 +4821,7 @@ if(accessValid())choose(false);
 const fitMenu=()=>{if(sheet.open)sheet.style.setProperty('--menu-height',Math.floor(window.visualViewport?.height||innerHeight)+'px');};
 window.visualViewport?.addEventListener('resize',fitMenu);
 window.addEventListener('resize',fitMenu);
-sheet.addEventListener('cancel',e=>{if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
+sheet.addEventListener('cancel',e=>{window.saveAptTicker?.();if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
 let startY=null;
 sheet.addEventListener('touchstart',e=>{
 startY=sheet.scrollTop<=0&&e.target.closest('.sheet-grip')?e.touches[0].clientY:null;
