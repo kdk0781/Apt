@@ -19,6 +19,18 @@
       };
     }
     const base = group('base'), result = [];
+    // Office loans have one discount, independent of electronic contract status.
+    if (/\boffice\s*:/.test(source)) {
+      const add = group('office');
+      for (const k of ['n','s']) for (const m of [6,12]) {
+        let rate = '확인 중';
+        try {
+          const amount = base(k+'cofix') + add(k+m) - base('primeOffice');
+          if (amount >= 0 && amount <= 100) rate = amount.toFixed(2)+'%';
+        } catch { /* An unpublished office rate must not hide the other products. */ }
+        result.push(['오피스텔 담보', (k==='n'?'신규':'신잔액')+' 코픽스 '+m+'개월', rate]);
+      }
+    }
     for (const [id,name] of Object.entries({mort:'주택담보',hf:'HF 전세',hug:'HUG 전세',sgi:'SGI 전세'})) {
       const add = group(id);
       function item(label,key,margin) {
@@ -32,7 +44,9 @@
       }
       if (id==='mort') {
         item('금융채 5년 혼합형','mor5','m5');
-        item('금융채 5년 변동형','mor5','m5');
+        let variable = 'm5v';
+        try { add(variable); } catch { variable = 'm5'; }
+        item('금융채 5년 변동형','mor5',variable);
       } else item('금융채 2년 고정형','mor2','m2');
       for (const k of ['n','s']) for (const m of [6,12])
         item((k==='n'?'신규':'신잔액')+' 코픽스 '+m+'개월',k+'cofix',k+m);
@@ -124,7 +138,9 @@
     const list = document.createElement('div');
     for (const [name,label,on,off] of data) {
       const node = document.createElement('span');
-      node.innerHTML = '<b>'+name+'</b>'+label+' · 전자계약 O <strong>'+on+'</strong> X <strong>'+off+'</strong>';
+      node.innerHTML = off===undefined
+        ? '<b>'+name+'</b>'+label+' · <strong>'+on+'</strong>'
+        : '<b>'+name+'</b>'+label+' · 전자계약 O <strong>'+on+'</strong> X <strong>'+off+'</strong>';
       list.append(node);
     }
     const copy = list.cloneNode(true);

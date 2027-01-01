@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.36
+/* 아파트 시세표 v14.37
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.36';
+const APP_VERSION = 'v14.37';
 const ASSET_VERSION = APP_VERSION;
 // Motion is scoped to this installation. Keep at most one effect per target.
 const aptMotion=(()=>{
@@ -5577,7 +5577,7 @@ async function showPriceView(){
     }catch{message('링크가 잘렸거나 올바르지 않아요. 전체 링크를 다시 받아 주세요.');}
 }
 
-// v14.36. IDs and vocabulary only. Search text never enters the network payload.
+// v14.37. IDs and vocabulary only. Search text never enters the network payload.
 const searchLab=(()=>{
     const $=id=>document.getElementById(id);
     const pref='apt:improve:1:'+appDir,cache='apt:dict:1:'+appDir;
