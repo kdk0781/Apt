@@ -1,6 +1,6 @@
-# 아파트 시세표 v14.43
+# 아파트 시세표 v14.44
 
-## v14.42에서 업데이트
+## v14.43에서 업데이트
 
 1. GitHub의 최신 main에서 아래 여섯 파일 및 img/install 폴더를 원래 경로에 한 번에 올립니다. 업데이트 ZIP의 안내 문서는 PC에 보관하세요.
 
@@ -10,10 +10,10 @@
 - js/app_src.js
 - js/ticker.js
 - css/common.css
-- img/install/ (15개 PNG 전체)
+- img/install/ (16개 PNG 전체)
 
 2. admin.json, excel/map.csv, data 폴더는 운영본을 유지하세요. Firebase 규칙이나 설정을 바꿀 필요가 없습니다.
-3. GitHub Pages 배포 후 검색어를 비우고 열린 메뉴를 닫습니다. 앱을 열어 메뉴의 v14.43를 확인하세요. 이전 앱이 계속 보이면 노란 새로고침을 한 번 누릅니다. 사이트 데이터는 삭제하지 마세요.
+3. GitHub Pages 배포 후 검색어를 비우고 열린 메뉴를 닫습니다. 앱을 열어 메뉴의 v14.44를 확인하세요. 이전 앱이 계속 보이면 노란 새로고침을 한 번 누릅니다. 사이트 데이터는 삭제하지 마세요.
 
 ## 기기별 권한 변경
 
@@ -64,17 +64,17 @@ GitHub에서 기존 admin.json을 엽니다. devices 안에 있는 실제 ID 오
 - 금리 갱신 시 같은 상품을 유지하고, 상품이 삭제된 경우 저장된 전체 루프의 비율을 사용합니다. 금리 숨김 권한과 터치 이동, 애니메이션 설정은 그대로입니다.
 - 브라우저 저장소가 삭제되거나 사용할 수 없는 경우 새 실행 시 첫 항목부터 시작할 수 있습니다.
 
-## 브라우저별 앱 설치 안내 (v14.43)
+## 브라우저별 앱 설치 안내 (v14.44)
 
 - 설치가 허용된 일반·부관리자 공유 링크의 첫 접속 안내 카드에서 ‘그림으로 설치 방법’을 누릅니다. 직접 접속자도 메뉴 → 앱 설치 안내로 다시 열 수 있습니다.
-- 환경을 자동으로 추정하여 15개 안내 중 하나를 선택합니다. 실제 브라우저가 다르게 감지되는 경우 선택 목록에서 직접 바꿀 수 있습니다. 아이패드의 데스크톱 UA도 터치 정보를 함께 확인합니다.
-- PC Chrome은 주소창 오른쪽의 설치 아이콘을 우선 안내하고, 아이콘이 없을 때의 메뉴 경로도 별도로 제공합니다. iPhone Safari는 공유 → 홈 화면에 추가, iPad Safari는 상단 공유 → 더 보기 → 홈 화면에 추가를 각각 그림으로 안내합니다. 웹 앱으로 열기 옵션이 있으면 켜 주세요. 삼성 인터넷은 웹 앱으로 설치를 우선 선택하고 구버전 메뉴도 안내합니다.
+- 환경을 자동으로 추정하여 16개 안내 중 하나를 선택합니다. 실제 브라우저가 다르게 감지되는 경우 선택 목록에서 직접 바꿀 수 있습니다. 아이패드의 데스크톱 UA도 터치 정보를 함께 확인합니다.
+- PC Chrome은 주소창 오른쪽의 설치 아이콘을 우선 안내하고, 아이콘이 없을 때의 메뉴 경로도 별도로 제공합니다. iPhone Safari의 페이지 메뉴형(4단계), 공유 버튼형(3단계), iPad Safari(3단계)를 각각 그림으로 안내합니다. Safari Version 토큰을 우선 사용해 기본 안내를 추정합니다. 같은 iPhone에서도 탭 레이아웃에 따라 다르므로 화면이 다르면 안내의 전환 버튼 또는 브라우저 선택 목록을 이용하세요. 웹 앱으로 열기 옵션이 있으면 켜 주세요. 삼성 인터넷은 웹 앱으로 설치를 우선 선택하고 구버전 메뉴도 안내합니다.
 - Chrome, Edge 등의 기본 설치 프롬프트가 제공될 때만 ‘앱 설치’ 버튼을 노출합니다. Safari 및 일부 브라우저는 메뉴를 통해 직접 추가합니다. 일부 버전은 독립 앱 설치 대신 웹 바로가기만 제공할 수 있습니다.
 - 카카오톡 등 앱 내 브라우저에서는 외부 브라우저로 이동하거나 설치 링크를 복사하여 같은 공유 조건을 전달합니다. 기존 선택 디자인 전송 규칙을 유지합니다. 별도 저장 공간을 사용하는 기기에는 기존 설치 링크 복원 절차가 적용됩니다.
 - 설치된 앱으로 실행 중이거나 설치 권한이 없는 링크, 차단 및 만료 화면에서는 설치 안내를 표시하지 않습니다.
 - 설치 화면은 제조사 실제 화면의 복제가 아닌 메뉴 위치·선택 항목을 쉽게 이해할 수 있도록 제작한 설명용 그림입니다. OS, 브라우저 버전과 언어에 따라 표현이나 위치가 다를 수 있습니다.
 - 예시 PNG는 사용자 요청 시 불러오고 그림을 못 불러오면 텍스트 안내는 계속 표시됩니다. 업데이트 시 img/install 전체를 반드시 올려 주세요.
-- 공식 참고 자료: [Chrome](https://support.google.com/chrome/answer/9658361), [iPhone Safari](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/ios), [iPad Safari](https://support.apple.com/ko-kr/guide/ipad/ipad8f1f7a29/ipados), [Mac Safari](https://support.apple.com/104996), [Edge](https://support.microsoft.com/en-us/edge/install-manage-or-uninstall-apps-in-microsoft-edge), [Samsung Internet](https://developer.samsung.com/browser/android/web-developer-guide.html), [Firefox Android](https://support.mozilla.org/en-US/kb/use-web-apps-firefox-android), [Firefox Windows](https://support.mozilla.org/en-US/kb/web-apps-firefox-windows).
+- 공식 참고 자료: [Chrome](https://support.google.com/chrome/answer/9658361), [iPhone Safari](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/ios), [iPhone 탭 레이아웃](https://support.apple.com/ko-kr/guide/iphone/ipha9ffea1a3/ios), [iPad Safari](https://support.apple.com/ko-kr/guide/ipad/ipad8f1f7a29/ipados), [Mac Safari](https://support.apple.com/104996), [Edge](https://support.microsoft.com/en-us/edge/install-manage-or-uninstall-apps-in-microsoft-edge), [Samsung Internet](https://developer.samsung.com/browser/android/web-developer-guide.html), [Firefox Android](https://support.mozilla.org/en-US/kb/use-web-apps-firefox-android), [Firefox Windows](https://support.mozilla.org/en-US/kb/web-apps-firefox-windows).
 
 ## 작은 화면
 

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.43';
+const APP_VERSION = 'v14.44';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
@@ -3867,7 +3867,7 @@ clone.setAttribute('aria-label','공유');
 btn.parentNode.replaceChild(clone, btn);
 setupShareBtn();
 }
-const installGuides={"android-chrome":["안드로이드 휴대전화 / 태블릿 · Chrome","top-menu","더보기 메뉴","설치 및 바로가기 만들기","설치","주소창 옆 더보기 메뉴를 누르세요. 갤럭시 탭 등 안드로이드 태블릿도 같습니다.","설치 및 바로가기 만들기 → 설치를 선택하세요. 이전 버전은 앱 설치 또는 홈 화면에 추가로 표시될 수 있어요.","설치 안내를 완료하고 홈 화면에서 시세표를 실행하세요.","설치 항목이 없으면 일반 탭에서 열어 다시 확인하세요."],"android-samsung":["갤럭시 · 삼성 인터넷","bottom-menu","더보기 메뉴","웹 앱으로 설치","설치 및 실행","하단 메뉴(≡)를 열거나 주소창에 앱 설치 아이콘이 나타나면 누르세요.","웹 앱으로 설치 항목이 보이면 우선 선택하세요. 이전 버전은 현재 페이지 추가 → 홈 화면을 선택하세요.","설치 안내를 완료하고 홈 화면 또는 앱 목록에서 시세표를 실행하세요.","단순 홈 화면에 추가는 웹 바로가기만 만들 수 있어요. 메뉴와 아이콘은 삼성 인터넷 버전에 따라 다릅니다."],"android-firefox":["안드로이드 · Firefox","bottom-menu","더보기 메뉴","설치","자동 추가","주소창 근처의 더보기 버튼을 누르세요.","설치 항목을 선택하세요.","홈 화면 추가 패널에서 자동 추가 또는 아이콘을 옮겨 배치하세요.","설치 항목이 없다면 바로가기만 제공될 수 있어요."],"android-other":["안드로이드 · Edge / 기타","top-menu","더보기 메뉴","앱 설치 / 홈 화면에 추가","추가 또는 설치","브라우저의 더보기 메뉴를 여세요.","앱 설치 또는 홈 화면에 추가 항목을 확인하세요.","설치 가능하면 확인하고 홈 화면에서 실행하세요.","일부 브라우저는 일반 웹 바로가기만 지원합니다. 앱 설치가 안 보이면 Chrome이나 삼성 인터넷을 이용하세요."],"ios-safari":["iPhone · Safari","share-bottom","공유 버튼","홈 화면에 추가","웹 앱으로 열기 · 추가","페이지 메뉴에서 공유를 누르세요. 공유 아이콘이 바로 보이면 그 버튼을 누르세요.","공유 목록을 아래로 밀어 홈 화면에 추가를 선택하세요. 없다면 동작 편집을 확인하세요.","웹 앱으로 열기 스위치가 있으면 켜고 추가를 누르세요. 홈 화면 아이콘으로 실행하세요.","Safari의 탭 레이아웃에 따라 공유 버튼은 상단 또는 하단에 있습니다."],"ios-ipad-safari":["iPad · Safari","share-top","상단 공유 버튼","홈 화면에 추가","웹 앱으로 열기 · 추가","Safari 상단 도구 막대의 공유 버튼을 누르세요.","공유 목록에서 더 보기를 누르거나 아래로 스크롤하여 홈 화면에 추가를 선택하세요.","웹 앱으로 열기 스위치가 있으면 켜고 추가를 누르세요. 홈 화면 아이콘으로 실행하세요.","iPad에서 데스크톱 사이트를 요청한 경우에도 동일한 설치 방법을 이용할 수 있어요."],"ios-chrome":["iPhone / iPad · Chrome","share-top","공유 버튼","홈 화면에 추가","웹 앱으로 열기 · 추가","주소창 옆 공유 아이콘을 누르세요.","공유 메뉴에서 홈 화면에 추가를 선택하세요.","웹 앱으로 열기 옵션이 보이면 켜고 추가하세요.","설치 항목이 없는 버전은 Safari에서 열어 설치하세요."],"ios-other":["iPhone / iPad · 기타 브라우저","share-top","공유 메뉴","홈 화면에 추가","웹 앱으로 열기 · 추가","브라우저의 공유 메뉴를 여세요.","홈 화면에 추가가 있는지 확인하세요.","웹 앱으로 열기 옵션이 보이면 켜고 추가하세요.","지원하지 않거나 설치 항목이 없으면 Safari를 이용하세요."],"desktop-chrome":["PC · Chrome","desktop-install","주소창 오른쪽 설치 아이콘","설치","앱 실행","주소창 오른쪽, 즐겨찾기 별표 근처의 설치 아이콘(화면과 화살표)이 보이면 클릭하세요.","아파트 시세표 설치 확인 창에서 설치를 누르세요.","설치된 시세표 앱을 시작 메뉴 또는 앱 목록에서 실행하세요.","아이콘이 없으면 더보기 → 전송, 저장 및 공유 → 페이지를 앱으로 설치를 이용하세요. 이미 설치된 경우 열기 아이콘이 보일 수 있습니다."],"desktop-edge":["PC · Microsoft Edge","desktop-install-edge","주소창 앱 설치 아이콘","설치","앱 실행","주소창 오른쪽에 앱 설치 아이콘이 나타나면 클릭하세요.","설치 확인 창에서 설치를 선택하세요.","앱 목록이나 작업 표시줄에서 시세표를 실행하세요.","아이콘이 없으면 더보기 → 기타 도구 → 앱 → 이 사이트를 앱으로 설치를 확인하세요. 메뉴는 버전에 따라 다릅니다."],"desktop-safari":["Mac · Safari","desktop-share","공유 또는 파일 메뉴","Dock에 추가","추가","도구 막대의 공유 버튼 또는 파일 메뉴를 여세요.","Dock에 추가를 선택하세요.","추가를 확인하고 Dock 또는 Spotlight에서 실행하세요.","macOS Sonoma 14 이상에서 사용하세요."],"desktop-firefox":["Windows · Firefox","desktop-install-firefox","주소창 웹 앱 아이콘","웹 앱 추가","앱 실행","지원되는 Firefox에서 주소창의 웹 앱 버튼을 누르세요.","웹 앱으로 추가하고 필요하면 작업 표시줄에 고정하세요.","작업 표시줄 또는 시작 메뉴에서 시세표를 실행하세요.","지원되는 Windows Firefox 버전에서 제공됩니다. 버튼이 없으면 Chrome이나 Edge를 이용하세요."],"desktop-other":["PC · 기타 브라우저","desktop-menu","브라우저 메뉴","앱 설치 항목 확인","설치 또는 브라우저 변경","브라우저 메뉴 또는 주소창을 확인하세요.","앱 설치 항목이 있는 경우 선택하세요.","설치가 없다면 Chrome·Edge 또는 Mac Safari에서 링크를 다시 열어 주세요.","일부 브라우저 및 구버전은 별도 앱 설치를 지원하지 않습니다."],"inapp-android":["안드로이드 · 카카오톡 / 앱 내 브라우저","bottom-menu","더보기 메뉴","외부 브라우저에서 열기","Chrome / 삼성 인터넷","앱 내 브라우저의 더보기 메뉴를 여세요.","외부 브라우저로 열기를 고르거나 아래 버튼으로 설치 링크를 복사하세요.","Chrome 또는 삼성 인터넷에서 같은 링크를 열고 해당 설치 안내를 따르세요.","공유받은 링크 그대로 외부 브라우저에서 열어야 기존 권한과 선택한 디자인을 전달할 수 있어요."],"inapp-ios":["iPhone / iPad · 카카오톡 / 앱 내 브라우저","share-bottom","공유 / 더보기","Safari에서 열기","Safari 설치","앱 내 브라우저의 공유 또는 더보기 메뉴를 확인하세요.","Safari에서 열거나 아래 설치 링크 복사 버튼을 사용하세요.","Safari 주소창에 붙여넣고 홈 화면에 추가를 진행하세요.","홈 화면 앱과 브라우저의 저장 공간이 분리될 수 있습니다. 앱에서 설치 링크를 요청하는 경우 같은 링크를 다시 붙여넣으세요."]};
+const installGuides={"android-chrome":{"label":"안드로이드 휴대전화 / 태블릿 · Chrome","kind":"top-menu","steps":[{"title":"더보기 메뉴","body":"주소창 옆 더보기 메뉴를 누르세요. 갤럭시 탭 등 안드로이드 태블릿도 같습니다."},{"title":"설치 및 바로가기 만들기","body":"설치 및 바로가기 만들기 → 설치를 선택하세요. 이전 버전은 앱 설치 또는 홈 화면에 추가로 표시될 수 있어요."},{"title":"설치","body":"설치 안내를 완료하고 홈 화면에서 시세표를 실행하세요."}],"note":"설치 항목이 없으면 일반 탭에서 열어 다시 확인하세요."},"android-samsung":{"label":"갤럭시 · 삼성 인터넷","kind":"bottom-menu","steps":[{"title":"더보기 메뉴","body":"하단 메뉴(≡)를 열거나 주소창에 앱 설치 아이콘이 나타나면 누르세요."},{"title":"웹 앱으로 설치","body":"웹 앱으로 설치 항목이 보이면 우선 선택하세요. 이전 버전은 현재 페이지 추가 → 홈 화면을 선택하세요."},{"title":"설치 및 실행","body":"설치 안내를 완료하고 홈 화면 또는 앱 목록에서 시세표를 실행하세요."}],"note":"단순 홈 화면에 추가는 웹 바로가기만 만들 수 있어요. 메뉴와 아이콘은 삼성 인터넷 버전에 따라 다릅니다."},"android-firefox":{"label":"안드로이드 · Firefox","kind":"bottom-menu","steps":[{"title":"더보기 메뉴","body":"주소창 근처의 더보기 버튼을 누르세요."},{"title":"설치","body":"설치 항목을 선택하세요."},{"title":"자동 추가","body":"홈 화면 추가 패널에서 자동 추가 또는 아이콘을 옮겨 배치하세요."}],"note":"설치 항목이 없다면 바로가기만 제공될 수 있어요."},"android-other":{"label":"안드로이드 · Edge / 기타","kind":"top-menu","steps":[{"title":"더보기 메뉴","body":"브라우저의 더보기 메뉴를 여세요."},{"title":"앱 설치 / 홈 화면에 추가","body":"앱 설치 또는 홈 화면에 추가 항목을 확인하세요."},{"title":"추가 또는 설치","body":"설치 가능하면 확인하고 홈 화면에서 실행하세요."}],"note":"일부 브라우저는 일반 웹 바로가기만 지원합니다. 앱 설치가 안 보이면 Chrome이나 삼성 인터넷을 이용하세요."},"ios-safari":{"label":"iPhone · Safari (페이지 메뉴형)","kind":"iphone-page-menu","steps":[{"title":"페이지 메뉴 버튼","body":"하단 주소창 왼쪽의 페이지 메뉴 버튼을 누르세요."},{"title":"공유","body":"펼쳐진 페이지 메뉴에서 공유(상자 위쪽 화살표)를 선택하세요."},{"title":"홈 화면에 추가","body":"공유 목록을 아래로 밀어 홈 화면에 추가를 누르세요. 보이지 않으면 목록 하단의 동작 편집을 확인하세요."},{"title":"웹 앱으로 열기 · 추가","body":"웹 앱으로 열기 옵션이 보이면 켠 뒤 추가하세요. 홈 화면에 생긴 시세표 아이콘을 누르세요."}],"note":"최신 Safari의 축소형 탭 막대 기준입니다. 공유 버튼이 바로 보이는 설정이라면 상단 전환 버튼이나 선택 목록에서 공유 버튼형 안내를 선택할 수 있습니다."},"ios-safari-legacy":{"label":"iPhone · Safari (공유 버튼형)","kind":"iphone-share-button","steps":[{"title":"공유 버튼","body":"하단 도구 막대 또는 주소창 근처에 보이는 공유 버튼을 직접 누르세요."},{"title":"홈 화면에 추가","body":"공유 목록을 아래로 밀고 홈 화면에 추가를 누르세요. 항목이 없다면 동작 편집에서 추가하세요."},{"title":"웹 앱으로 열기 · 추가","body":"웹 앱으로 열기 옵션이 있는 버전은 켠 뒤 추가를 누르세요. 구버전은 추가 버튼만 누르면 됩니다."}],"note":"기존 Safari 또는 최신 Safari의 하단·상단 탭 레이아웃을 사용하는 경우입니다. 페이지 메뉴부터 열어야 하는 경우 페이지 메뉴형 안내를 선택하세요."},"ios-ipad-safari":{"label":"iPad · Safari","kind":"ipad-share-button","steps":[{"title":"상단 공유 버튼","body":"iPad Safari 상단 도구 막대 오른쪽 근처의 공유 버튼을 누르세요."},{"title":"홈 화면에 추가","body":"공유 목록에서 더 보기를 누르거나 아래로 스크롤하여 홈 화면에 추가를 선택하세요. 이미 보이면 바로 누르세요."},{"title":"웹 앱으로 열기 · 추가","body":"웹 앱으로 열기 옵션이 보이면 켠 뒤 추가를 누르세요. 홈 화면의 시세표 아이콘을 눌러 실행하세요."}],"note":"가로·세로 방향과 iPadOS 버전에 따라 버튼 위치가 다를 수 있습니다. 데스크톱 사이트 보기로 접속했어도 iPad 설치 방법을 이용하세요."},"ios-chrome":{"label":"iPhone / iPad · Chrome","kind":"share-top","steps":[{"title":"공유 버튼","body":"주소창 옆 공유 아이콘을 누르세요."},{"title":"홈 화면에 추가","body":"공유 메뉴에서 홈 화면에 추가를 선택하세요."},{"title":"웹 앱으로 열기 · 추가","body":"웹 앱으로 열기 옵션이 보이면 켜고 추가하세요."}],"note":"설치 항목이 없는 버전은 Safari에서 열어 설치하세요."},"ios-other":{"label":"iPhone / iPad · 기타 브라우저","kind":"share-top","steps":[{"title":"공유 메뉴","body":"브라우저의 공유 메뉴를 여세요."},{"title":"홈 화면에 추가","body":"홈 화면에 추가가 있는지 확인하세요."},{"title":"웹 앱으로 열기 · 추가","body":"웹 앱으로 열기 옵션이 보이면 켜고 추가하세요."}],"note":"지원하지 않거나 설치 항목이 없으면 Safari를 이용하세요."},"desktop-chrome":{"label":"PC · Chrome","kind":"desktop-install","steps":[{"title":"주소창 오른쪽 설치 아이콘","body":"주소창 오른쪽, 즐겨찾기 별표 근처의 설치 아이콘(화면과 화살표)이 보이면 클릭하세요."},{"title":"설치","body":"아파트 시세표 설치 확인 창에서 설치를 누르세요."},{"title":"앱 실행","body":"설치된 시세표 앱을 시작 메뉴 또는 앱 목록에서 실행하세요."}],"note":"아이콘이 없으면 더보기 → 전송, 저장 및 공유 → 페이지를 앱으로 설치를 이용하세요. 이미 설치된 경우 열기 아이콘이 보일 수 있습니다."},"desktop-edge":{"label":"PC · Microsoft Edge","kind":"desktop-install-edge","steps":[{"title":"주소창 앱 설치 아이콘","body":"주소창 오른쪽에 앱 설치 아이콘이 나타나면 클릭하세요."},{"title":"설치","body":"설치 확인 창에서 설치를 선택하세요."},{"title":"앱 실행","body":"앱 목록이나 작업 표시줄에서 시세표를 실행하세요."}],"note":"아이콘이 없으면 더보기 → 기타 도구 → 앱 → 이 사이트를 앱으로 설치를 확인하세요. 메뉴는 버전에 따라 다릅니다."},"desktop-safari":{"label":"Mac · Safari","kind":"desktop-share","steps":[{"title":"공유 또는 파일 메뉴","body":"도구 막대의 공유 버튼 또는 파일 메뉴를 여세요."},{"title":"Dock에 추가","body":"Dock에 추가를 선택하세요."},{"title":"추가","body":"추가를 확인하고 Dock 또는 Spotlight에서 실행하세요."}],"note":"macOS Sonoma 14 이상에서 사용하세요."},"desktop-firefox":{"label":"Windows · Firefox","kind":"desktop-install-firefox","steps":[{"title":"주소창 웹 앱 아이콘","body":"지원되는 Firefox에서 주소창의 웹 앱 버튼을 누르세요."},{"title":"웹 앱 추가","body":"웹 앱으로 추가하고 필요하면 작업 표시줄에 고정하세요."},{"title":"앱 실행","body":"작업 표시줄 또는 시작 메뉴에서 시세표를 실행하세요."}],"note":"지원되는 Windows Firefox 버전에서 제공됩니다. 버튼이 없으면 Chrome이나 Edge를 이용하세요."},"desktop-other":{"label":"PC · 기타 브라우저","kind":"desktop-menu","steps":[{"title":"브라우저 메뉴","body":"브라우저 메뉴 또는 주소창을 확인하세요."},{"title":"앱 설치 항목 확인","body":"앱 설치 항목이 있는 경우 선택하세요."},{"title":"설치 또는 브라우저 변경","body":"설치가 없다면 Chrome·Edge 또는 Mac Safari에서 링크를 다시 열어 주세요."}],"note":"일부 브라우저 및 구버전은 별도 앱 설치를 지원하지 않습니다."},"inapp-android":{"label":"안드로이드 · 카카오톡 / 앱 내 브라우저","kind":"bottom-menu","steps":[{"title":"더보기 메뉴","body":"앱 내 브라우저의 더보기 메뉴를 여세요."},{"title":"외부 브라우저에서 열기","body":"외부 브라우저로 열기를 고르거나 아래 버튼으로 설치 링크를 복사하세요."},{"title":"Chrome / 삼성 인터넷","body":"Chrome 또는 삼성 인터넷에서 같은 링크를 열고 해당 설치 안내를 따르세요."}],"note":"공유받은 링크 그대로 외부 브라우저에서 열어야 기존 권한과 선택한 디자인을 전달할 수 있어요."},"inapp-ios":{"label":"iPhone / iPad · 카카오톡 / 앱 내 브라우저","kind":"share-bottom","steps":[{"title":"공유 / 더보기","body":"앱 내 브라우저의 공유 또는 더보기 메뉴를 확인하세요."},{"title":"Safari에서 열기","body":"Safari에서 열거나 아래 설치 링크 복사 버튼을 사용하세요."},{"title":"Safari 설치","body":"Safari 주소창에 붙여넣고 홈 화면에 추가를 진행하세요."}],"note":"홈 화면 앱과 브라우저의 저장 공간이 분리될 수 있습니다. 앱에서 설치 링크를 요청하는 경우 같은 링크를 다시 붙여넣으세요."}};
 function detectInstallGuide(ua,platform='',touch=0){
 const ipad=/iPad/i.test(ua)||(/Mac/i.test(platform)&&touch>1);
 const ios=/iPhone|iPod/i.test(ua)||ipad;
@@ -3877,7 +3877,10 @@ if(inApp&&(ios||android))return ios?'inapp-ios':'inapp-android';
 if(ios){
 if(/CriOS/i.test(ua))return 'ios-chrome';
 if(/FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(ua))return 'ios-other';
-return /Safari/i.test(ua)?(ipad?'ios-ipad-safari':'ios-safari'):'ios-other';
+if(!/Safari/i.test(ua))return 'ios-other';
+if(ipad)return 'ios-ipad-safari';
+const version=ua.match(/Version\/(\d+)/i)||ua.match(/(?:iPhone|CPU) OS (\d+)/i);
+return !version||Number(version[1])>=26?'ios-safari':'ios-safari-legacy';
 }
 if(android){
 if(/SamsungBrowser/i.test(ua))return 'android-samsung';
@@ -3939,7 +3942,7 @@ dialog=document.createElement('dialog');
 dialog.id='installGuideDialog';dialog.className='mobile-ui install-guide';
 dialog.setAttribute('aria-labelledby','installGuideTitle');
 dialog.innerHTML='<header><div><h2 id="installGuideTitle">앱 설치 안내</h2><p>현재 기기에 맞는 설치 방법을 확인하세요.</p></div><button type="button" class="dismiss" aria-label="닫기">×</button></header>'+
-'<div class="install-guide-body"><label for="installBrowser">사용 중인 브라우저</label><select id="installBrowser"></select><figure><img alt="" width="760" height="638"><figcaption>설치 경로 이해를 위한 예시 그림 · 실제 메뉴는 버전에 따라 다를 수 있습니다.</figcaption></figure>'+
+'<div class="install-guide-body"><label for="installBrowser">사용 중인 브라우저</label><select id="installBrowser"></select><button type="button" class="install-layout-switch" hidden></button><figure><img alt="" width="760" height="638"><figcaption>설치 경로 이해를 위한 예시 그림 · 실제 메뉴는 버전에 따라 다를 수 있습니다.</figcaption></figure>'+
 '<ol class="install-steps"></ol><p class="install-note"></p><div class="install-guide-actions"><button type="button" class="install-native" hidden>앱 설치</button><button type="button" class="install-copy" hidden>설치 링크 복사</button><button type="button" class="install-done">확인</button></div></div>';
 document.body.append(dialog);
 dialog.querySelector('header button').onclick=()=>dialog.close();
@@ -3949,9 +3952,12 @@ dialog.querySelector('.install-native').onclick=async()=>{if(await requestNative
 dialog.querySelector('.install-copy').onclick=e=>copyInstallLink(e.currentTarget,dialog.querySelector('.install-guide-actions'));
 const select=dialog.querySelector('select');
 for(const [id,entry] of Object.entries(installGuides)){
-const option=document.createElement('option');option.value=id;option.textContent=entry[0];select.append(option);
+const option=document.createElement('option');option.value=id;option.textContent=entry.label;select.append(option);
 }
 select.onchange=()=>renderInstallGuide(dialog,select.value);
+dialog.querySelector('.install-layout-switch').onclick=()=>{
+renderInstallGuide(dialog,select.value==='ios-safari'?'ios-safari-legacy':'ios-safari');
+};
 }
 renderInstallGuide(dialog,selected);
 dialog.showModal();
@@ -3964,13 +3970,18 @@ dialog.querySelector('select').value=selected;
 const image=dialog.querySelector('img');
 image.onerror=()=>{image.hidden=true;};
 image.onload=()=>{image.hidden=false;};
-image.alt=entry[0]+' 설치 안내: '+entry.slice(2,5).join(' → ');
-image.src='img/install/'+selected+'.png?v=1443';
+image.alt=entry.label+' 설치 안내: '+entry.steps.map(step=>step.title).join(' → ');
+image.width=760;
+image.height=29+203*entry.steps.length;
+image.src='img/install/'+selected+'.png?v=1444';
 image.hidden=false;
-dialog.querySelector('.install-steps').replaceChildren(...entry.slice(5,8).map((text,i)=>{
-const li=document.createElement('li');const b=document.createElement('strong');b.textContent=entry[i+2];li.append(b,document.createTextNode(text));return li;
+dialog.querySelector('.install-steps').replaceChildren(...entry.steps.map(step=>{
+const li=document.createElement('li');const b=document.createElement('strong');b.textContent=step.title;li.append(b,document.createTextNode(step.body));return li;
 }));
-dialog.querySelector('.install-note').textContent=entry[8];
+dialog.querySelector('.install-note').textContent=entry.note;
+const layoutSwitch=dialog.querySelector('.install-layout-switch');
+layoutSwitch.hidden=!['ios-safari','ios-safari-legacy'].includes(selected);
+layoutSwitch.textContent=selected==='ios-safari'?'공유 버튼이 바로 보이나요? 공유 버튼형 보기':'페이지 메뉴부터 열어야 하나요? 페이지 메뉴형 보기';
 const actual=currentInstallGuide();
 dialog.querySelector('.install-native').hidden=!(window._deferredInstallPrompt&&selected===actual&&!actual.startsWith('inapp-'));
 dialog.querySelector('.install-copy').hidden=!actual.startsWith('inapp-');
@@ -4009,8 +4020,9 @@ card.innerHTML='<div class="pic-header"><span class="pic-icon">📲</span><div c
 '<button type="button" class="pic-example" id="picGuide"><span class="pic-example-visual" aria-hidden="true">① → ② → ③</span><span><strong>그림으로 설치 방법</strong><small></small></span><span aria-hidden="true">›</span></button>'+
 '<div class="pic-btn-row"><button type="button" class="pic-btn pic-btn-install" id="picInstall">앱 설치</button><button type="button" class="pic-btn pic-btn-later" id="picLater">나중에</button></div>';
 const style=layoutNames[document.querySelector('.sticky-header')?.dataset.layout];
-card.querySelector('.pic-desc').textContent=(installHint&&!hadInstallation&&style?style+' 선택 완료 · ':'')+entry[0];
-card.querySelector('.pic-example small').textContent=entry[5];
+card.querySelector('.pic-desc').textContent=(installHint&&!hadInstallation&&style?style+' 선택 완료 · ':'')+entry.label;
+card.querySelector('.pic-example small').textContent=entry.steps[0].body;
+if(entry.steps.length===4)card.querySelector('.pic-example-visual').textContent='4단계';
 card.querySelector('#picInstall').hidden=!window._deferredInstallPrompt||id.startsWith('inapp-');
 const close=()=>{card.classList.remove('visible');setTimeout(()=>card.remove(),250);};
 card.querySelector('#picClose').onclick=close;card.querySelector('#picLater').onclick=close;

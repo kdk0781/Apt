@@ -2662,7 +2662,7 @@ dialog.mobile-ui {
 #deviceGate button{width:100%;min-height:48px;border-radius:12px;border:0;background:#ffcf19;color:#142033;font:inherit;font-weight:800;cursor:pointer}
 #deviceGate button:disabled{opacity:.65}
 
-/* v14.43 · browser-specific installation diagrams */
+/* v14.44 · browser-specific installation diagrams */
 .pic-example{display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:65px;padding:9px;margin:9px 0;background:var(--hover-bg);border:1px solid var(--border-color);border-radius:12px;color:var(--text-main);font:inherit;cursor:pointer}
 .pic-example>span:nth-child(2){min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 .pic-example strong{font-size:14px}.pic-example small{font-size:12px;line-height:1.45;color:var(--text-muted);overflow-wrap:anywhere}
@@ -2677,6 +2677,8 @@ dialog.mobile-ui {
 .install-guide-body{padding:16px;box-sizing:border-box;overflow-wrap:anywhere}
 .install-guide-body label{display:block;font-size:13px;font-weight:700;margin:0 0 7px}
 .install-guide-body select{display:block;width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--border-color);border-radius:12px;background:var(--hover-bg);color:var(--text-main);font:inherit;font-size:14px}
+.install-layout-switch{display:block;width:100%;margin:8px 0 0;min-height:40px;padding:8px 10px;box-sizing:border-box;text-align:left;border:1px solid var(--border-color);border-radius:10px;background:var(--hover-bg);color:var(--text-main);font:inherit;font-size:12px;font-weight:700;line-height:1.45;cursor:pointer;overflow-wrap:anywhere}
+.install-layout-switch:focus-visible{outline:2px solid var(--primary-dark);outline-offset:2px}
 .install-guide-body figure{margin:12px 0 0}
 .install-guide-body img{display:block;width:100%;height:auto;border:1px solid var(--border-color);border-radius:12px;box-sizing:border-box;background:#f3f6fa}
 .install-guide-body figcaption{padding-top:5px;font-size:11px;line-height:1.45;color:var(--text-muted)}
