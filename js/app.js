@@ -1,5 +1,5 @@
-const APP_VERSION = 'v14.38';
-const ASSET_VERSION = APP_VERSION + '-final';
+const APP_VERSION = 'v14.39';
+const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
 const root=document.documentElement;
@@ -207,7 +207,7 @@ const res=await fetch('admin.json?t='+Date.now(),{cache:'no-store',credentials:'
 signal:ctrl.signal,referrerPolicy:'no-referrer',redirect:'error'});
 if(!res.ok)throw Error();
 config=await res.json();
-}catch{throw denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.');}
+}catch{throw Object.assign(denied('admin.json 확인 실패. 인터넷 연결과 GitHub 배포를 확인하세요.'),{temporary:true});}
 finally{clearTimeout(timer);}
 if(config?.adminEnabled!==true)throw denied('관리자 접속이 중지되었습니다.');
 if(!Number.isSafeInteger(config.adminVersion)||config.adminVersion<1)throw denied('adminVersion 값을 확인하세요.');
@@ -219,7 +219,7 @@ const active=grant;
 const id=await deviceId();
 const version=await readPolicy(id);
 const raw=localStorage.getItem(pinSlot);
-if(op!=='login'&&(!isAdmin()||active!==grant||active.id!==id||active.version!==version||active.record!==raw))
+if(op!=='login'&&(!active||(op!=='check'&&!isAdmin())||active!==grant||active.id!==id||active.version!==version||active.record!==raw))
 throw denied('인증이 변경되었습니다. 다시 로그인하세요.');
 if(op==='check')return;
 const tries=JSON.parse(localStorage.getItem(attemptSlot)||'{}');
@@ -241,30 +241,58 @@ localStorage.removeItem(attemptSlot);
 if(stored!==raw)localStorage.setItem(pinSlot,stored);
 return {id,version,record:stored,until:Date.now()+1800000};
 }
-window.addEventListener('storage',e=>{
-if(grant&&(!e.key||e.key===pinSlot||e.key===deviceSlot))revokeAdmin();
-});
+const rememberSlot=deviceSlot+':remember39';
+function remembered(g){
+const {id,version,viewScope}=g;
+return JSON.stringify({id,version,viewScope,salt:JSON.parse(g.record).salt});
+}
 function saveTabGrant(){
 try{
-sessionStorage.setItem(adminTab,JSON.stringify(grant));
+localStorage.setItem(rememberSlot,remembered(grant));
+sessionStorage.setItem(adminTab,JSON.stringify({...grant,remembered:true}));
 }catch{}
 }
+window.addEventListener('storage',e=>{
+if(!grant)return;
+if(!e.key||e.key===pinSlot||e.key===deviceSlot||(e.key===rememberSlot&&!e.newValue))
+revokeAdmin(true);
+});
 async function restoreTabGrant(){
-let prior;
+let marker;
 try{
-prior=readSlot(sessionStorage,adminTab);
-if(!prior||grant||window._isDeputy||!accessValid())return;
-if(prior.until<=Date.now() || !Number.isFinite(prior.until) || prior.until>Date.now()+1800000 ||
-prior.record!==localStorage.getItem(pinSlot)||!prior.record||
-prior.id!==await deviceId()||prior.version!==await readPolicy(prior.id))throw Error();
-if(grant||!accessValid()||prior.until<=Date.now()||readSlot(sessionStorage,adminTab)?.until!==prior.until)return;
-if(!['capital','nationwide'].includes(prior.viewScope))delete prior.viewScope;
-grant=prior;
-}catch{if(!grant)try{sessionStorage.removeItem(adminTab);}catch{}}
+if(grant||window._isDeputy||!accessValid())return;
+marker=localStorage.getItem(rememberSlot);
+const tab=readSlot(sessionStorage,adminTab);
+const raw=localStorage.getItem(pinSlot);
+if(!raw)return;
+const oldTab=tab&&!tab.remembered&&tab.until>Date.now()&&tab.until<=Date.now()+1800000&&tab.record===raw;
+if(!marker&&!oldTab)return;
+const prior=marker?JSON.parse(marker):tab;
+const id=await deviceId();
+if(id!==prior.id||(marker&&prior.salt!==JSON.parse(raw).salt))throw denied('기기 인증 변경');
+const version=await readPolicy(id);
+if(prior.version!==version)throw denied('관리자 버전 변경');
+if(grant||!accessValid()||id!==await deviceId()||raw!==localStorage.getItem(pinSlot)||
+marker!==localStorage.getItem(rememberSlot)||!navigator.onLine)return;
+const chosen=tab?.record===raw&&tab.version===version?tab.viewScope:prior.viewScope;
+grant={id,version,record:raw,until:Date.now()+1800000,
+viewScope:['capital','nationwide'].includes(chosen)?chosen:undefined};
+saveTabGrant();
+}catch(e){
+if(!grant)try{
+sessionStorage.removeItem(adminTab);
+if(!e.temporary&&marker&&localStorage.getItem(rememberSlot)===marker)localStorage.removeItem(rememberSlot);
+}catch{}
 }
-function setAdmin(){
+}
+function setAdmin(keepApproval=false){
 const resetScope = getScope()!==recipientScope();
-try{sessionStorage.removeItem(adminTab);}catch{}
+try{
+sessionStorage.removeItem(adminTab);
+if(!keepApproval)localStorage.removeItem(rememberSlot);
+}catch{}
+document.querySelector('#appLayoutDialog[open]')?.close();
+if(document.querySelector('#shareModal.open'))document.getElementById('shareCloseBtn')?.click();
 grant=null;
 syncRates();
 if(!resetScope)syncFavoriteAccess();
@@ -276,28 +304,46 @@ document.getElementById('changePinModal')?.remove();
 document.getElementById('pushAdminPanel')?.remove();
 document.getElementById('todayPopup')?.remove();
 }
-function revokeAdmin(){
+function revokeAdmin(temporary=false){
 if(!grant)return;
-setAdmin();hideAdminBadge();rebindShareBtn();
-showToast('관리자 인증이 종료되었습니다. 다시 인증해 주세요.');
+setAdmin(temporary);hideAdminBadge();rebindShareBtn();
+showToast(temporary?'관리자 연결을 확인할 때까지 권한을 잠급니다.':'관리자 인증이 해제되었습니다.');
 }
 async function checkAdmin(){
 const current=grant;
 if(!current)return false;
 try{
-if(!accessValid()||!isAdmin())throw Error();
+if(!accessValid())throw Error();
 await adminRequest('check');
-if(!isAdmin()||!accessValid())throw Error();
-return current===grant;
-}catch{
-if(current===grant)revokeAdmin();
+if(current!==grant||!navigator.onLine||!accessValid())return false;
+current.until=Date.now()+1800000;
+return true;
+}catch(e){
+if(current===grant)revokeAdmin(!!e.temporary);
 return false;
 }
 }
-setInterval(()=>{if(grant&&!document.hidden)void checkAdmin();},30000);
-document.addEventListener('visibilitychange',()=>{if(grant&&!document.hidden)void checkAdmin();});
-window.addEventListener('offline',revokeAdmin);
-window.addEventListener('pageshow',e=>{if(e.persisted&&grant)void checkAdmin();});
+let policyReady=false,checkingPolicy=false;
+async function refreshPolicy(){
+if(!policyReady||checkingPolicy||document.hidden||!navigator.onLine)return;
+checkingPolicy=true;
+try{
+if(grant){await checkAdmin();return;}
+if(!localStorage.getItem(rememberSlot)||window._isDeputy||!accessValid())return;
+await restoreTabGrant();
+if(grant){
+if(getScope()!==recipientScope()){location.reload();return;}
+syncRates();syncFavoriteAccess();showAdminBadge();rebindShareBtn();
+document.querySelector('#appLayoutDialog[open]')?.close();
+}
+}catch{}finally{checkingPolicy=false;}
+}
+setInterval(refreshPolicy,30000);
+document.addEventListener('visibilitychange',refreshPolicy);
+window.addEventListener('focus',refreshPolicy);
+window.addEventListener('offline',()=>revokeAdmin(true));
+window.addEventListener('online',refreshPolicy);
+window.addEventListener('pageshow',e=>{if(e.persisted)void refreshPolicy();});
 const SHARE_EXPIRED_MSG = {
 icon: '🔒',
 title: '링크가 만료되었습니다',
@@ -890,6 +936,7 @@ setupReleaseUpdates();
 }
 setupCsvPollingForRecipient();
 await setupAppLayout();
+policyReady=true;
 if (!accessValid()) return;
 if (_isShared && _allowPwaRcv && !document.querySelector(".invite-help")) {
 try {
@@ -3651,7 +3698,8 @@ if(!await checkAdmin())return;
 const old=grant.viewScope;
 grant.viewScope=getScope()==='capital'?'nationwide':'capital';
 try{
-sessionStorage.setItem(adminTab,JSON.stringify(grant));
+sessionStorage.setItem(adminTab,JSON.stringify({...grant,remembered:true}));
+localStorage.setItem(rememberSlot,remembered(grant));
 aptMotion.reload(toggle);
 }catch{
 grant.viewScope=old;toggle.disabled=false;
@@ -3677,7 +3725,7 @@ showChangePinModal();
 });
 bar.querySelector('[aria-label="관리자 모드 해제"]').addEventListener('click', (e) => {
 e.stopPropagation();
-if (!confirm('관리자 모드를 해제하시겠습니까?')) return;
+if (!confirm('이 기기의 관리자 모드와 자동 접속을 해제할까요? 다시 켜려면 비밀번호가 필요합니다.')) return;
 setAdmin();
 hideAdminBadge();
 rebindShareBtn();
@@ -3931,7 +3979,7 @@ overlay.innerHTML = `
                 <strong class="apm-title">관리자 인증</strong>
                 <button class="apm-close" id="apmClose" aria-label="닫기">✕</button>
             </div>
-            <p class="apm-desc">첫 사용 시 기기 ID를 admin.json에 등록하세요.</p>
+            <p class="apm-desc">등록 기기는 인증 후 자동 접속됩니다. 공용 기기에서는 사용 후 메뉴에서 관리자 해제를 눌러 주세요.</p>
             <details class="device-info"><summary>기기 ID 확인</summary>
             <input readonly aria-label="기기 승인 ID" id="approvalId">
             <button type="button" id="copyApproval">ID 복사</button></details>
@@ -4057,7 +4105,7 @@ try{
 const result=await adminRequest('change',{pin:cur,next:nw});
 if(old!==grant){return;}
 grant={...result,viewScope:old.viewScope};saveTabGrant();close();showToast('이 기기의 비밀번호를 변경했습니다.');
-}catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin();}
+}catch(e){errEl.textContent=e.message;if(e.status===403)revokeAdmin(!!e.temporary);}
 finally{btn.disabled=false;}
 };
 document.getElementById('cpSubmit').addEventListener('click', tryChange);
@@ -4133,7 +4181,7 @@ put(localStorage,favoriteViewKey(s),JSON.stringify({active,city,dong}));
 const {scope,theme,unit}=b.preferences;
 put(localStorage,'apt:theme:'+appDir,theme);
 put(localStorage,'apt-unit:'+appDir,unit);
-if(isAdmin())put(sessionStorage,adminTab,JSON.stringify({...grant,viewScope:scope}));
+if(isAdmin())put(sessionStorage,adminTab,JSON.stringify({...grant,remembered:true,viewScope:scope}));
 else if(originalScope()==='nationwide'&&hasScopeControl()){
 if(directInstall)put(localStorage,'apt-direct-view:'+appDir,scope);
 else if(window._isDeputy)put(localStorage,window._deputyViewKey,scope);
@@ -4625,13 +4673,15 @@ modal.scrollTop=0;
 }
 menu.onclick=()=>{
 if(!accessValid()||modal.open||sheet.open)return;
-$('#sheetTitle').textContent=isAdmin()?'♛ 관리자 모드':'아파트 시세표';
+sheet.classList.toggle('as-admin',isAdmin());
+$('#sheetTitle').textContent=isAdmin()?'관리자 모드':'아파트 시세표';
 $('#shareBtnOpen .share-btn-text').textContent=isAdmin()||window._isDeputy?'공유 링크 발급':window._isShareRecipient?'받은 링크 공유':'공유하기';
 menu.setAttribute('aria-expanded','true');
 searchLab.menu();
 sheet.showModal();
 sheet.querySelector('.dismiss').focus({preventScroll:true});
 sheet.scrollTop=0;
+sheet.style.setProperty('--menu-height',Math.floor(window.visualViewport?.height||innerHeight)+'px');
 window.fitAptTicker?.();
 };
 sheet.addEventListener('click',e=>{
@@ -4644,13 +4694,16 @@ reconcile();
 if(accessValid())choose(false);
 }else if(e.target===sheet||e.target.closest('.dismiss,.region-chip'))aptMotion.close(sheet);
 });
+const fitMenu=()=>{if(sheet.open)sheet.style.setProperty('--menu-height',Math.floor(window.visualViewport?.height||innerHeight)+'px');};
+window.visualViewport?.addEventListener('resize',fitMenu);
+window.addEventListener('resize',fitMenu);
 sheet.addEventListener('cancel',e=>{if(aptMotion.enabled()){e.preventDefault();aptMotion.close(sheet);}});
 let startY=null;
 sheet.addEventListener('touchstart',e=>{
-startY=e.target.closest('.sheet-grip,#sheetTitle')?e.touches[0].clientY:null;
+startY=sheet.scrollTop<=0&&e.target.closest('.sheet-grip')?e.touches[0].clientY:null;
 },{passive:true});
 sheet.addEventListener('touchend',e=>{
-if(startY!==null&&e.changedTouches[0].clientY-startY>55)aptMotion.close(sheet);
+if(sheet.scrollTop<=0&&startY!==null&&e.changedTouches[0].clientY-startY>55)aptMotion.close(sheet);
 startY=null;
 },{passive:true});
 if(first)await choose(true);

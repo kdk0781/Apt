@@ -82,7 +82,7 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1438-final">
+    <link rel="stylesheet" href="css/common.css?v=1439">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
@@ -175,7 +175,7 @@
     <dialog id="appLayoutDialog" class="mobile-ui layout-sheet" aria-labelledby="sheetTitle">
       <div class="sheet-body">
         <div class="sheet-grip" aria-hidden="true"></div>
-        <div class="mobile-line"><h2 id="sheetTitle">아파트 시세표</h2>
+        <div class="mobile-line menu-heading"><h2 id="sheetTitle">아파트 시세표</h2>
           <small id="headerVersion" title="현재 실행 버전"></small>
           <button type="button" class="dismiss" aria-label="닫기">×</button>
         </div>
@@ -233,6 +233,7 @@
 
         <div id="sortHelp" class="period-help" role="status" hidden></div>
         </div>
+        <div class="settings-block">
         <div class="mobile-line sheet-theme">화면 테마
                 <div class="theme-switch" role="group" aria-label="화면 테마">
                     <button type="button" class="theme-mode-btn" data-theme-mode="system" aria-pressed="true" aria-label="시스템 테마" title="시스템 설정 따르기">
@@ -256,6 +257,7 @@
             화면 애니메이션 <small>켜짐</small><span aria-hidden="true"></span>
         </button>
         <button type="button" class="layout-change" aria-haspopup="dialog">상단 디자인 <b></b></button>
+        </div>
         <button type="button" class="learn-row" id="learnPrefs" hidden>검색 개선 참여 <b>꺼짐</b></button>
         <button type="button" class="learn-row" id="learnAdmin" hidden>스마트 검색 분석 <b>관리자 ›</b></button>
         <div class="sheet-admin"></div>
@@ -476,7 +478,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1438-final" defer></script>
-<script src="js/ticker.js?v=1438-final" defer></script>
+<script src="js/app.js?v=1439" defer></script>
+<script src="js/ticker.js?v=1439" defer></script>
 </body>
 </html>
