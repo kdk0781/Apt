@@ -139,7 +139,7 @@
     for (const [name,label,on,off] of data) {
       const node = document.createElement('span');
       node.innerHTML = off===undefined
-        ? '<b>'+name+'</b>'+label+' · <strong>'+on+'</strong>'
+        ? '<b>'+name+'</b>'+label+' · 전자계약 X <strong>'+on+'</strong>'
         : '<b>'+name+'</b>'+label+' · 전자계약 O <strong>'+on+'</strong> X <strong>'+off+'</strong>';
       list.append(node);
     }

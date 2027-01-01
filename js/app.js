@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.37';
+const APP_VERSION = 'v14.38';
 const ASSET_VERSION = APP_VERSION;
 const aptMotion=(()=>{
 const root=document.documentElement;
