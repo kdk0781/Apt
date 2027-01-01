@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.45
+/* 아파트 시세표 v14.46
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.45';
+const APP_VERSION = 'v14.46';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 // Motion is scoped to this installation. Keep at most one effect per target.
@@ -188,7 +188,8 @@ const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(si
 
 // Previously authenticated devices revalidate GitHub approval on launch.
 const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
-const DEPUTY_MAX_MS = 90*24*60*60*1000;
+const DEPUTY_MAX_DAYS = 180;
+const DEPUTY_MAX_MS = DEPUTY_MAX_DAYS*86400000;
 let grant=null;
 const deviceSlot='apt-device:'+appDir;
 // A view preference is local UI state, and never grants administrator access.
@@ -586,6 +587,19 @@ function ordinaryProfile(profile) {
         return data;
     }catch{return null;}
 }
+// Installation handoff accepts legitimate deputy invitations too; ordinary renewal remains separate.
+function installableProfile(profile){
+    const ordinary=ordinaryProfile(profile);
+    if(ordinary)return ordinary.allowPwa&&ordinary.exp>Date.now()?ordinary:null;
+    if(!profile?.t||profile.direct||profile.blocked)return null;
+    try{
+        const data=shareDecrypt(profile.t);
+        if(data?.deputy!==true||!Number.isFinite(data.exp)||
+           ![undefined,'capital','nationwide'].includes(data.scope)||
+           ['allowPwa','includeFavs','showRates','smart','destroyOnInstall'].some(k=>data[k]!==undefined&&typeof data[k]!=='boolean'))return null;
+        return {...data,allowPwa:true,includeFavs:true,showRates:true,smart:true};
+    }catch{return null;}
+}
 function expiredOrdinary(profile){
     const data=ordinaryProfile(profile);
     return !!data && data.exp<=Date.now();
@@ -627,8 +641,8 @@ function readLayoutHint(url,token){
     if(url.searchParams.getAll(SHARE_PARAM).length!==1 ||
        url.searchParams.get(SHARE_PARAM)!==token || hints.length!==1 ||
        !['A','B','C'].includes(hints[0]))return null;
-    const data=ordinaryProfile({t:token});
-    if(!data?.allowPwa||data.exp<=Date.now())return null;
+    const data=installableProfile({t:token});
+    if(!data)return null;
     return hints[0]==='C'&&data.showRates===false?'A':hints[0];
 }
 function originalInvite(){
@@ -716,12 +730,11 @@ function recoverIsolatedLaunch(){
                 if(url.origin!==location.origin||url.username||url.password||
                    ![appDir,appDir+'index.html'].includes(url.pathname)||!token||
                    url.searchParams.getAll(SHARE_PARAM).length!==1)throw Error();
-                const data=ordinaryProfile({t:token});
-                if(!data?.allowPwa||data.exp<=Date.now())throw Error();
+                if(!installableProfile({t:token}))throw Error();
                 const hint=readLayoutHint(url,token);
                 if(localStorage.getItem(installSlot))return location.replace(appDir);
                 location.replace(hint?layoutInvite(token,hint):appLink(token));
-            }catch{dialog.querySelector('[role=status]').textContent='유효한 일반등급 설치 링크를 붙여넣어 주세요.';}
+            }catch{dialog.querySelector('[role=status]').textContent='유효한 설치 허용 공유 링크를 붙여넣어 주세요.';}
         };
         dialog.showModal();
     });
@@ -911,13 +924,13 @@ function checkShareLink() {
     } catch (_) {}
 
     if (isValid) {
+        const isDeputy=decoded.deputy===true;
+        const allowPwa=isDeputy||!!decoded.allowPwa;
         /* URL 정리 (최초 접속 시) */
-        if (fromUrl && !decoded.allowPwa) {
+        if (fromUrl && !allowPwa) {
             try { history.replaceState(null, '', location.pathname); } catch (_) {}
         }
         try{sessionStorage.removeItem('_shr_blocked');}catch{}
-        const allowPwa         = !!decoded.allowPwa;
-        const isDeputy         = !!decoded.deputy;           /* 부관리자 권한 부여된 링크 */
         if(standalone && (!allowPwa || (decoded.destroyOnInstall && !isDeputy))){
             showExpiredAndBlock();return false;
         }
@@ -942,7 +955,7 @@ function checkShareLink() {
         window._isShareRecipient  = true;
         window._shareShowRates = decoded.showRates !== false;
         window._shareSmart = decoded.smart !== false;
-        window._shareIncludeFavs  = !!decoded.includeFavs;
+        window._shareIncludeFavs  = isDeputy||!!decoded.includeFavs;
         window._shareAllowPwa     = allowPwa;
         window._shareInstallRestricted = !!decoded.destroyOnInstall && !isDeputy;
         window._shareExp          = decoded.exp;
@@ -3432,7 +3445,7 @@ function setupScrollTopBtn() {
    네 가지 상태를 명시적으로 구분해서 모달 노출을 엄격히 제어.
 
    ① 부관리자 수신자  (토큰에 deputy=true)
-      공유 버튼 → 풀 모달, 단 기간 최대 90일 + 원본 만료 초과 불가
+      공유 버튼 → 풀 모달, 단 기간 최대 180일 (부관리자 본인은 무기한)
       부관리자가 생성한 링크의 수신자는 → 기존 "일반 수신자" 동작
       (부관리자 체인이 끊김: 재-재공유는 복사만)
 
@@ -3451,7 +3464,7 @@ function setupScrollTopBtn() {
 function displayShareResult({scope,exp,deputy,allowPwa,includeFavs}){
     const showRates=deputy || document.getElementById('shareRatesToggle').checked;
     const smart=deputy||document.getElementById('shareSmartToggle').checked;
-    const payload={scope,exp,deputy,allowPwa,includeFavs,showRates,smart,destroyOnInstall:false};
+    const payload={scope,exp,deputy,allowPwa:deputy||allowPwa,includeFavs:deputy||includeFavs,showRates,smart,destroyOnInstall:false};
     const url=appLink(shareEncrypt(payload));
     const d=new Date(exp);
     const flags=deputy ? ['👤 부관리자 링크','사용 기간 제한 없음','설치·즐겨찾기·금리 허용'] : [
@@ -3473,10 +3486,32 @@ function openShareModal(modal){
     modal.querySelector('#shareCopyMsg').style.display='none';
     modal.querySelector('.share-modal-card').scrollTop=0;
 }
-function bindShareOptions(modal,closeBtn){
+// Preserve the prior ordinary-share choices separately from the mandatory deputy privileges.
+let ordinaryShareChoices=null;
+function syncShareRole(){
     const deputy=document.getElementById('shareDeputyToggle');
+    const fav=document.getElementById('shareFavToggle'),pwa=document.getElementById('sharePwaToggle');
+    const duration=document.getElementById('shareDuration'),unit=document.getElementById('shareUnit');
+    const issuingDeputy=!!window._isShareRecipient&&!!window._isDeputy;
+    const grantingDeputy=isAdmin()&&!issuingDeputy&&deputy.checked;
+    if(grantingDeputy){
+        if(!ordinaryShareChoices)ordinaryShareChoices={fav:fav.checked,pwa:pwa.checked};
+        fav.checked=pwa.checked=true;
+    }else if(ordinaryShareChoices){
+        fav.checked=ordinaryShareChoices.fav;pwa.checked=ordinaryShareChoices.pwa;
+        ordinaryShareChoices=null;
+    }
+    fav.disabled=pwa.disabled=duration.disabled=unit.disabled=grantingDeputy;
+    document.getElementById('shareDurationHint').textContent=grantingDeputy
+        ?'부관리자는 유효기간과 관계없이 계속 이용할 수 있습니다.'
+        :issuingDeputy?'일 단위로 최대 '+DEPUTY_MAX_DAYS+'일까지 발급할 수 있습니다.'
+        :'예) 1 = 하루(24시간) · 7 = 일주일';
+    document.getElementById('shareDeputyHint').style.display=grantingDeputy?'flex':'none';
+    document.getElementById('shareSmartWrap').hidden=document.getElementById('shareRatesWrap').hidden=!(issuingDeputy||(isAdmin()&&!grantingDeputy));
+}
+function bindShareOptions(modal,closeBtn){
     const sync=()=>{
-        document.getElementById('shareSmartWrap').hidden=document.getElementById('shareRatesWrap').hidden=!(window._isDeputy || (isAdmin() && !deputy.checked));
+        syncShareRole();
         document.getElementById('shareResultBox').style.display='none';
         document.getElementById('shareUrlOnlyBtn').dataset.url='';
         document.getElementById('shareLinkInput').value='';
@@ -3548,7 +3583,7 @@ function setupShareBtn() {
     };
 
     /* ════ ① 부관리자 수신자 ════
-       풀 모달을 쓰되, 기간 최대 90일(일 단위만), 부관리자 토글 숨김 */
+       풀 모달을 쓰되, 기간 최대 180일(일 단위만), 부관리자 토글 숨김 */
     if (window._isShareRecipient && window._isDeputy) {
         bindDeputyModal({
             openBtn, modal, closeBtn, genBtn, copyBtn, linkInput, copyMsg,
@@ -3614,8 +3649,7 @@ function setupShareBtn() {
     if (modal.dataset.adminBound === '1') return;
     modal.dataset.adminBound='1';
     document.getElementById('shareDeputyWrap')?.style.setProperty('display','flex');
-    document.getElementById('shareDeputyHint')?.style.setProperty('display','none');
-
+    syncShareRole();
 
     /* 링크 생성 (관리자)
        ─────────────────────────────────────────
@@ -3632,8 +3666,7 @@ function setupShareBtn() {
         let exp;
 
         if (_deputy) {
-            /* 부관리자 ON → 1~3번 유효성 검사 불필요
-               부관리자 본인은 영구 사용 (100년) */
+            /* 부관리자 본인은 무기한: exp는 구버전 호환용 값이며 검증에서 무시된다. */
             exp = Date.now() + 365 * 100 * 24 * 60 * 60 * 1000;
         } else {
             /* 일반 공유 → 기간 유효성 검사 */
@@ -3659,7 +3692,7 @@ function setupShareBtn() {
      ① 부관리자 토글: display:none (부관리자는 다른 부관리자를 만들 수 없음)
      ② Deputy 힌트 박스: display:none (불필요한 안내 숨김)
      ③ 단위: '일(기본)' 만 사용 (분/시간 제거)
-     ④ 기간: 최대 90일 — 초과 시 전문적 안내 문구 + 생성 차단
+     ④ 기간: 최대 180일 — 초과 시 전문적 안내 문구 + 생성 차단
      ⑤ 금리·즐겨찾기·PWA 토글: 자유 설정 가능 (유효성 검사 없음)
      ⑥ URL 단축 없음: 직접 암호화 링크 사용
 
@@ -3674,6 +3707,7 @@ function bindDeputyModal(ctx) {
     const deputyHint = document.getElementById('shareDeputyHint');
     if (deputyWrap) deputyWrap.style.display = 'none';
     if (deputyHint) deputyHint.style.display = 'none';
+    document.getElementById('shareDeputyToggle').checked=false;
 
     const scopeSelect = document.getElementById('shareScope');
     scopeSelect.value = getScope();
@@ -3691,10 +3725,10 @@ function bindDeputyModal(ctx) {
         });
         unitSel.value = '86400000';
     }
-    /* 기간 입력 max 90일 */
+    /* 기간 입력: 180일 상한 */
     if (durInput) {
-        durInput.max = '90';
-        if (parseInt(durInput.value) > 90) durInput.value = '90';
+        durInput.max = String(DEPUTY_MAX_DAYS);
+        if (parseInt(durInput.value) > DEPUTY_MAX_DAYS) durInput.value = String(DEPUTY_MAX_DAYS);
     }
 
     /* 모달 제목 변경 (부관리자용) */
@@ -3711,19 +3745,19 @@ function bindDeputyModal(ctx) {
 
     if(modal.dataset.deputyBound==='1')return;
     modal.dataset.deputyBound='1';
-    /* 링크 생성 (부관리자 — 90일 상한 제한) */
+    /* 링크 생성 (부관리자 — 180일 상한 제한) */
     genBtn.addEventListener('click', () => {
-        if (!accessValid()) return;
+        if (!accessValid()||!window._isDeputy||!modal.classList.contains('open')) return;
         const dur = Math.max(1, parseInt(durInput?.value) || 1);
 
-        /* ── 90일 초과 차단 (전문 안내 문구) ── */
-        if (dur > 90) {
-            durInput.value = '90';
-            showToast('⚠️ 데이터 보관 정책에 따라 공유 기간은 최대 90일까지 설정할 수 있습니다.');
-            return; /* 링크 생성하지 않음 */
+        /* 무기한 부관리자의 구버전 exp는 만료 조건이 아니다. 하위 일반 링크만 상한 적용. */
+        if (dur*86400000 > DEPUTY_MAX_MS) {
+            durInput.value = String(DEPUTY_MAX_DAYS);
+            showToast('공유 기간은 최대 '+DEPUTY_MAX_DAYS+'일까지 설정할 수 있습니다.');
+            return;
         }
 
-        const exp = Math.min(Date.now() + dur * 86400000, Number(window._shareExp) || Infinity);
+        const exp = Date.now() + dur * 86400000;
         const scope = getScope() === 'capital' || scopeSelect.value === 'capital' ? 'capital' : 'nationwide';
 
         const _inclFav  = document.getElementById('shareFavToggle')?.checked || false;
@@ -4682,7 +4716,7 @@ function renderInstallGuide(dialog,selected){
     image.alt=entry.label+' 설치 안내: '+entry.steps.map(step=>step.title).join(' → ');
     image.width=760;
     image.height=29+203*entry.steps.length;
-    image.src='img/install/'+selected+'.png?v=1445';
+    image.src='img/install/'+selected+'.png?v=1446';
     image.hidden=false;
     dialog.querySelector('.install-steps').replaceChildren(...entry.steps.map(step=>{
         const li=document.createElement('li');const b=document.createElement('strong');b.textContent=step.title;li.append(b,document.createTextNode(step.body));return li;
@@ -6191,9 +6225,14 @@ const searchLab=(()=>{
         previous.seen.add(action);enqueue(previous.data,action);
     }
     function lock(){
-        admin=null;clearTimeout(timeout);sequence++;
+        // Only revoke the Firebase analysis session. App administrator approval is independent.
+        admin=null;clearTimeout(timeout);timeout=null;sequence++;
         if(sheet?.dataset.private)close();
-        if($('learnAdmin'))$('learnAdmin').hidden=true;
+        if($('learnAdmin'))$('learnAdmin').hidden=!isAdmin();
+    }
+    function logoutAnalysis(){
+        lock();
+        showToast(isAdmin()?'스마트 검색 분석에서만 로그아웃했습니다. 관리자 모드는 유지됩니다.':'스마트 검색 분석에서 로그아웃했습니다.');
     }
     async function start(){
         choice=read(pref);
@@ -6224,7 +6263,7 @@ const searchLab=(()=>{
         if(!key){modal('스마트 검색 분석','<p>Firebase 설정이 필요합니다. ZIP의 setup 폴더에서 설정 도우미를 열어 주세요.</p>');return;}
         if(eligible())return dashboard();
         const dlg=modal('분석 관리자 인증',`
-            <p>등록된 Firebase 관리자 계정으로 로그인하세요. 인증은 이 화면에서 최대 15분간 유지됩니다.</p>
+            <p>등록된 Firebase 관리자 계정으로 로그인하세요. 분석 인증은 앱 관리자 인증과 별개이며 최대 15분간 유지됩니다.</p>
             <label>이메일<input id="labEmail" type="email" autocomplete="off"></label>
             <label>비밀번호<input id="labPassword" type="password" autocomplete="off"></label>
             <button id="labLogin" class="primary">인증하고 열기</button>`);
@@ -6262,7 +6301,7 @@ const searchLab=(()=>{
         const who=admin;
         const dlg=modal('스마트 검색 분석',`
         <div class="lab-actions"><select id="labRange" aria-label="집계 기간"><option value="1">오늘</option><option value="7" selected>최근 7일</option><option value="30">최근 30일</option></select>
-        <button id="labLoad">새로고침</button><button id="labLogout">로그아웃</button></div>
+        <button id="labLoad">새로고침</button><button id="labLogout">분석 로그아웃</button></div>
         <p id="labStatus" role="status"></p>
         <div id="labStats"></div>
         <div class="lab-actions"><button id="labCsv" disabled>집계 CSV</button><button id="labClean">30일 이전 정리</button></div>
@@ -6428,7 +6467,7 @@ const searchLab=(()=>{
             }catch{note('정리 실패 · 권한과 연결을 확인하세요.');}
             finally{setBusy(false);}
         };
-        $('labLogout').onclick=lock;$('labRange').onchange=load;$('labLoad').onclick=load;
+        $('labLogout').onclick=logoutAnalysis;$('labRange').onchange=load;$('labLoad').onclick=load;
         suggest('융자','대출');void load();
     }
     return {start,normalize,menu,lock,commit,rejected,rendered,interact};

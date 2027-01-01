@@ -82,7 +82,7 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1445">
+    <link rel="stylesheet" href="css/common.css?v=1446">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
@@ -386,7 +386,7 @@
                 </select>
                 <button id="shareGenBtn" class="share-gen-btn">링크 생성</button>
             </div>
-            <p class="share-hint">예) 1 = 하루(24시간) · 7 = 일주일</p>
+            <p class="share-hint" id="shareDurationHint" aria-live="polite">예) 1 = 하루(24시간) · 7 = 일주일</p>
         </div>
 
         <!-- 즐겨찾기 포함 토글 -->
@@ -439,7 +439,7 @@
         <div class="share-fav-toggle-wrap" id="shareDeputyWrap">
             <div class="share-fav-toggle-info">
                 <span class="share-fav-toggle-label">👤 부관리자 권한 부여</span>
-                <span class="share-fav-toggle-desc">수신자도 공유 링크 생성 가능 (기간 최대 90일 · 설치 후에도 부관리자 유지)</span>
+                <span class="share-fav-toggle-desc">수신자도 일반 공유 링크 발급 가능 (최대 180일) · 본인은 기간 제한 없음</span>
             </div>
             <label class="sft-switch">
                 <input type="checkbox" id="shareDeputyToggle">
@@ -447,12 +447,12 @@
             </label>
         </div>
 
-        <!-- 부관리자 접속 시에만 노출되는 안내 (기본 숨김) -->
+        <!-- 관리자가 부관리자 권한 선택 시 노출되는 안내 (기본 숨김) -->
         <div id="shareDeputyHint" class="share-deputy-hint" style="display:none">
             <span class="sdh-badge">👤 부관리자</span>
             <span class="sdh-text">
-                부관리자 권한으로 공유 링크를 발급합니다.<br>
-                기간은 최대 <b>90일</b>이며 원본 만료 시각을 넘길 수 없습니다.
+                부관리자 본인은 <b>기간 제한 없이</b> 사용합니다.<br>
+                앱 설치와 즐겨찾기는 기본 허용되며, 일반 공유 링크는 최대 <b>180일</b>까지 발급할 수 있습니다.
             </span>
         </div>
 
@@ -479,7 +479,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1445" defer></script>
-<script src="js/ticker.js?v=1445" defer></script>
+<script src="js/app.js?v=1446" defer></script>
+<script src="js/ticker.js?v=1446" defer></script>
 </body>
 </html>
