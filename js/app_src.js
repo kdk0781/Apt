@@ -1,10 +1,10 @@
-/* 아파트 시세표 v14.41
+/* 아파트 시세표 v14.42
    IndexedDB CSV/가격 캐시 · HEAD 갱신 확인 · 상세 지연 렌더링
    전국/수도권 토큰 범위 · 기존 공유 및 관리자 데이터 호환
    정적 GitHub Pages: 인증/지역 범위는 앱 UI 제어이며 서버 접근 통제가 아님.
 */
 
-const APP_VERSION = 'v14.41';
+const APP_VERSION = 'v14.42';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 // Motion is scoped to this installation. Keep at most one effect per target.
@@ -683,6 +683,8 @@ function offerKakaoLink(token,style){
             field.focus();field.select();copy.textContent='직접 복사';
         }
     };
+    const guide=document.createElement('button');guide.type='button';guide.textContent='그림으로 설치 방법';
+    guide.onclick=()=>openInstallGuide();row.insertBefore(guide,close);
     close.onclick=()=>banner.remove();
     document.body.prepend(banner);
 }
@@ -942,6 +944,7 @@ function checkShareLink() {
         window._shareSmart = decoded.smart !== false;
         window._shareIncludeFavs  = !!decoded.includeFavs;
         window._shareAllowPwa     = allowPwa;
+        window._shareInstallRestricted = !!decoded.destroyOnInstall && !isDeputy;
         window._shareExp          = decoded.exp;
         window._isDeputy          = isDeputy;
         if(isDeputy){
@@ -1216,6 +1219,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await setupAppLayout();
     policyReady=true;
     if (!accessValid()) return;
+    setupInstallGuide();
 
     /* PWA 허용 받은 공유 수신자 — 최초 1회 설치 안내 카드
        sessionStorage 키로 ‘이번 탭에서 이미 표시했나’ 체크
@@ -4540,96 +4544,158 @@ function rebindShareBtn() {
     setupShareBtn();
 }
 
-/* ════════════════════════════════════════════
-   PWA 설치 안내 카드 (공유 수신자 + 토큰 allowPwa=true)
-   ────────────────────────────────────────────
-   - 최초 1회만 표시 (sessionStorage 가드는 호출 측에서 처리)
-   - iOS: beforeinstallprompt 미지원 → "공유 → 홈 화면에 추가" 텍스트 안내
-   - Android Chrome: deferredPrompt.prompt() 호출
-   - 이미 설치된 경우(standalone) 표시 안 함
-════════════════════════════════════════════ */
-function showPwaInstallPromptForRecipient() {
-    /* 이미 설치돼 standalone으로 열린 상태면 안내 불필요 */
-    if (window.matchMedia('(display-mode: standalone)').matches
-        || window.navigator.standalone === true) return;
+const installGuides={"android-chrome":["안드로이드 · Chrome","top-menu","더보기 메뉴","설치 및 바로가기 만들기","설치","주소창 옆 더보기 메뉴를 누르세요.","설치 및 바로가기 만들기 → 설치를 선택하세요. 이전 버전은 앱 설치 또는 홈 화면에 추가로 표시될 수 있어요.","설치 안내를 완료하고 홈 화면에서 시세표를 실행하세요.","설치 항목이 없으면 일반 탭에서 열어 다시 확인하세요."],"android-samsung":["갤럭시 · 삼성 인터넷","bottom-menu","하단 메뉴","현재 페이지 추가 → 홈 화면","추가","하단 메뉴(≡)를 여세요.","현재 페이지 추가에서 홈 화면을 고르세요. 앱 설치 항목이 따로 보이면 그 항목을 선택할 수 있어요.","추가를 확인한 뒤 홈 화면의 아이콘을 누르세요.","브라우저 버전에 따라 메뉴 이름과 위치가 다를 수 있어요."],"android-firefox":["안드로이드 · Firefox","bottom-menu","더보기 메뉴","설치","자동 추가","주소창 근처의 더보기 버튼을 누르세요.","설치 항목을 선택하세요.","홈 화면 추가 패널에서 자동 추가 또는 아이콘을 옮겨 배치하세요.","설치 항목이 없다면 바로가기만 제공될 수 있어요."],"android-other":["안드로이드 · Edge / 기타","top-menu","더보기 메뉴","앱 설치 / 홈 화면에 추가","추가 또는 설치","브라우저의 더보기 메뉴를 여세요.","앱 설치 또는 홈 화면에 추가 항목을 확인하세요.","설치 가능하면 확인하고 홈 화면에서 실행하세요.","일부 브라우저는 일반 웹 바로가기만 지원합니다. 앱 설치가 안 보이면 Chrome이나 삼성 인터넷을 이용하세요."],"ios-safari":["iPhone / iPad · Safari","share-bottom","공유 버튼","홈 화면에 추가","웹 앱으로 열기 · 추가","페이지 메뉴에서 공유를 선택하세요. 공유 아이콘이 바로 보이는 버전은 해당 아이콘을 누르세요.","공유 목록에서 홈 화면에 추가를 찾으세요. 없다면 동작 편집을 확인하세요.","웹 앱으로 열기 옵션이 표시되면 켜고 추가하세요.","iPad는 공유 버튼이 상단에 있을 수 있어요."],"ios-chrome":["iPhone / iPad · Chrome","share-top","공유 버튼","홈 화면에 추가","웹 앱으로 열기 · 추가","주소창 옆 공유 아이콘을 누르세요.","공유 메뉴에서 홈 화면에 추가를 선택하세요.","웹 앱으로 열기 옵션이 보이면 켜고 추가하세요.","설치 항목이 없는 버전은 Safari에서 열어 설치하세요."],"ios-other":["iPhone / iPad · 기타 브라우저","share-top","공유 메뉴","홈 화면에 추가","웹 앱으로 열기 · 추가","브라우저의 공유 메뉴를 여세요.","홈 화면에 추가가 있는지 확인하세요.","웹 앱으로 열기 옵션이 보이면 켜고 추가하세요.","지원하지 않거나 설치 항목이 없으면 Safari를 이용하세요."],"desktop-chrome":["PC · Chrome","desktop-menu","더보기 메뉴 / 설치 아이콘","전송·저장·공유 → 앱 설치","설치","주소창 오른쪽 설치 아이콘 또는 더보기 메뉴를 누르세요.","전송, 저장, 공유 메뉴에서 페이지를 앱으로 설치를 찾으세요.","설치를 확인하고 시작 메뉴 또는 앱 목록에서 실행하세요.","설치 아이콘이 있으면 메뉴를 거치지 않고 바로 설치할 수 있어요."],"desktop-edge":["PC · Microsoft Edge","desktop-menu","더보기 메뉴 / 설치 아이콘","기타 도구 → 앱 → 설치","설치","주소창 옆 앱 설치 아이콘 또는 더보기 메뉴를 누르세요.","기타 도구 → 앱 → 이 사이트를 앱으로 설치를 선택하세요.","설치 후 앱 목록이나 작업 표시줄에서 실행하세요.","메뉴 구조는 Edge 버전에 따라 다를 수 있어요."],"desktop-safari":["Mac · Safari","desktop-share","공유 또는 파일 메뉴","Dock에 추가","추가","도구 막대의 공유 버튼 또는 파일 메뉴를 여세요.","Dock에 추가를 선택하세요.","추가를 확인하고 Dock 또는 Spotlight에서 실행하세요.","macOS Sonoma 14 이상에서 사용하세요."],"desktop-firefox":["Windows · Firefox","desktop-menu","주소창 앱 아이콘","웹 앱으로 추가","열기","주소창에 나타나는 웹 앱 추가 아이콘을 확인하세요.","아이콘으로 웹 앱을 추가한 뒤 안내를 따르세요.","별도 웹 앱 창 또는 작업 표시줄에서 실행하세요.","지원되는 Windows Firefox 버전에서만 표시됩니다. 설치 아이콘이 없으면 Chrome 또는 Edge를 이용하세요."],"desktop-other":["PC · 기타 브라우저","desktop-menu","브라우저 메뉴","앱 설치 항목 확인","설치 또는 브라우저 변경","브라우저 메뉴 또는 주소창을 확인하세요.","앱 설치 항목이 있는 경우 선택하세요.","설치가 없다면 Chrome·Edge 또는 Mac Safari에서 링크를 다시 열어 주세요.","일부 브라우저 및 구버전은 별도 앱 설치를 지원하지 않습니다."],"inapp-android":["안드로이드 · 카카오톡 / 앱 내 브라우저","bottom-menu","더보기 메뉴","외부 브라우저에서 열기","Chrome / 삼성 인터넷","앱 내 브라우저의 더보기 메뉴를 여세요.","외부 브라우저로 열기를 고르거나 아래 버튼으로 설치 링크를 복사하세요.","Chrome 또는 삼성 인터넷에서 같은 링크를 열고 해당 설치 안내를 따르세요.","공유받은 링크 그대로 외부 브라우저에서 열어야 기존 권한과 선택한 디자인을 전달할 수 있어요."],"inapp-ios":["iPhone / iPad · 카카오톡 / 앱 내 브라우저","share-bottom","공유 / 더보기","Safari에서 열기","Safari 설치","앱 내 브라우저의 공유 또는 더보기 메뉴를 확인하세요.","Safari에서 열거나 아래 설치 링크 복사 버튼을 사용하세요.","Safari 주소창에 붙여넣고 홈 화면에 추가를 진행하세요.","홈 화면 앱과 브라우저의 저장 공간이 분리될 수 있습니다. 앱에서 설치 링크를 요청하는 경우 같은 링크를 다시 붙여넣으세요."]};
 
-    if (document.getElementById('pwaInstallCard')) return;
-
-    /* 플랫폼 감지 */
-    const ua = navigator.userAgent;
-    const isIOS    = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
-    const isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
-    const canPrompt = !!window._deferredInstallPrompt;
-
-    const card = document.createElement('div');
-    card.id = 'pwaInstallCard';
-    card.className = 'pwa-install-card';
-
-    let actionHTML = '';
-    if (canPrompt) {
-        actionHTML = `
-            <div class="pic-btn-row">
-                <button class="pic-btn pic-btn-install" id="picInstall">📲 홈 화면에 설치</button>
-                <button class="pic-btn pic-btn-later"   id="picLater">나중에</button>
-            </div>`;
-    } else if (isIOS && isSafari) {
-        actionHTML = `
-            <p class="pic-ios-guide">
-                Safari 하단 <b>공유 버튼 <span class="pic-ios-icon">⬆︎</span></b> →
-                <b>"홈 화면에 추가"</b> 를 눌러주세요
-            </p>
-            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
-    } else {
-        actionHTML = `
-            <p class="pic-ios-guide">
-                브라우저 메뉴 → <b>"홈 화면에 추가"</b> 또는 <b>"앱 설치"</b> 를 선택해주세요
-            </p>
-            <button class="pic-btn pic-btn-later" id="picLater">닫기</button>`;
+// Install guide: browser detection is advisory; the picker remains available.
+function detectInstallGuide(ua,platform='',touch=0){
+    const ios=/iPad|iPhone|iPod/i.test(ua)||(/Mac/i.test(platform)&&touch>1);
+    const android=/Android/i.test(ua);
+    const inApp=/KAKAOTALK|NAVER\(inapp|FBAN|FBAV|Instagram|\bLine\/|; wv\)/i.test(ua);
+    if(inApp&&(ios||android))return ios?'inapp-ios':'inapp-android';
+    if(ios){
+        if(/CriOS/i.test(ua))return 'ios-chrome';
+        if(/FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(ua))return 'ios-other';
+        return /Safari/i.test(ua)?'ios-safari':'ios-other';
     }
-
-    card.innerHTML = `
-        <div class="pic-header">
-            <span class="pic-icon">📊</span>
-            <div class="pic-titles">
-                <strong class="pic-title">앱처럼 빠르게 사용하세요</strong>
-                <span class="pic-desc">홈 화면에 추가하면 앱처럼 한 번에 열립니다</span>
-            </div>
-            <button class="pic-close" id="picClose" aria-label="닫기">✕</button>
-        </div>
-        <div class="pic-actions">${actionHTML}</div>`;
-    if(installHint && !hadInstallation){
-        const style=document.querySelector('.sticky-header')?.dataset.layout;
-        const name=layoutNames[style];
-        if(name)card.querySelector('.pic-desc').textContent=name+' 선택 완료 · 홈 화면에 추가하세요';
+    if(android){
+        if(/SamsungBrowser/i.test(ua))return 'android-samsung';
+        if(/Firefox|Fennec/i.test(ua))return 'android-firefox';
+        if(/EdgA|OPR|UCBrowser|YaBrowser|DuckDuckGo/i.test(ua))return 'android-other';
+        return /Chrome|Chromium/i.test(ua)?'android-chrome':'android-other';
     }
-    document.body.appendChild(card);
-    requestAnimationFrame(() => card.classList.add('visible'));
-
-    const close = () => {
-        card.classList.remove('visible');
-        setTimeout(() => card.remove(), 250);
-    };
-
-    document.getElementById('picClose')?.addEventListener('click', close);
-    document.getElementById('picLater')?.addEventListener('click', close);
-    document.getElementById('picInstall')?.addEventListener('click', async () => {
-        const dp = window._deferredInstallPrompt;
-        if (!dp) { close(); return; }
-        try {
-            dp.prompt();
-            const { outcome } = await dp.userChoice;
-            if (outcome === 'accepted') {
-                showToast('✅ 설치되었습니다. 홈 화면에서 실행해 주세요!');
-            }
-        } catch (_) {}
-        window._deferredInstallPrompt = null;
-        close();
+    if(/Edg\//i.test(ua))return 'desktop-edge';
+    if(/Firefox/i.test(ua))return /Windows/i.test(ua)?'desktop-firefox':'desktop-other';
+    if(/Mac/i.test(ua)&&/Safari/i.test(ua)&&!/Chrome|Chromium|OPR/i.test(ua))return 'desktop-safari';
+    return /Chrome|Chromium/i.test(ua)&&!/OPR|YaBrowser/i.test(ua)?'desktop-chrome':'desktop-other';
+}
+function currentInstallGuide(){return detectInstallGuide(navigator.userAgent,navigator.platform,navigator.maxTouchPoints);}
+let installFinished=false;
+function canShowInstallGuide(){
+    return !isPWAInstalled()&&!installFinished&&!priceView&&!handoffOnly&&
+        !window._blockPWA&&!window._shareInstallRestricted&&
+        (!window._isShareRecipient||window._shareAllowPwa)&&accessValid();
+}
+function syncInstallGuideMenu(){
+    const button=document.getElementById('installGuideOpen');
+    if(button)button.hidden=!canShowInstallGuide();
+}
+function currentInstallLink(){
+    const token=window._shareOrigUrl?new URL(window._shareOrigUrl,location.href).searchParams.get(SHARE_PARAM):null;
+    if(token)return layoutInvite(token,document.querySelector('.sticky-header')?.dataset.layout)||appLink(token);
+    return new URL(appDir,location.origin).href;
+}
+async function copyInstallLink(button,container){
+    if(!canShowInstallGuide())return;
+    const url=currentInstallLink();
+    try{await navigator.clipboard.writeText(url);button.textContent='복사 완료';}
+    catch{
+        let field=container.querySelector('.install-copy-field');
+        if(!field){field=document.createElement('input');field.className='install-copy-field';field.readOnly=true;field.setAttribute('aria-label','설치 링크 직접 복사');container.append(field);}
+        field.value=url;field.focus();field.select();button.textContent='직접 복사';
+    }
+}
+async function requestNativeInstall(){
+    if(!canShowInstallGuide())return false;
+    const dp=window._deferredInstallPrompt;
+    if(!dp){openInstallGuide();return false;}
+    window._deferredInstallPrompt=null;
+    try{
+        await dp.prompt();
+        const {outcome}=await dp.userChoice;
+        if(outcome==='accepted'){showToast('설치 요청을 완료했습니다. 홈 화면이나 앱 목록을 확인해 주세요.');return true;}
+    }catch{}
+    return false;
+}
+function openInstallGuide(selected=currentInstallGuide()){
+    if(!canShowInstallGuide())return;
+    document.getElementById('pwaInstallCard')?.remove();
+    document.getElementById('appLayoutDialog')?.close();
+    let dialog=document.getElementById('installGuideDialog');
+    if(dialog?.open)return;
+    if(!dialog){
+        dialog=document.createElement('dialog');
+        dialog.id='installGuideDialog';dialog.className='mobile-ui install-guide';
+        dialog.setAttribute('aria-labelledby','installGuideTitle');
+        dialog.innerHTML='<header><div><h2 id="installGuideTitle">앱 설치 안내</h2><p>현재 기기에 맞는 설치 방법을 확인하세요.</p></div><button type="button" class="dismiss" aria-label="닫기">×</button></header>'+
+          '<div class="install-guide-body"><label for="installBrowser">사용 중인 브라우저</label><select id="installBrowser"></select><figure><img alt="" width="760" height="638"><figcaption>설치 경로 이해를 위한 예시 그림 · 실제 메뉴는 버전에 따라 다를 수 있습니다.</figcaption></figure>'+
+          '<ol class="install-steps"></ol><p class="install-note"></p><div class="install-guide-actions"><button type="button" class="install-native" hidden>앱 설치</button><button type="button" class="install-copy" hidden>설치 링크 복사</button><button type="button" class="install-done">확인</button></div></div>';
+        document.body.append(dialog);
+        dialog.querySelector('header button').onclick=()=>dialog.close();
+        dialog.querySelector('.install-done').onclick=()=>dialog.close();
+        dialog.onclick=e=>{if(e.target===dialog)dialog.close();};
+        dialog.querySelector('.install-native').onclick=async()=>{if(await requestNativeInstall())dialog.close();else renderInstallGuide(dialog,dialog.querySelector('select').value);};
+        dialog.querySelector('.install-copy').onclick=e=>copyInstallLink(e.currentTarget,dialog.querySelector('.install-guide-actions'));
+        const select=dialog.querySelector('select');
+        for(const [id,entry] of Object.entries(installGuides)){
+            const option=document.createElement('option');option.value=id;option.textContent=entry[0];select.append(option);
+        }
+        select.onchange=()=>renderInstallGuide(dialog,select.value);
+    }
+    renderInstallGuide(dialog,selected);
+    dialog.showModal();
+    dialog.scrollTop=0;
+}
+function renderInstallGuide(dialog,selected){
+    if(!Object.prototype.hasOwnProperty.call(installGuides,selected))selected=currentInstallGuide();
+    const entry=installGuides[selected];
+    dialog.querySelector('select').value=selected;
+    const image=dialog.querySelector('img');
+    image.onerror=()=>{image.hidden=true;};
+    image.onload=()=>{image.hidden=false;};
+    image.alt=entry[0]+' 설치 안내: '+entry.slice(2,5).join(' → ');
+    image.src='img/install/'+selected+'.png?v=1442';
+    image.hidden=false;
+    dialog.querySelector('.install-steps').replaceChildren(...entry.slice(5,8).map((text,i)=>{
+        const li=document.createElement('li');const b=document.createElement('strong');b.textContent=entry[i+2];li.append(b,document.createTextNode(text));return li;
+    }));
+    dialog.querySelector('.install-note').textContent=entry[8];
+    const actual=currentInstallGuide();
+    dialog.querySelector('.install-native').hidden=!(window._deferredInstallPrompt&&selected===actual&&!actual.startsWith('inapp-'));
+    dialog.querySelector('.install-copy').hidden=!actual.startsWith('inapp-');
+    dialog.querySelector('.install-copy').textContent='설치 링크 복사';
+}
+function setupInstallGuide(){
+    syncInstallGuideMenu();
+    const button=document.getElementById('installGuideOpen');
+    if(button)button.onclick=()=>openInstallGuide();
+    if(!window._isShareRecipient){
+        window.addEventListener('beforeinstallprompt',e=>{
+            if(!canShowInstallGuide())return;
+            e.preventDefault();window._deferredInstallPrompt=e;
+        });
+    }
+    window.addEventListener('beforeinstallprompt',()=>{
+        const card=document.getElementById('pwaInstallCard');
+        const dialog=document.getElementById('installGuideDialog');
+        if(card&&window._deferredInstallPrompt&&!currentInstallGuide().startsWith('inapp-'))card.querySelector('#picInstall').hidden=false;
+        if(dialog?.open)renderInstallGuide(dialog,dialog.querySelector('select').value);
     });
-
-    /* 30초 후 자동 닫기 */
-    setTimeout(() => {
-        if (document.getElementById('pwaInstallCard')) close();
-    }, 30000);
+    window.addEventListener('appinstalled',()=>{
+        installFinished=true;window._deferredInstallPrompt=null;
+        document.getElementById('pwaInstallCard')?.remove();
+        document.getElementById('installGuideDialog')?.close();
+        syncInstallGuideMenu();
+    });
+}
+function showPwaInstallPromptForRecipient(){
+    if(!canShowInstallGuide()||document.getElementById('pwaInstallCard')||document.querySelector('.invite-help'))return;
+    if(document.querySelector('dialog[open],.apm-overlay.open'))return;
+    const id=currentInstallGuide(),entry=installGuides[id];
+    const card=document.createElement('div');
+    card.id='pwaInstallCard';card.className='pwa-install-card';
+    card.innerHTML='<div class="pic-header"><span class="pic-icon">📲</span><div class="pic-titles"><strong class="pic-title">앱처럼 빠르게 사용하세요</strong><span class="pic-desc"></span></div><button type="button" class="pic-close" id="picClose" aria-label="닫기">×</button></div>'+
+        '<button type="button" class="pic-example" id="picGuide"><span class="pic-example-visual" aria-hidden="true">① → ② → ③</span><span><strong>그림으로 설치 방법</strong><small></small></span><span aria-hidden="true">›</span></button>'+
+        '<div class="pic-btn-row"><button type="button" class="pic-btn pic-btn-install" id="picInstall">앱 설치</button><button type="button" class="pic-btn pic-btn-later" id="picLater">나중에</button></div>';
+    const style=layoutNames[document.querySelector('.sticky-header')?.dataset.layout];
+    card.querySelector('.pic-desc').textContent=(installHint&&!hadInstallation&&style?style+' 선택 완료 · ':'')+entry[0];
+    card.querySelector('.pic-example small').textContent=entry[5];
+    card.querySelector('#picInstall').hidden=!window._deferredInstallPrompt||id.startsWith('inapp-');
+    const close=()=>{card.classList.remove('visible');setTimeout(()=>card.remove(),250);};
+    card.querySelector('#picClose').onclick=close;card.querySelector('#picLater').onclick=close;
+    card.querySelector('#picGuide').onclick=()=>{card.remove();openInstallGuide(id);};
+    card.querySelector('#picInstall').onclick=async()=>{if(await requestNativeInstall())close();else openInstallGuide(id);};
+    document.body.append(card);requestAnimationFrame(()=>card.classList.add('visible'));
+    setTimeout(()=>{if(card.isConnected)close();},30000);
 }
 
 /* ════════════════════════════════════════════
@@ -5549,6 +5615,7 @@ async function setupAppLayout(){
         $('#shareBtnOpen .share-btn-text').textContent=isAdmin()||window._isDeputy?'공유 링크 발급':window._isShareRecipient?'받은 링크 공유':'공유하기';
         menu.setAttribute('aria-expanded','true');
         searchLab.menu();
+        syncInstallGuideMenu();
         sheet.showModal();
         sheet.querySelector('.dismiss').focus({preventScroll:true});
         sheet.scrollTop=0;

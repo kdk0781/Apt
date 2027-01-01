@@ -1,11 +1,11 @@
-/* v14.41: versioned assets + scoped navigation fallback + lightweight CSV checks.
+/* v14.42: versioned assets + scoped navigation fallback + lightweight CSV checks.
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const RELEASE='v14.41';
+const RELEASE='v14.42';
 const CACHE = CACHE_PREFIX + RELEASE;
-const INTEGRITY = ["sha256-SGTN6HUp2i74QOCHPiZeoDzM+uFWKWRGdl7onaho9z8=","sha256-wgzCOyuPNZhXMmEgOr+NHprnii/0PPWfiTD+Wbl+aBg=","sha256-G3WIG5SgKBGAmOac5ZCwwP6eAWvuh054TGGaWU07zPQ=","sha256-r1n6HAvzdQZasSiJE5+tV+FpBE5Ge0KDfdngfnqIilk=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
-const STATIC = ['./index.html','./css/common.css?v=1441','./js/app.js?v=1441','./js/ticker.js?v=1441','./manifest.json'];
+const INTEGRITY = ["sha256-20WM1IImUvHxOum9tln/r8l39l5YJNFzkNrScdtCAf4=","sha256-ks/cmf0rCOJatGKd464pEg4K5tSNI95ZN6lydCiDQ+k=","sha256-NPIGs4JjnNjvBLWKTYCHTk60yhjxwPjeLbFgNPtSLHI=","sha256-r1n6HAvzdQZasSiJE5+tV+FpBE5Ge0KDfdngfnqIilk=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
+const STATIC = ['./index.html','./css/common.css?v=1442','./js/app.js?v=1442','./js/ticker.js?v=1442','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 async function refreshShell(){
@@ -48,13 +48,13 @@ self.addEventListener('fetch', e => {
         return;
     }
     // Cache only our versioned app assets and normal icons/manifest.
-    if (!/\/(?:css\/common\.css|js\/(?:app|ticker)\.js|manifest\.json|ico\/[^/]+)$/.test(url.pathname)) return;
+    if (!/\/(?:css\/common\.css|js\/(?:app|ticker)\.js|manifest\.json|ico\/[^/]+|img\/install\/[a-z-]+\.png)$/.test(url.pathname)) return;
     e.respondWith((async () => {
         const cache = await caches.open(CACHE);
         const prior = await cache.match(req);
         if (prior && req.cache !== 'reload' && req.cache !== 'no-store') return prior;
         const res = await fetch(req);
-        if (res.ok && !prior && /\/ico\//.test(url.pathname)) await cache.put(req,res.clone()).catch(()=>{});
+        if (res.ok && !prior && /\/(?:ico|img\/install)\//.test(url.pathname)) await cache.put(req,res.clone()).catch(()=>{});
         return res;
     })());
 });
@@ -79,7 +79,7 @@ self.addEventListener('message',e=>{
     if(e.data?.type==='APP_READY' && e.source?.url?.startsWith(self.registration.scope)){
         e.source.postMessage?.({type:'APP_RELEASE',version:RELEASE});
         // A late request from the outgoing worker may reopen its own cache.
-        if(e.data.version===RELEASE)e.waitUntil(caches.delete(CACHE_PREFIX+'v14.40'));
+        if(e.data.version===RELEASE)e.waitUntil(caches.delete(CACHE_PREFIX+'v14.41'));
     }
     if(e.data?.type==='CHECK_CSV') e.waitUntil(tellVisibleClients());
 });
