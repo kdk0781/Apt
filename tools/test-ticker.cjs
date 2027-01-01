@@ -1,0 +1,20 @@
+// Synthetic fixture. No network or customer data.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('js/ticker.js','utf8');
+const rows=vm.runInNewContext(src.slice(src.indexOf('function rows('),src.indexOf('  const speed'))+';rows');
+const rates='n6:1,n12:1.1,s6:1.5,s12:1.7';
+const input='base:{mor5:4,mor2:3,ncofix:2,scofix:3,primeOffice:0.8,primeOn:0.9,primeOff:0.7},office:{'+rates+'},mort:{m5:1,m5v:1.1,'+rates+'},'+['hf','hug','sgi'].map(k=>k+':{m2:1,'+rates+'}').join(',');
+const out=rows(input);
+assert.equal(out.length,25);
+assert(out.slice(0,4).every(r=>r.length===3&&r[0]==='오피스텔 담보'));
+assert(out.slice(4).every(r=>r.length===4));
+assert.equal(out[0][2],'2.20%');
+assert.equal(out[5][2],'4.20%');
+assert.equal(rows(input.replace('m5v:1.1','m5v:null'))[5][2],'4.10%');
+assert.equal(rows(input.replace('office:', 'other:')).length,21);
+const incomplete=rows(input.replace('n6:1','n6:null'));
+assert.equal(incomplete[0][2],'확인 중');
+assert.deepEqual(incomplete.slice(1),out.slice(1));
+assert.throws(()=>rows('invalid'));
+assert(src.includes('전자계약 X'));
+console.log('PASS 25 rates, office discount, variable rates, partial data');

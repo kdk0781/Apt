@@ -1,8 +1,9 @@
 const APP_VERSION = 'v14.38';
-const ASSET_VERSION = APP_VERSION;
+const ASSET_VERSION = APP_VERSION + '-final';
+const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
 const root=document.documentElement;
-const key='apt:motion:'+new URL('./',location.href).pathname;
+const key='apt:motion:'+appDir;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const toggle=document.getElementById('motionSwitch');
 const running=new Map();
@@ -175,7 +176,7 @@ const allowedRegion = sido => getScope() !== 'capital' || CAPITAL_REGIONS.has(si
 const ADMIN_PASSPHRASE='관리자', ADMIN_PASSPHRASE_OFF='관리자해제', ADMIN_PW_CHANGE='비밀번호변경';
 const DEPUTY_MAX_MS = 90*24*60*60*1000;
 let grant=null;
-const deviceSlot='apt-device:'+new URL('./',location.href).pathname;
+const deviceSlot='apt-device:'+appDir;
 const adminHex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
 function deviceKey(){
 let key=localStorage.getItem(deviceSlot);
@@ -328,7 +329,6 @@ const bytes = Array.from(atob(b64), c => c.charCodeAt(0));
 const dec = bytes.map((b, i) => b ^ key.charCodeAt(i % key.length));
 return JSON.parse(new TextDecoder().decode(new Uint8Array(dec)));
 }
-const appDir=new URL('./',location.href).pathname;
 const installSlot='_shr_install:'+appDir;
 const hadInstallation=(()=>{try{return !!localStorage.getItem(installSlot);}catch{return false;}})();
 const pendingSlot='_apt_candidate:'+appDir;
@@ -1024,15 +1024,18 @@ searchLab.commit();
 const v = _si.value.trim();
 if (v.length >= 2) saveRecentSearch(v);
 };
+function clearCommand(event) {
+event.preventDefault();
+_si.value = '';
+_si.blur();
+renderRecentSearchUI();
+}
 _si.addEventListener('keydown', (e) => {
 if (e.key === 'Enter') {
 if(composing||e.isComposing||e.keyCode===229)return;
 const v = _si.value.trim();
 if (v === ADMIN_PASSPHRASE) {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 if (window._isDeputy) {
 showToast('부관리자 링크에서는 전환할 수 없습니다.');
 return;
@@ -1045,10 +1048,7 @@ showAdminPinModal();
 return;
 }
 if (v === ADMIN_PASSPHRASE_OFF) {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 setAdmin();
 hideAdminBadge();
 rebindShareBtn();
@@ -1056,10 +1056,7 @@ showToast('관리자 모드를 해제했습니다');
 return;
 }
 if (v === ADMIN_PW_CHANGE) {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 if (!isAdmin()) {
 showToast('⛔ 관리자 모드에서만 변경할 수 있습니다');
 return;
@@ -1068,41 +1065,30 @@ showChangePinModal();
 return;
 }
 if (v === '투데이') {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 if(isAdmin())void checkAdmin().then(ok=>{if(ok)showTodayVisitorPopup();});
 else showToast('관리자 인증이 필요합니다.');
 return;
 }
 if (v === '알림전송') {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 if(isAdmin())void checkAdmin().then(ok=>{if(ok)showPushAdminPanel();});
 else showToast('관리자 인증이 필요합니다.');
 return;
 }
 if (v === '알림구독') {
-e.preventDefault();
-_si.value = '';
-_si.blur();
-renderRecentSearchUI();
+clearCommand(e);
 requestPushPermission();
 return;
 }
 if(v&&lastAppliedSearch===v.toLowerCase())applyFilters(false,true);
 else commitInput();
-_saveSearchTerm();
-_si.blur();
-renderRecentSearchUI();
+if(document.activeElement===_si)_si.blur();
+else _saveSearchTerm();
+if(v.length<2||v.length>256)renderRecentSearchUI();
 }
 });
-_si.addEventListener('blur', () => {
-_saveSearchTerm();
-});
+_si.addEventListener('blur',_saveSearchTerm);
 document.getElementById('sortSelect').addEventListener('change', (e) => {
 activeSort = e.target.value;
 applyFilters();
@@ -1210,7 +1196,7 @@ el.innerHTML = `
         </div>`;
 }
 const CSV_PATH = 'excel/map.csv';
-const DB_NAME = 'apt-v13:' + new URL('./', location.href).pathname;
+const DB_NAME = 'apt-v13:' + appDir;
 let dbPromise;
 let loadedSignature = null, loadedContentId = null, latestObservedContentId = null;
 let dataLoading = false, revisionChecking = false, remoteCandidate = null;
@@ -1377,7 +1363,7 @@ if (!res.ok) throw Error('HTTP '+res.status);
 return res;
 };
 const html = await get(new URL('index.html',root));
-const page = new DOMParser().parseFromString(await html.clone().text(),'text/html');
+const page = new DOMParser().parseFromString(await html.text(),'text/html');
 const urls = [...page.querySelectorAll('script[src],link[rel=stylesheet],link[rel=manifest]')]
 .map(el=>new URL(el.getAttribute('src') || el.getAttribute('href'),root))
 .filter(u=>u.href.startsWith(root.href));
@@ -2273,6 +2259,7 @@ const compact=t.replace(/[\s()·-]/g,'');
 return !!compact&&!!g.compactKey&&g.compactKey.includes(compact);
 }
 function firstHomeFor(q){return activeFirstHome||!!q?.firstHome;}
+const searchLocations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
 function smartLocationMatch(g,q,locations){
 return q.terms.every(t=>t==='수도권'?CAPITAL_REGIONS.has(g.시도):locations.has(t)?(SHORT[g.시도]||g.시도)===locations.get(t):matchesKeyword(g,t));
 }
@@ -2283,6 +2270,21 @@ else if(field.endsWith('평')||field.endsWith('㎡'))v=parseFloat(row[field.slic
 else v=row[field+'Raw'];
 return v;
 }
+const compareSmartValue=(v,op,n)=>op==='이상'?v>=n:op==='이하'?v<=n:op==='초과'?v>n:op==='미만'?v<n:v===n;
+function matchesRowTests(row,g,q,tests){
+for(const {field,op,n} of tests){
+const v=smartValue(row,g,q,field);
+if(!(v>0)||!compareSmartValue(v,op,n))return false;
+}
+return true;
+}
+function comparableRow(row){
+return row.diffMid!=null && !!row.일반가Raw && row.일반가Raw-row.diffMid>0;
+}
+function matchesChange(row,q){
+if(q.delta&&!q.delta.every(([op,n])=>compareSmartValue(Math.abs(row.diffMid),op,n)))return false;
+return q.change==='up'?row.diffMid>0:q.change==='down'?row.diffMid<0:row.diffMid===0;
+}
 function smartResults(groups,q){
 if(!q.error&&q.change&&(q.weekly||(typeof compareMode!=='undefined'&&compareMode==='week'))&&typeof hasWeeklyBase!=='undefined'&&!hasWeeklyBase){
 q.waiting=true;
@@ -2290,8 +2292,7 @@ q.error='지난주 시세를 확인할 수 없습니다.';
 }
 if(q.fav&&!canFavorite()){q.waiting=false;q.error='현재 공유 설정에서는 즐겨찾기를 사용할 수 없습니다.';}
 if(q.error)return [];
-const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
-const compare=(v,op,n)=>op==='이상'?v>=n:op==='이하'?v<=n:op==='초과'?v>n:op==='미만'?v<n:v===n;
+const locations=searchLocations;
 const result=[];
 if(q.change)q.compared=q.maxRise=q.maxFall=0;
 let comparable=false,eligible=false;
@@ -2300,19 +2301,15 @@ if(q.fav&&!favSet.has(g.favoriteKey))continue;
 if(!smartLocationMatch(g,q,locations))continue;
 if(!q.tests.length&&!q.change){result.push(g);continue;}
 const rows=g.rows.filter(row=>{
-for(const {field,op,n} of q.tests){
-const v=smartValue(row,g,q,field);
-if(!(v>0)||!compare(v,op,n))return false;
-}
+if(!matchesRowTests(row,g,q,q.tests))return false;
 if(!q.change)return true;
 eligible=true;
-if(row.diffMid==null||!row.일반가Raw||row.일반가Raw-row.diffMid<=0)return false;
+if(!comparableRow(row))return false;
 comparable=true;
 q.compared=(q.compared||0)+1;
 q.maxRise=Math.max(q.maxRise||0,row.diffMid);
 q.maxFall=Math.max(q.maxFall||0,-row.diffMid);
-if(q.delta&&!q.delta.every(([op,n])=>compare(Math.abs(row.diffMid),op,n)))return false;
-return q.change==='up'?row.diffMid>0:q.change==='down'?row.diffMid<0:row.diffMid===0;
+return matchesChange(row,q);
 });
 if(!rows.length)continue;
 if(rows.length===g.rows.length){result.push(g);continue;}
@@ -3136,6 +3133,7 @@ renderRecentSearchUI();
 }
 function saveRecentSearch(term) {
 if(!term||term.length>256)return;
+if(recentSearches[0]===term){renderRecentSearchUI();return;}
 updateRecentSearches([term,...recentSearches.filter(t=>t!==term)].slice(0,RECENT_MAX));
 }
 function removeRecentSearch(term) {
@@ -4841,7 +4839,7 @@ const words={융자:'대출',주택대출:'대출',담보융자:'대출',첫집:
 const kinds={loan:'대출',first:'생애최초',price:'가격',area:'면적',change:'등락',fav:'즐겨찾기',order:'정렬',other:'기타'};
 const results={empty:'결과 없음',invalid:'해석 오류',missing:'비교 자료 없음',one:'1개',few:'2~10개',many:'11개 이상'};
 const channel={web:'웹',app:'설치 앱'},screen={phone:'모바일',tablet:'태블릿',pc:'PC'};
-let key='',configReady=false,choice='',dict={revision:0,terms:{}},lastSync=0;
+let key='',choice='',dict={revision:0,terms:{}},lastSync=0;
 let visitor=null,admin=null,timeout=0,pending=null,previous=null,consentEpoch=0,offer=false,sequence=0;
 let sending=false,queue=[],failed=false,lastStatus='',sheet=null;
 const root=FIREBASE_URL+'/aptSearch35/';
@@ -4863,13 +4861,13 @@ if(q?.terms?.some(t=>Object.hasOwn(vocabulary,t)||compound.test(t))&&q?.error&&!
 if(q?.error)return /겹치지/.test(q.error)?'mix':'parse';
 if(outcome!=='empty')return 'ok';
 const terms=q?.terms||text.split(/\s+/);
-const locations=new Map(Object.entries(SHORT).flatMap(([name,alias])=>[[alias,alias],[name,alias]]));
+const locations=searchLocations;
 const geo=terms.filter(t=>locations.has(t)||t==='수도권'||/[시군구동읍면리]$/.test(t));
 const groups=q?.fav?allGroups.filter(g=>favSet.has(g.favoriteKey)):allGroups;
 const matched=terms.length?groups.filter(g=>smartLocationMatch(g,{terms},locations)):groups;
 if(!matched.length){
 if(q?.fav&&allGroups.some(g=>smartLocationMatch(g,{terms},locations)))return 'favorite';
-if(geo.length&&!groups.some(g=>smartLocationMatch(g,{terms:geo},locations)))return 'region';
+if(geo.length&&(geo.length===terms.length||!groups.some(g=>smartLocationMatch(g,{terms:geo},locations))))return 'region';
 if(terms.some(t=>Object.hasOwn(vocabulary,t)||compound.test(t)))return 'expression';
 return 'name';
 }
@@ -4883,8 +4881,11 @@ if(q?.change)parts.set('change',[]);
 if(parts.size<=1)return parts.keys().next().value||'other';
 const failed=[];
 for(const [kind,tests] of parts){
-const part={...q,terms:[],tests,change:kind==='change'?q.change:'',fav:false};
-if(!matched.some(g=>smartResults([g],{...part}).length))failed.push(kind);
+const found=matched.some(g=>g.rows.some(row=>kind==='change'
+? comparableRow(row)&&matchesChange(row,q)
+: matchesRowTests(row,g,q,tests)));
+if(!found)failed.push(kind);
+if(failed.length>1)return 'mix';
 }
 return failed.length===1?failed[0]:'mix';
 }
@@ -5162,7 +5163,7 @@ try{
 const config=await json('data/search-config.json');
 if(config.enabled===true&&/^AIza[\w-]{30,50}$/.test(config.apiKey))key=config.apiKey;
 }catch{}
-configReady=true;menu();void sync();
+menu();void sync();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void sync();});
 setInterval(()=>{if(!document.hidden)void sync();},300000);
 }

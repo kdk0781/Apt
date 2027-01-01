@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const source=fs.readFileSync('js/app_src.js','utf8'),html=fs.readFileSync('index.html','utf8');
 const read=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&&j>i);return source.slice(i,j);};
 const store=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};};
-const env={localStorage:store(),sessionStorage:store(),window:{},recentSearches:[],RECENT_MAX:3,RECENT_KEY:'local',
+const env={appDir:"/Apt/",localStorage:store(),sessionStorage:store(),window:{},recentSearches:[],RECENT_MAX:3,RECENT_KEY:'local',
  renderRecentSearchUI(){},readSlot:(s,k)=>JSON.parse(s.getItem(k)),canFavorite:()=>true,backupChanged(){},
  FAV_KEY:'saved',favSet:new Set(['x']),allGroups:[{favoriteKey:'x'},{favoriteKey:'y'}]};
 vm.createContext(env);

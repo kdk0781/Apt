@@ -2,10 +2,10 @@
  * Foreground revision checks live in app.js; SW never blocks data loading on IDB.
  */
 const CACHE_PREFIX = 'apt-price:' + self.registration.scope + ':';
-const RELEASE='v14.38';
+const RELEASE='v14.38-final';
 const CACHE = CACHE_PREFIX + RELEASE;
-const INTEGRITY = ["sha256-eMkDFk1inay/KZak58Tetamh8h8ISiNYEOd4UVTTHls=","sha256-0sNAc5TUXQB1J1xjLZat6twQYjzFNrVFaDFeUln6k2M=","sha256-m5xDRDS5KzXRPfWCOnLYK9tRheMv7AmdpB4WSUGTT8g=","sha256-dBpC5J5T3tpC6xeFdEMKBLCrJ2laNxhAoRrQLzmlfhE=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
-const STATIC = ['./index.html','./css/common.css?v=1438','./js/app.js?v=1438','./js/ticker.js?v=1438','./manifest.json'];
+const INTEGRITY = ["sha256-Ho3K/9z5XS5SQoXpx0ydrA0rurmBBkSrKRklhiRJUZg=","sha256-0sNAc5TUXQB1J1xjLZat6twQYjzFNrVFaDFeUln6k2M=","sha256-1WhjAoCNNUr++jHQJsCO0MtD08ofVXXGWAr0EEBT4Pg=","sha256-IyQGI+iJAMoI92z9uUbNaJCT50Q8virk7DNpCtEaYJo=","sha256-ajlB4fobidQeGO2AB9py7/M5EnnBzb/FTzNr09LBsHY="];
+const STATIC = ['./index.html','./css/common.css?v=1438-final','./js/app.js?v=1438-final','./js/ticker.js?v=1438-final','./manifest.json'];
 const CSV_URL = new URL('excel/map.csv',self.registration.scope).href;
 const NOTIF_TAG = 'manual-push';
 async function refreshShell(){
@@ -78,12 +78,8 @@ self.addEventListener('message',e=>{
     }
     if(e.data?.type==='APP_READY' && e.source?.url?.startsWith(self.registration.scope)){
         e.source.postMessage?.({type:'APP_RELEASE',version:RELEASE});
-    }
-    // A request from the outgoing worker can finish after clients.claim().
-    // Only this release may retire the exact predecessor in its own scope.
-    if(e.data?.type==='APP_READY' && CACHE_PREFIX+e.data.version===CACHE &&
-       e.source?.url?.startsWith(self.registration.scope)){
-        e.waitUntil(caches.delete(CACHE_PREFIX+'v14.34'));
+        // A late request from the outgoing worker may reopen its own cache.
+        if(e.data.version===RELEASE)e.waitUntil(caches.delete(CACHE_PREFIX+'v14.38'));
     }
     if(e.data?.type==='CHECK_CSV') e.waitUntil(tellVisibleClients());
 });

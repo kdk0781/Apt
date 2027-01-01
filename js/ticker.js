@@ -7,50 +7,43 @@
   const interval = 15 * 60 * 1000;
   let last = 0, pending = null, previous = '';
 
-  // Only parse numeric fields. Never execute the remote script.
+  // Read numeric data only. Never execute the source page's JavaScript.
   function rows(source) {
     function group(key) {
       const block = source.match(new RegExp('\\b'+key+'\\s*:\\s*\\{([^{}]*)\\}'))?.[1];
-      if (!block) throw Error(key);
-      return field => {
-        const raw = block.match(new RegExp('\\b'+field+'\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*(?:,|$)'))?.[1];
-        if (!raw || Number(raw)>100) throw Error(field);
-        return Number(raw);
-      };
-    }
-    const base = group('base'), result = [];
-    // Office loans have one discount, independent of electronic contract status.
-    if (/\boffice\s*:/.test(source)) {
-      const add = group('office');
-      for (const k of ['n','s']) for (const m of [6,12]) {
-        let rate = '확인 중';
-        try {
-          const amount = base(k+'cofix') + add(k+m) - base('primeOffice');
-          if (amount >= 0 && amount <= 100) rate = amount.toFixed(2)+'%';
-        } catch { /* An unpublished office rate must not hide the other products. */ }
-        result.push(['오피스텔 담보', (k==='n'?'신규':'신잔액')+' 코픽스 '+m+'개월', rate]);
+      if (!block) return null;
+      const fields = Object.create(null);
+      for (const [,field,value] of block.matchAll(/\b(\w+)\s*:\s*(\d+(?:\.\d+)?)\s*(?=,|$)/g)) {
+        if (Number(value)<=100) fields[field]=Number(value);
       }
+      return fields;
     }
-    for (const [id,name] of Object.entries({mort:'주택담보',hf:'HF 전세',hug:'HUG 전세',sgi:'SGI 전세'})) {
-      const add = group(id);
-      function item(label,key,margin) {
-        const sum = base(key) + add(margin);
-        const price = field => {
-          const n = sum - base(field);
-          if (n < 0 || n > 100) throw Error(field);
-          return n.toFixed(2)+'%';
-        };
-        result.push([name,label,price('primeOn'),price('primeOff')]);
+    const base=group('base'), result=[];
+    if (!base) throw Error('base');
+    const categories={office:'오피스텔 담보',mort:'주택담보',hf:'HF 전세',hug:'HUG 전세',sgi:'SGI 전세'};
+    let valid=0;
+    for(const [id,name] of Object.entries(categories)){
+      const add=group(id);
+      if(!add)continue;
+      const discounts=id==='office'?['primeOffice']:['primeOn','primeOff'];
+      function item(label,key,margin){
+        const sum=base[key]+margin;
+        const rates=discounts.map(field=>{
+          const amount=sum-base[field];
+          if(!(amount>=0 && amount<=100))return '확인 중';
+          valid++;
+          return amount.toFixed(2)+'%';
+        });
+        result.push([name,label,...rates]);
       }
-      if (id==='mort') {
-        item('금융채 5년 혼합형','mor5','m5');
-        let variable = 'm5v';
-        try { add(variable); } catch { variable = 'm5'; }
-        item('금융채 5년 변동형','mor5',variable);
-      } else item('금융채 2년 고정형','mor2','m2');
-      for (const k of ['n','s']) for (const m of [6,12])
-        item((k==='n'?'신규':'신잔액')+' 코픽스 '+m+'개월',k+'cofix',k+m);
+      if(id==='mort'){
+        item('금융채 5년 혼합형','mor5',add.m5);
+        item('금융채 5년 변동형','mor5',add.m5v??add.m5);
+      }else if(id!=='office')item('금융채 2년 고정형','mor2',add.m2);
+      for(const k of ['n','s'])for(const m of [6,12])
+        item((k==='n'?'신규':'신잔액')+' 코픽스 '+m+'개월',k+'cofix',add[k+m]);
     }
+    if(!valid)throw Error('rates');
     return result;
   }
 
@@ -187,6 +180,7 @@
       return false;
     } finally {
       clearTimeout(timer);
+      if(activeRequest===controller)activeRequest=null;
     }
   }
   window.refreshAptRates = () => refresh(true);

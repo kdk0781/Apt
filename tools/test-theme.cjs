@@ -89,3 +89,10 @@ for(const block of blocks){
     }
 }
 console.log('PASS: initial OS mode, explicit light/dark, persistence, reset, system changes, cross-tab, blocked storage, legacy listener; all 9 dark CSS blocks mirrored and gated.');
+// The background canvas is visible in the cutout and during rubber-band scrolling.
+assert.match(html,/name="viewport"[^>]*viewport-fit=cover/);
+assert.match(html,/name="apple-mobile-web-app-status-bar-style" content="default"/);
+assert.equal(dark.root.style.backgroundColor,dark.meta.content);
+assert.equal(reloaded.root.style.backgroundColor,reloaded.meta.content);
+assert.match(css,/body::before\s*\{[^}]*background:var\(--bg-color\)/);
+assert.match(css,/top:var\(--apt-top\)/);

@@ -1,0 +1,176 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아파트 시세표 · 스마트 검색 연습장</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1729;color:#f4f7fc;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;--panel:#1c2940;--line:#374761;--light:#bac9df;--accent:#79ddff}
+main{max-width:740px;margin:auto;padding:36px 16px}small,b{color:var(--accent);font-weight:700}h1{font-size:clamp(25px,6vw,34px);margin:4px 0}p,footer{color:var(--light);font-size:14px;margin:6px 0 20px}section,button,textarea{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:16px;color:inherit;font:inherit}section{margin-top:20px}textarea{display:block;width:100%;background:transparent;resize:vertical;border-radius:10px}button{cursor:pointer;text-align:left}button:hover,:focus-visible{outline:2px solid var(--accent)}#copy{background:#ffcf39;color:#152039;border:none;font-size:14px;font-weight:700;padding:9px 14px;border-radius:10px}#tags{margin:12px 0}span{display:inline-block;font-size:14px;padding:4px 10px;margin:3px;border-radius:20px;background:#36b8fb1c;color:var(--accent)}h2{font-size:19px;margin:26px 0 12px}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}b{display:block;font-size:13px;margin-bottom:4px}footer{margin-top:20px}section p{margin:10px 0 0}
+@media(prefers-color-scheme:light){body{background:#f2f6fb;color:#112138;--panel:white;--light:#4a5b70;--accent:#006189;--line:#cad6e5}}
+</style><main><small>아파트 시세표　/　v14.38</small><h1>스마트 검색 연습장</h1><p>예문을 누르고 가격이나 지역을 바꿔 보세요. 앱이 읽어 낸 조건이 바로 표시됩니다.</p>
+<section><textarea id="q" rows="3" maxlength="256" aria-label="검색 문장"></textarea><div id="tags" aria-live="polite"></div><button id="copy">검색 문장 복사</button><p id="info" role="status"></p></section>
+<h2>한 번에 입력해 보기</h2><div id="list"></div>
+<footer>배포 시점의 승인 사전으로 검색 조건을 해석합니다. 실제 단지 수와 최신 시세는 앱에서 확인하세요.</footer></main><script>
+// START grammar
+const dict={"revision":2,"terms":{"융자":"대출","은행융자":"대출"}};
+function normalize(text,terms=dict.terms){
+        if(typeof text!=='string'||text.length>256)return text;
+        return text.replace(/[가-힣]+/g,w=>Object.hasOwn(terms,w)?terms[w]:w);
+    }
+const searchLab={normalize};
+function parseSmartQuery(input){
+    if(typeof searchLab!=='undefined')input=searchLab.normalize(input);
+    return parseBaseQuery(input);
+}
+function parseBaseQuery(input){
+    if(!input||input.length>256)return null;
+    let s=input.toLowerCase().normalize('NFC').replace(/(\d),(?=\d{3})/g,'$1')
+        .replace(/(\d+)\s*억\s*(\d{4})(?=\s*(?:이상|이하|초과|미만|원))/g,'$1억 $2만')
+        .replace(/(\d+)\s*만\s*원/g,'$1만원')
+        .replace(/(\d+)\s*억\s*원/g,'$1억')
+        .replace(/저번\s*주|일주일\s*전|1주일?\s*전/g,'지난주')
+        .replace(/지난\s*주\s*(?:에\s*비해|와\s*비교해|대비|보다)/g,'지난주 대비 ')
+        .replace(/(\d+)\s*천(?=\s*(?:이상|이하|초과|미만|상승|하락|올랐|오른|내린))/g,'$1천만')
+        .replace(/올랐어요|올랐어|오른곳|올라간|오른거|올랐던/g,'오른 ')
+        .replace(/내렸어요|내렸어|떨어진|내려간|내린거/g,'내린 ')
+        .replace(/제곱미터|m²|m2/g,'㎡').replace(/[∼～]/g,'~')
+        .replace(/(\d+)\s*~\s*(\d+(?:\.\d+)?)\s*(억|만|평|㎡)/g,'$1$3~$2$3')
+        .replace(/(\d+)\s*억\s*(\d+)\s*천(?:만)?/g,(_,a,b)=>(+a*10000 + +b*1000)+'만')
+        .replace(/(\d+)\s*천\s*만/g,(_,a)=>(+a*1000)+'만');
+    const q={tests:[],labels:[],terms:[],fav:false,change:'',sort:'',error:''};
+    q.sources=[];
+    const label=(t,raw)=>{q.labels.push(t);if(raw)q.sources.push(raw.trim());};
+    const test=(field,op,n)=>{
+        q.tests.push({field,op,n});
+        if(field==='대출')q.loan=true;
+    };
+    const money=n=>n>=10000?Math.floor(n/10000)+'억'+(n%10000?(n%10000).toLocaleString('ko-KR')+'만':''):n.toLocaleString('ko-KR')+'만';
+    const amount=v=>{
+        const [head,tail]=v.replace(/[원\s]/g,'').split('억');
+        return Math.round(tail===undefined?parseFloat(head):Number(head)*10000+(parseFloat(tail)||0));
+    };
+    s=s.replace(/즐겨\s*찾기|관심\s*단지|관심\s*아파트/g,'즐겨찾기');
+    s=s.replace(/(?:내\s*)?즐겨찾기(?:에\s*등록된|한|에서|중에서|중|만|에)?/g,m=>{q.fav=true;label('즐겨찾기',m);return ' ';});
+    // Parse movements first, before the price/loan grammar can consume their amounts.
+    q.weekly=/(?:지난\s*주|전주(?=\s*(?:대비|보다)))/.test(s);
+    // Keep adjacent price and movement expressions separate, even after unit expansion.
+    s=s.replace(/(\d+\s*억\s*~\s*\d+\s*억)\s+(?=\d+\s*만)/g,'$1 그리고 ')
+       .replace(/(\d+)\s*백\s*만/g,(_,n)=>(+n*100)+'만');
+    const movement=String.raw`(상승(?:한|순|액|폭)?|오른|올랐던|올라간|하락(?:한|순|액|폭)?|내린|떨어진|하락된)`;
+    const cash=String.raw`(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)`;
+    const bounds=String.raw`${cash}\s*(?:(?:~|부터|-)\s*${cash}(?:까지|사이)?)?\s*(이상|이하|초과|미만|정확히|이내|까지|부터)?`;
+    function delta(word,lo,hi,op){
+        if(q.change)q.error='등락 조건은 한 번에 하나씩 지정해 주세요.';
+        q.change=/^(상승|오른|올)/.test(word)?'up':'down';
+        const direction=q.change==='up'?'상승':'하락';
+        if(word.endsWith('순'))q.sort=q.change==='up'?'diff_up':'diff_down';
+        q.deltaSource=q.sources.length;
+        const n=amount(lo),end=hi?amount(hi):null;
+        if(end!==null&&end<n)q.error='변동액 범위는 작은 금액부터 입력해 주세요.';
+        const mode=({'까지':'이하','이내':'이하','부터':'이상'})[op]||op||'정확히';
+        q.delta=end===null?[[mode,n]]:[['이상',n],['이하',end]];
+        const text=money(n)+(end===null?' '+mode:'~'+money(end))+' '+direction+(word.endsWith('순')?'순':'');
+        const period=q.weekly?'지난주 대비 ':'';
+        label(period+'일반가 '+text,period+text);
+        return ' ';
+    }
+    s=s.replace(new RegExp(bounds+String.raw`\s*`+movement,'g'),(m,lo,hi,op,word,offset,raw)=>{
+        const before=raw.slice(0,offset);
+        if(/(?:대출|주담대|한도|매매가|하한가|상한가|현재가|현재\s*시세)\s*$/.test(before))return m;
+        return delta(word,lo,hi,op);
+    });
+    s=s.replace(new RegExp(movement+String.raw`(?:이|가|은|는)?\s*`+bounds,'g'),(m,word,lo,hi,op)=>delta(word,lo,hi,op));
+    if(q.delta)s=s.replace(/(?:일반가|시세|가격)(?:가|이|는|은)?(?!\s*\d)(?=\s|$)/g,' ');
+    s=s.replace(/(?:가장\s*많이\s*)?(오른|올랐던|상승(?:한|순)?|내린|떨어진|하락(?:한|순)?|보합)(?=만|한|인|아파트|단지|\s|[?.!]|$)/g,(m,word)=>{
+        const dir=/^(오른|올랐|상승)/.test(word)?'up':word==='보합'?'same':'down';
+        if(q.change&&q.change!==dir)q.error='등락 조건은 하나씩 선택해 주세요.';
+        q.change=dir;
+        label((q.weekly?'지난주 대비 ':'')+'일반가 '+({up:'상승',down:'하락',same:'보합'})[dir]+(/가장|순/.test(m)?'순':''),(q.weekly?'지난주 대비 ':'')+m);
+        if(m.includes('가장')||word.endsWith('순'))q.sort=dir==='up'?'diff_up':dir==='down'?'diff_down':'';
+        return ' ';
+    });
+    s=s.replace(/(?:가격|시세)?\s*(저렴한\s*순|낮은\s*순|싼\s*순|비싼\s*순|높은\s*순|최저가순|최고가순)/g,(_,part)=>{
+        q.sort=/비싼|높은|최고/.test(part)?'price_desc':'price_asc';
+        label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순',_);return ' ';
+    });
+    s=s.replace(/가장\s*(저렴한|싼|비싼)/g,(_,term)=>{
+        q.sort=term==='비싼'?'price_desc':'price_asc';
+        label(q.sort==='price_desc'?'높은 가격순':'낮은 가격순',_);return ' ';
+    });
+    // Treat the first-home qualifier as a search-scoped calculation mode.
+    s=s.replace(/(?:생애\s*최초|생초)(?:\s*(?:주택\s*)?(?:구입자?|구매자?))?(?:\s*(?:적용\s*시|적용|조건|기준|시(?=\s|\d|$)|으로|로))?/g,()=>{
+        if(!q.firstHome)label('생애최초','생애최초');
+        q.firstHome=true;
+        return ' ';
+    });
+    s=s.replace(/전용\s*(\d+(?:\.\d+)?)\s*(?:타입|형)(?=\s|$)/g,'전용 $1㎡ ')
+        .replace(/(공급|전용)\s*(\d{2,3})(?=\s+(?:대출|주담대|생초|생애|매매가|시세)|$)/g,'$1 $2㎡')
+        .replace(/(\d+)\s*평형대/g,'$1평대')
+        .replace(/주택\s*담보\s*대출|주담대|담보\s*대출|대출금(?:액)?/g,'대출')
+        .replace(/대출\s*(?:가능\s*)?(?:한도|금액|액)?\s*(?:이|가)?\s*정확히\s*(\d+(?:\.\d+)?\s*억(?:\s*\d+\s*만)?원?)/g,'대출 $1 정확히')
+        .replace(/(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(이상|이하|미만|초과)\s*대출(?=\s*(?:가능|되는|나오|$))/g,'대출 $1 $2')
+        .replace(/(1층|일반층)\s*(?:기준\s*)?(?=대출)/g,(_,floor)=>{
+            if(q.floor&&q.floor!==floor)q.error='대출 기준은 한 번에 하나만 선택해 주세요.';
+            q.floor=floor;label(floor+' 기준',floor);return ' ';
+        });
+    if(q.firstHome||/대출/.test(s)){
+        s=s.replace(/(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만원?))\s*대출(?=\s*(?:가능|되는|나오|$))/g,'대출 $1')
+           .replace(/대출\s*가능액/g,'대출')
+           .replace(/(억|만|원|까지|이상|이하|미만|초과)\s*(?:가능한|가능해요|가능|나오는|나와요|되는)(?=\s|[?.!]|$)/g,'$1 ');
+    }
+    const implicitLoan=q.firstHome&&!s.includes('대출');
+    const moneyPattern=/(?:(대출(?:\s*(?:가능)?\s*(?:금액|한도|액)?)?|일반(?:거래)?가|하한가|상한가|시세|가격|매매가)(?:가|이|는|은)?)?\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)\s*(?:(?:~|부터|에서|-)\s*(\d+(?:\.\d+)?\s*(?:억(?:\s*\d+\s*만)?|만)원?)(?:까지|사이)?)?\s*(이하|이상|미만|초과|까지|부터|이내|대|정확히)?/g;
+    s=s.replace(moneyPattern,(m,f,v,end,op)=>{
+        const field=(f?.startsWith('대출')||(!f&&implicitLoan))?'대출':f==='하한가'||f==='상한가'?f:'일반가';
+        const n=amount(v);
+        if(!end&&!op&&!f&&!v.includes('억')&&!v.includes('원'))return m;
+        const loanField=field==='대출';
+        const source=loanField&&!f?'대출 '+m.trim():m;
+        if(end||op==='대'){
+            const upper=end?amount(end):n+(v.includes('억')?10000:1000);
+            test(field,'이상',n);test(field,end?'이하':'미만',upper);
+            label(field+' '+money(n)+(end?'~'+money(upper):'대'),source);
+        }else{
+            const mode=loanField&&(!op||op==='까지')?'이상':({'까지':'이하','부터':'이상','이내':'이하'})[op]||op||'정확히';
+            test(field,mode,n);label(field+' '+money(n)+' '+mode,loanField&&(!op||op==='까지')?'대출 '+money(n)+' 이상':source);
+        }
+        return ' ';
+    });
+    s=s.replace(/(공급|전용)?\s*(?:면적)?\s*(\d+(?:\.\d+)?)\s*(㎡|평)(?:형)?\s*(?:(?:~|부터|-)\s*(\d+(?:\.\d+)?)\s*(?:㎡|평)(?:까지)?)?\s*(이하|이상|미만|초과|대|까지|부터)?/g,(m,kind,number,unit,end,op)=>{
+        const field=(kind||(unit==='평'?'공급':'전용'))+unit,n=Number(number);
+        if(end&&m.split(unit).length!==3)q.error='범위 양쪽에 같은 면적 단위를 사용해 주세요.';
+        const mode=op==='까지'?'이하':op==='부터'?'이상':op;
+        if(end||!mode||mode==='대'){
+            const span=mode==='대'?10:number.includes('.')?0:1;
+            if(!span&&!end)test(field,'정확히',n);
+            else {test(field,'이상',n);test(field,end?'이하':'미만',end?+end:n+span);}
+        }else test(field,mode,n);
+        label(field.slice(0,2)+' '+n+(end?'~'+end:'')+unit+(mode||''),m);return ' ';
+    });
+    const request=/(찾아\s*줘|보여\s*줘|알려\s*줘|찾아주세요|보여주세요|검색해\s*줘|추천해\s*줘)/;
+    if(!q.labels.length&&!request.test(s))return null;
+    if(!q.labels.length)label('지역·단지');
+    s=s.replace(request,' ').replace(/[?!.,]/g,' ').replace(/(에서|에\s*있는|에\s*위치한)(?=\s|$)/g,' ')
+        .replace(/(?:지난\s*주|전주(?=\s*(?:대비|보다))|이전|직전)(?:보다|\s*대비)?/g,' ')
+        .replace(/아파트(?:들)?(?:만|를|가|중)?/g,' ');
+    const skip=/^(단지|단지만|단지를|중|중에서|중에|인|인곳|인거|만|의|가|이|이고|이고요|인만큼|그리고|인것|이면서|시세가?|가격이?|일반가|기준|한|지역|매매|좀|위주로|전국|내|에|에서|과|와|으로|인곳만|있는|곳|곳만|매물|목록|아파트|단지들|순으로)$/;
+    q.terms=s.trim().split(/\s+/).filter(t=>t&&!skip.test(t)).map(t=>{
+        if(/^(서울|인천|대전|부산|울산|대구|세종)시$/.test(t))return t.slice(0,-1);
+        if(/^(강원|제주|전북)도$/.test(t))return t.slice(0,-1);
+        return t.replace(/([시군구동읍면])에$/,'$1');
+    });
+    if(q.terms.some(t=>/대출|이상|이하|초과|미만|이내|한도|평형|만원|^\d+억|또는/.test(t)))q.error='금액과 단위를 확인해 주세요. 예시에서 검색 문장을 선택할 수 있어요.';
+    for(const {field} of q.tests){
+        const tests=q.tests.filter(t=>t.field===field);
+        const low=Math.max(0,...tests.filter(t=>['이상','초과','정확히'].includes(t.op)).map(t=>t.n));
+        const high=Math.min(Infinity,...tests.filter(t=>['이하','미만','정확히'].includes(t.op)).map(t=>t.n));
+        if(low>high||(low===high&&tests.some(t=>t.n===low&&['초과','미만'].includes(t.op))))q.error='검색 조건이 서로 겹치지 않습니다. 범위를 확인해 주세요.';
+    }
+    return q;
+}
+// END grammar
+const data=[['사전','서울 장안동 은행융자 4억'],['변동액','서울 강남구 지난주보다 5천만원 이상 상승한 아파트'],['대출 가능액','서울 장안동 대출 4억'],['생애최초 대출','갈매동 생애최초 대출 6억'],['지역 + 가격 + 면적','서울 강남구에서 10억 이하 30평대 아파트 찾아줘'],['전용면적 + 가격 범위','인천 전용 84㎡ 3억~6억'],['공급면적','경기 30평대 5억 이하 아파트 찾아줘'],['단지명 + 정렬','서울 래미안 낮은 순'],['대출 추정액','구리시에서 대출 가능 금액이 3억 이상인 아파트 보여줘'],['즐겨찾기 + 등락','내 즐겨찾기 중에서 가장 많이 오른 아파트 알려줘'],['가격 하락','남양주시 지난주보다 가격이 하락한 아파트'],['시군구 + 가격','경기도 가평군 3억 이하']];
+const $=id=>document.getElementById(id),input=$('q');
+function render(){const s=input.value.trim(),r=parseSmartQuery(s);$('tags').replaceChildren();$('info').textContent=r?.error||'';
+for(const t of r?[...r.terms,...r.labels]:[s?'기본 키워드 검색':'문장을 입력해 주세요']){const chip=document.createElement('span');chip.textContent=t;$('tags').append(chip)}}
+for(const [title,s] of data){const btn=document.createElement('button'),label=document.createElement('b');label.textContent=title;btn.append(label,s);btn.onclick=()=>{input.value=s;render();document.querySelector('section').scrollIntoView({block:'nearest'})};$('list').append(btn)}
+input.oninput=render;input.value=data[0][1];render();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);$('info').textContent='복사했습니다. 시세표 검색창에 붙여넣으세요.'}catch{input.focus();input.select();$('info').textContent='선택한 문장을 직접 복사해 주세요.'}}
+</script></html>

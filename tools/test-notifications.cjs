@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),acorn=require('internal/deps/acorn/acorn/dist/acorn'),{webcrypto}=require('crypto');
 const src=fs.readFileSync('js/app.js','utf8'),ast=acorn.parse(src,{ecmaVersion:'latest'});
 function getNode(name){const node=ast.body.find(n=>(n.type==='FunctionDeclaration'&&n.id.name===name)||(n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name===name)));assert.ok(node,name);return node}
-const names=['manualRefresh','markRefreshing','CSV_PATH','DB_NAME','dbPromise','loadedSignature','dataLoading','noticedThisPage','noticeInFlight','dataReady','POLL_INTERVAL','lastRevisionCheck','entryRevisionPending','lastFullRevisionCheck','dbGet','dbPut','headerSignature','bufferSignature','csvContentId','fetchCsv','decodeCsv','setDataStatus','loadData','cachedLoadNeedsCheck','noticeEligible','noticeLocalKey','readNoticeReceipt','writeNoticeReceipt','rememberNotice','displayNoticeIfNeeded','claimNoticeInDb','announceCsvOnce','showCsvUpdateBanner','checkCsvRevision'];
+const names=['appDir','manualRefresh','markRefreshing','CSV_PATH','DB_NAME','dbPromise','loadedSignature','dataLoading','noticedThisPage','noticeInFlight','dataReady','POLL_INTERVAL','lastRevisionCheck','csvIdleAfter','csvBusy','waitForCsvIdle','restoreCheckInFlight','lastFullRevisionCheck','dbGet','dbPut','headerSignature','bufferSignature','csvContentId','fetchCsv','decodeCsv','setDataStatus','loadData','cachedLoadNeedsCheck','noticeEligible','noticeLocalKey','readNoticeReceipt','writeNoticeReceipt','rememberNotice','displayNoticeIfNeeded','claimNoticeInDb','announceCsvOnce','showCsvUpdateBanner','checkCsvRevision'];
 const moduleCode=Array.from(new Set(names.map(getNode))).map(n=>src.slice(n.start,n.end)).join('\n');
 const tick=()=>new Promise(r=>setImmediate(r));
 function shared(){
@@ -29,7 +29,7 @@ let body=Buffer.from('csv1'),etag='"v1"',gets=0,heads=0;
 const network=async(_,opts)=>{if(opts.method==='HEAD')heads++;else gets++; const data=Buffer.from(body);return {ok:true,headers:{get(k){return k==='etag'?etag:null}},arrayBuffer:async()=>data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength)}};
 function page(store,opt={}){
  let count=0,parsed=0;
- const doc={hidden:!!opt.hidden,els:{dataStatus:{textContent:''},hardRefreshBtn:{disabled:false,setAttribute(){},querySelector(){return {textContent:''}}}},
+ const doc={querySelector(){return null},hidden:!!opt.hidden,els:{dataStatus:{textContent:''},hardRefreshBtn:{disabled:false,setAttribute(){},querySelector(){return {textContent:''}}}},
   getElementById(k){return this.els[k]||null},
   createElement(){return {dataset:{},classList:{add(){}},setAttribute(){},remove(){delete doc.els[this.id];delete doc.els.cubRefreshBtn;delete doc.els.cubCloseBtn}}},
   body:{prepend(b){count++;doc.els[b.id]=b;for(const id of ['cubRefreshBtn','cubCloseBtn'])if(b.innerHTML.includes('id="'+id+'"'))doc.els[id]={addEventListener(_,f){this.click=f}}}}
@@ -59,10 +59,10 @@ function page(store,opt={}){
  const b=page(st);await b.load();assert.equal(b.count,0);
  // Same bytes, new GitHub ETag (deployment): no new notice.
  etag='"v1-redeploy"';await b.check();assert.equal(b.count,0);assert.equal(b.run('loadedSignature'),'etag:"v1-redeploy"');await b.check();assert.equal(b.count,0);
- // Actual content update while open: one notice with refresh action.
- body=Buffer.from('csv2');etag='"v2"';await b.check();assert.equal(b.count,1);assert.match(b.doc.els.csvUpdateBanner.innerHTML,/최신 시세 보기/);
+ // Actual content update while open: one completion notice after automatic application.
+ body=Buffer.from('csv2');etag='"v2"';await b.check();assert.equal(b.count,1);assert.match(b.doc.els.csvUpdateBanner.innerHTML,/반영되었습니다/);
  b.close();await b.check();assert.equal(b.count,1);
- // Reopen without applying the new CSV; persistent receipt suppresses popup but status still says update available.
+ // Reopen the updated CSV without a second download or notice.
  const c=page(st);let before=gets;await c.load();assert.equal(c.count,0);assert.match(c.doc.els.dataStatus.textContent,/최신 시세 확인 완료/);assert.equal(gets,before);
  await c.run('loadData(true)');await c.flush();assert.equal(c.count,0);assert.match(c.doc.els.dataStatus.textContent,/최신 시세 확인 완료/);
  // Update while closed: only the latest appears once when reopened.
@@ -75,6 +75,15 @@ function page(store,opt={}){
  const h=page(st,{noLocal:true});await h.load();assert.equal(h.count,0);
  // DB unavailable: fallback localStorage persists across fresh pages.
  body=Buffer.from('csv6');etag='"v6"';const fallback=shared(),i=page(fallback,{noDb:true});await i.load();assert.equal(i.count,1);const j=page(fallback,{noDb:true});await j.load();assert.equal(j.count,0);
+ // A second upload during a user action must supersede the first queued candidate.
+ const busy=page(shared());await busy.load();busy.close();
+ busy.run('csvComposing=true');
+ const initial=busy.parsed;
+ body=Buffer.from('pending');etag='"v7"';await busy.check();
+ assert.equal(busy.parsed,initial);assert.match(busy.doc.els.dataStatus.textContent,/작업 후 자동 반영/);
+ body=Buffer.from('latest');etag='"v8"';busy.run('csvComposing=false');await busy.check();
+ assert.equal(busy.parsed,initial+1);assert.equal(busy.run('loadedSignature'),'etag:"v8"');
+ await busy.check();assert.equal(busy.parsed,initial+1);
  // Service worker's compatibility event never sends system notification; hidden windows don't get messages.
  const swSource=fs.readFileSync('sw.js','utf8'),callbacks={},visible=[],hiddenMsg=[];let notifications=0;
  const sw={registration:{scope:'https://example.com/Apt/',showNotification:()=>{notifications++}},clients:{matchAll:async()=>[{url:'https://example.com/Apt/',visibilityState:'visible',postMessage:m=>visible.push(m)},{url:'https://example.com/Apt/',visibilityState:'hidden',postMessage:m=>hiddenMsg.push(m)}]},addEventListener:(t,f)=>callbacks[t]=f};
