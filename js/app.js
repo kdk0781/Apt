@@ -1,4 +1,4 @@
-const APP_VERSION = 'v14.46';
+const APP_VERSION = 'v14.47';
 const ASSET_VERSION = APP_VERSION;
 const appDir=new URL('./',location.href).pathname;
 const aptMotion=(()=>{
@@ -1131,7 +1131,7 @@ window.scrollTo({ top: window.scrollY + rect.top - hBottom - 10, behavior: aptMo
 });
 bindSmartSearch();
 void searchLab.start();
-document.getElementById('compareMode').onchange=e=>selectBasis(e.target.value);
+document.getElementById('compareMode').onchange=e=>{selectBasis(e.target.value);requestWeekSortNotice();};
 document.getElementById('weekRetry').onclick=()=>{ensureWeekly();if(smartQuery?.waiting||['diff_up','diff_down'].includes(activeSort))applyFilters(true);};
 const _si = document.getElementById('searchInput');
 const clearSearch = () => {
@@ -1272,6 +1272,7 @@ _si.addEventListener('blur',_saveSearchTerm);
 document.getElementById('sortSelect').addEventListener('change', (e) => {
 activeSort = e.target.value;
 applyFilters();
+requestWeekSortNotice();
 });
 document.getElementById('unitToggleBtn').addEventListener('click', () => {
 areaUnit = areaUnit === 'sqm' ? 'pyeong' : 'sqm';
@@ -1785,6 +1786,24 @@ return snapshot;
 }finally{clearTimeout(timer);}
 }
 let compareMode='week';
+let pendingWeekSortNotice=null;
+function weekSortSelected(){return compareMode==='week'&&['diff_up','diff_down'].includes(activeSort);}
+function requestWeekSortNotice(){
+pendingWeekSortNotice=null;
+if(!weekSortSelected()||!baseline||baseline.week||!accessValid())return;
+pendingWeekSortNotice={state:baseline,sort:activeSort};
+if(baseline.loading)return;
+if(baseline.failed){finishWeekSortNotice(baseline);return;}
+ensureWeekly();
+}
+function finishWeekSortNotice(state){
+const request=pendingWeekSortNotice;
+if(!request||request.state!==state)return;
+pendingWeekSortNotice=null;
+if(state!==baseline||state.week||!state.failed||!weekSortSelected()||request.sort!==activeSort||!accessValid())return;
+const dialog=document.getElementById('weekMissingDialog');
+if(dialog&&!dialog.open)dialog.showModal();
+}
 function compareHint(){
 if(!baseline)return '';
 const d=compareMode==='device'?baseline.local:baseline.week?.dateText;
@@ -1852,7 +1871,7 @@ option.textContent=state.local?'기기 저장일 · '+state.local.slice(0,10):'�
 select.options[0].textContent='지난주 · '+new Date(priceDay(state.date)-weekMs).toISOString().slice(0,10).replaceAll('-','.');
 select.value=compareMode;
 const status=document.getElementById('weekStatus');
-status.textContent=state.loading?'지난주 확인 중':state.failed?(state.week?'저장된 주간 자료':'지난주 자료 없음'):state.week?'GitHub 확인 완료':'';
+status.textContent=state.loading?'전주 비교 데이터 확인 중':state.failed?(state.week?'저장된 전주 비교 데이터':'전주 비교 데이터 없음'):state.week?'전주 비교 데이터 확보 완료':'';
 document.getElementById('weekRetry').hidden=!state.failed;
 const sort=document.getElementById('sortSelect');
 for(const [v,name] of [['diff_up','🔺 상승순'],['diff_down','🔽 하락순']])
@@ -1895,6 +1914,7 @@ state.week=entry;
 hasWeeklyBase=true;
 }else state.failed=true;
 showBasis();
+finishWeekSortNotice(state);
 if(compareMode==='device')return;
 if(state.applied===state.week&&!smartQuery?.waiting&&!['diff_up','diff_down'].includes(activeSort)){
 for(const label of document.querySelectorAll('#listBody .diff-period'))label.textContent=compareHint()+' · 일반가로 등락 검색';
@@ -1999,6 +2019,7 @@ if (dateLabel) { dateLabel.textContent = '기준일 ' + baseDateText; dateLabel.
 clearTimeout(baseline?.timer);
 if(!device?.p)compareMode='week';
 hasWeeklyBase=!!week;
+pendingWeekSortNotice=null;
 baseline={date:baseDateText,scope:getScope(),local:device?.dateText||'',device,week};
 const map = new Map();
 for (const row of flatData) {
@@ -4033,7 +4054,7 @@ image.onload=()=>{image.hidden=false;};
 image.alt=entry.label+' 설치 안내: '+entry.steps.map(step=>step.title).join(' → ');
 image.width=760;
 image.height=29+203*entry.steps.length;
-image.src='img/install/'+selected+'.png?v=1446';
+image.src='img/install/'+selected+'.png?v=1447';
 image.hidden=false;
 dialog.querySelector('.install-steps').replaceChildren(...entry.steps.map(step=>{
 const li=document.createElement('li');const b=document.createElement('strong');b.textContent=step.title;li.append(b,document.createTextNode(step.body));return li;

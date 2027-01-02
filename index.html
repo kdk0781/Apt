@@ -82,7 +82,7 @@
         document.documentElement.dataset.motion=on&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'on':'off';
     })();
     </script>
-    <link rel="stylesheet" href="css/common.css?v=1446">
+    <link rel="stylesheet" href="css/common.css?v=1447">
 </head>
 <body>
 <dialog id="smartHelp" class="mobile-ui" aria-labelledby="smartTitle">
@@ -171,6 +171,14 @@
         <div id="favoriteDongs" class="saved-tabs" role="group" aria-label="즐겨찾기 동" hidden></div>
 
     </div><!-- /.sticky-header -->
+
+    <dialog id="weekMissingDialog" class="mobile-ui" aria-labelledby="weekMissingTitle" aria-describedby="weekMissingText">
+      <form method="dialog" class="week-missing-body">
+        <h2 id="weekMissingTitle">전주 시세 데이터 없음</h2>
+        <p id="weekMissingText">전주 비교 데이터를 확보하지 못해 상승·하락 내역을 확인할 수 없습니다. 메뉴의 ‘등락 비교’에서 다시 확인해 주세요.</p>
+        <button type="submit" autofocus>확인</button>
+      </form>
+    </dialog>
 
     <dialog id="appLayoutDialog" class="mobile-ui layout-sheet" aria-labelledby="sheetTitle">
       <div class="sheet-body">
@@ -479,7 +487,7 @@
     </div>
 </div>
 
-<script src="js/app.js?v=1446" defer></script>
-<script src="js/ticker.js?v=1446" defer></script>
+<script src="js/app.js?v=1447" defer></script>
+<script src="js/ticker.js?v=1447" defer></script>
 </body>
 </html>

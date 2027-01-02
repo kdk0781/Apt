@@ -2713,3 +2713,12 @@ dialog.mobile-ui {
 .share-duration-input:disabled,.share-unit-select:disabled { opacity:.6; cursor:default; }
 #shareDeputyHint .sdh-text { overflow-wrap:anywhere; }
 .lab35 #labLogout { white-space:normal; overflow-wrap:anywhere; }
+
+/* v14.47 · single share action spans the available menu width. */
+#appLayoutDialog .sheet-actions #smartShareBtn[hidden]{display:none!important}
+#appLayoutDialog .sheet-actions:has(#smartShareBtn[hidden]) #shareBtnOpen{grid-column:1/-1;width:100%;box-sizing:border-box}
+#weekMissingDialog{width:min(390px,calc(100% - 32px));max-height:calc(100dvh - 32px);background:var(--card-bg);color:var(--text-main);border:1px solid var(--border-color)}
+.week-missing-body{padding:22px;box-sizing:border-box;text-align:center;overflow-wrap:anywhere}
+.week-missing-body h2{margin:0 0 12px;font-size:19px;line-height:1.4;word-break:keep-all}
+.week-missing-body p{margin:0 0 20px;font-size:14px;line-height:1.65;color:var(--text-muted);word-break:keep-all}
+.week-missing-body button{width:100%;min-height:46px;border:0;border-radius:12px;background:#ffcf19;color:#142033;font:inherit;font-weight:800;cursor:pointer}
